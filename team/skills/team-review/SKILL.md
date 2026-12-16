@@ -1,19 +1,15 @@
 ---
 name: team-review
-description: Get a second opinion from the other AI company's model before signing off big game work (Codex checks Claude's work, Claude checks Codex's). Use for large or risky pieces only.
+description: Get finished game work checked by someone who didn't build it, from the other AI (Claude or Codex) when it has usage left. Use when Wyatt asks for a second opinion, or on medium and large jobs.
 ---
 
-# Second opinion
+# Check finished work
 
-Worth it for: a new core system, hero art, save or multiplayer code, or anything costly to redo. Skip it for small jobs. It's read-only, and it counts as a job: don't run it while another Codex job is going if the game allows only one.
+1. Run `python .team/precheck.py`. Fix what it finds first.
+2. Pick the checker: `tester` for medium jobs, then `reviewer` as well for large ones. Use the other side than the builder if it has usage, otherwise a fresh thread on the same side.
+3. Send a short card with `delegate_task`, the way `.team/handoff.md` says: the goal, the "Done when" checks, where the proof is, the branch and its base, the reference, and "Follow `.team/roles/<tester or reviewer>.md`. Change nothing."
+4. Check each must-fix against the real files. The checker can be wrong; say which ones you turned down and why.
+5. Send all real fixes to the builder in one message. The checker looks again only at those.
+6. Write the result in the pull request and tell Wyatt in a line or two.
 
-1. Commit the work to its branch, so there's a clear set of changes to look at.
-2. Write a short request: the goal, the "Done when" checks, the reference, the branch and its base, and "Follow `.team/roles/reviewer.md`. Change nothing. Answer PASS or SEND BACK."
-3. Send it to the other side:
-   - From Claude to Codex: `codex exec --sandbox read-only "<request>"`
-   - From Codex to Claude: `claude -p "<request>" --permission-mode plan`
-   - If that command isn't there, isn't signed in or fails once, don't fight it. Give Wyatt the request to paste into the other agent's thread.
-4. Check each point against the real files before acting on it. The other model can be wrong.
-5. Fix what's true. Tell Wyatt in one or two lines what it caught and what you turned down, and why.
-
-One round. If the two still disagree on something that matters, Wyatt picks; give him the choice in plain words.
+If the builder and checker still disagree on something that matters, Wyatt picks. Give him the choice in plain words.

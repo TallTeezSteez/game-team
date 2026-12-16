@@ -13,11 +13,11 @@ Wyatt isn't a game developer. Never build from his raw message. Turn it into a b
 1. **Goal:** what the player sees, hears or feels.
 2. **Reference:** the picture or "none".
 3. **In / not in:** what this job covers, and the nearby things it doesn't.
-4. **Who and where:** role, level from `.team/models.md`, folders. Split it if it's more than one job, and give the order.
+4. **Size, who and where:** small, medium or large; role and model, picked with the steps in `.team/lead.md`; folders. Split it if it's more than one job, and give the order.
 5. **Done when:** 3 to 6 checks someone else can test, including speed for anything visual.
 6. **How you check it:** click by click.
 7. **Questions:** 3 at most, only if the answer changes what gets built, each with a suggested answer.
 
-**Then, only if needed:** how you read his wording, gaps you filled, anything that hurts the look, speed or scope with a better way, and the size (small, medium, large).
+**Then, only if needed:** how you read his wording, gaps you filled, anything that hurts the look, speed or scope with a better way.
 
-**On "go":** make the issue or work-list entry the way the game's AGENTS.md says, then start, or write the exact message to paste into the other agent's thread.
+**On "go":** make the issue or work-list entry the way the game's AGENTS.md says, turn the brief into a job card, and hand it over with `.team/handoff.md`.

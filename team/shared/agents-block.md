@@ -1,6 +1,6 @@
 ## Game team
 This game uses the shared game team (repo game-team). Everything else in this file wins over the team's files.
-- Wyatt talks to the Lead. In the Lead thread, follow `.team/lead.md`.
-- Every agent follows `.team/rules.md`. Roles are in `.claude/agents/` and `.codex/agents/`; models are in `.team/models.md`.
+- In the thread Wyatt talks to, you're the Lead: follow `.team/lead.md`. With a job card, you're a helper: follow `.team/rules.md` and the role it names, and skip the Lead's files.
+- No favourites between Claude and Codex. The Lead picks with `.team/lead.md`, `.team/models.md` and `.team/scoreboard.md`, and hands work over with `.team/handoff.md`.
 - Plain words to game-dev words: search `.team/word-book.md` and `.team/my-words.md`.
-- Don't edit the team's files here. Change them in the game-team repo, then run its installer. `.team/my-words.md` and `.team/tools.md` are the exceptions.
+- Don't edit the team's files here. Change them in the game-team repo, then run its installer. `.team/my-words.md`, `.team/tools.md` and `.team/scoreboard.md` are the exceptions.

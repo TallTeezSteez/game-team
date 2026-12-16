@@ -11,8 +11,9 @@ My own AI game studio. I talk to one Lead in plain words. The Lead hands the wor
 | "What's next?" | One next job, and why |
 | "Find us a better way to do sails" | The tool scout brings back one pick, with cost and licence |
 | `/team-style` | Helps me pick an art style, mood and game type, and shows a test scene first |
+| "How much usage is left?" | Codex's numbers right away. For Claude, I type `/usage-limits` |
 | "60% Claude and 40% Codex left, resets Friday" | The team spends what's left on approved quality jobs |
-| `/team-review` | The other AI checks a big piece of work |
+| `/team-review` | The other AI checks finished work |
 | `/team-cleanup` | A list of junk on the PC. Nothing is deleted until I pick |
 
 In Codex, say the same things in plain words.
@@ -24,21 +25,34 @@ In Codex, say the same things in plain words.
 | **Lead** | Producer, creative director, technical director |
 | **Game designer** | Loops, progression, balance, combat rules, level layout |
 | **Writer** | Story, quests, dialogue, lore, names |
-| **Gameplay programmer** | Code, physics, enemy AI, multiplayer, speed |
+| **Gameplay programmer** | Code, physics, enemy AI, saving, multiplayer |
 | **World builder** | Terrain, plants, water, weather, lighting, set dressing |
 | **Modeler** | Original 3D models, textures, materials, outfits |
 | **Animator** | Movement, combat, faces, cutscenes |
 | **Effects and sound** | Particles, impacts, sound, music, voice |
 | **UI artist** | Menus, HUD, icons, logo, transitions |
-| **Tester** | Plays it, measures it, finds bugs |
-| **Reviewer** | Says PASS or SEND BACK |
+| **Build and speed** | Frame rate, playable builds, crashes, scripts |
+| **Tester** | Tries to break what someone else built |
+| **Reviewer** | Final judgement on large jobs |
 | **Tool scout** | Finds tools and methods worth using |
 
 ```
-My idea -> Brief -> I say go -> One specialist builds -> Tester -> Reviewer -> Lead signs off -> I play it
-                                      ^                              |
-                                      +---------- send back ---------+
+My idea -> Brief -> I say go -> Lead sizes it and picks Claude, Codex or local
+                                              |
+                              one specialist builds it  <---- send back ----+
+                                              |                             |
+                              free script check, no AI                      |
+                                              |                             |
+        small: Lead reads it    medium: tester    large: tester, then reviewer
+                                              |
+                              Lead signs off -> I play it -> scoreboard
 ```
+
+## Claude, Codex or local?
+
+No favourites. The Lead picks for each job, in this order: a script if one can do it, the free local model for drafts, whichever side still has usage, whoever has done best on this kind of job before (the scoreboard), then the first guess in `roster.json`. Whoever didn't build it checks it.
+
+They hand work to each other inside T3 Code. I don't copy anything between them.
 
 ## House rules
 
@@ -66,5 +80,6 @@ The installer never overwrites a file the game already had, or a team file that 
 - `team/roles/`: what each specialist knows
 - `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), tool list
 - `team/skills/`: the slash commands
+- `team/*.py`: small free helpers: branch check, usage left, local model, clean-up
 - `install.py`: puts the team in a game
 - `tests/`: checks that the installer and clean-up are safe

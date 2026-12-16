@@ -16,9 +16,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TEAM = HERE / "team"
 MANIFEST = ".team/manifest.json"
-SEEDS = ("my-words.md", "tools.md")  # made once, then they belong to the game
+SEEDS = ("my-words.md", "tools.md", "scoreboard.md")  # made once, then they belong to the game
 BEGIN = "<!-- game-team:begin -->"
 END = "<!-- game-team:end -->"
+FIRST = {"claude": "Claude", "codex": "Codex", "either": "either", "local": "local draft", "other": "the other side"}
 CONFIG_NOTE = "Made by the game-team repo. Change it there, not here."
 
 
@@ -73,13 +74,16 @@ def models_page(roster):
            "| Level | Use it for | Claude | Codex |", "|---|---|---|---|"]
     for name, level in roster["levels"].items():
         out.append(f"| {name} | {level['use_for']} | {cell(level['claude'])} | {cell(level['codex'])} |")
-    out += ["", "| Role | Starts at |", "|---|---|", "| lead | best |"]
-    out += [f"| {r['name']} | {r['level']} |" for r in roster["roles"]]
+    out += ["| free | First drafts, lists, names, shortening logs | local model | local model |",
+            "", "The Lead picks with the steps in `.team/lead.md`. This table is only the first guess, for when the",
+            "scoreboard has no winner yet and both sides have usage.", "",
+            "| Role | Level | First try | Why |", "|---|---|---|---|",
+            "| lead | best | either | Whichever has usage; the repo holds the memory |"]
+    out += [f"| {r['name']} | {r['level']} | {FIRST[r['first']]} | {r['why']} |" for r in roster["roles"]]
     out += ["",
-            "- Start at the role's level. One failed try: step up one level and say so.",
+            "- One failed try: same model with high effort. Still failing: one level up, or the other side. Say so.",
             "- The step-by-step part of a best-level job (placing, importing, renaming) drops to standard.",
-            "- A local model may do first drafts of writing, lists and names when the game's AGENTS.md "
-            "allows it. Never on a PC where Unreal is open.",
+            "- The local model never edits code or Unreal files, and never runs on a PC where Unreal is open.",
             "- If a model name stops working, change it once in `team/roster.json` in the game-team repo.", ""]
     return "\n".join(out)
 
@@ -92,7 +96,8 @@ def build():
         if path.name != "agents-block.md":
             files[f".team/{path.name}"] = read(path)
     files[".team/models.md"] = models_page(roster)
-    files[".team/cleanup.py"] = read(TEAM / "cleanup.py")
+    for path in sorted(TEAM.glob("*.py")):
+        files[f".team/{path.name}"] = read(path)
     for role in roster["roles"]:
         level = roster["levels"][role["level"]]
         files[f".team/roles/{role['name']}.md"] = read(TEAM / "roles" / f"{role['name']}.md")

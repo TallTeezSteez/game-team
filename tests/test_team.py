@@ -5,15 +5,20 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "team")]
+import ask_local  # noqa: E402
 import cleanup  # noqa: E402
 import install  # noqa: E402
+import precheck  # noqa: E402
+import usage  # noqa: E402
 
 
 def git(folder, *args):
@@ -46,6 +51,8 @@ class Files(unittest.TestCase):
         self.assertEqual(names, {p.stem for p in (ROOT / "team/roles").glob("*.md")})
         for role in roster["roles"]:
             self.assertIn(role["level"], roster["levels"])
+            self.assertIn(role["first"], install.FIRST)
+            self.assertTrue(role["why"])
 
     def test_links_to_team_files_exist(self):
         files = install.build()
@@ -193,6 +200,150 @@ class Cleanup(GameCase):
         with mock.patch("builtins.print"):
             cleanup.report(self.game)
         self.assertEqual(before, sorted(self.game.rglob("*")))
+
+
+class Precheck(GameCase):
+    def setUp(self):
+        super().setUp()
+        self.put("README.md")
+        self.put("Content/rock.uasset", "one")
+        self.save("start")
+        git(self.game, "checkout", "-b", "job")
+
+    def save(self, message):
+        git(self.game, "add", "-A")
+        git(self.game, "commit", "-m", message)
+
+    def result(self, *allow):
+        found, _ = precheck.check(self.game, "main", allow)
+        return [k for k, _ in found], " ".join(t for _, t in found)
+
+    def test_clean_branch_passes(self):
+        self.put("Source/a.py", "print(1)\n")
+        self.save("work")
+        self.assertEqual(self.result("Source"), ([], ""))
+
+    def test_unsaved_work_and_main_fail(self):
+        self.put("Source/a.py")
+        self.assertIn("aren't saved", self.result()[1])
+        git(self.game, "stash", "-u")
+        git(self.game, "checkout", "main")
+        self.assertIn("main version", self.result()[1])
+
+    def test_outside_folders_fails_even_for_a_similar_name(self):
+        self.put("Source2/a.py")
+        self.save("work")
+        self.assertIn("outside", self.result("Source")[1])
+
+    def test_leftovers_conflicts_and_keys_fail(self):
+        self.put("Content/TMP_test.umap")
+        self.put("Source/a.py", "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> other\n")
+        self.put("Source/b.py", "key = 'ghp_" + "a" * 36 + "'\n")
+        self.save("work")
+        kinds, text = self.result()
+        self.assertEqual(kinds, ["FAIL"] * 3)
+        for word in ("Leftover", "conflict", "key or password"):
+            self.assertIn(word, text)
+
+    def test_big_file_outside_lfs_fails(self):
+        self.put("Content/big.bin", "z" * 5_000_001)
+        self.save("work")
+        self.assertIn("Git LFS", self.result()[1])
+        self.put(".gitattributes", "*.bin filter=lfs\n")
+        git(self.game, "add", ".gitattributes")
+        git(self.game, "commit", "-m", "lfs")
+        self.assertNotIn("Git LFS", self.result()[1])
+
+    def test_same_unreal_file_on_another_branch_is_flagged(self):
+        self.put("Content/rock.uasset", "mine")
+        self.save("mine")
+        git(self.game, "checkout", "-b", "theirs", "main")
+        self.put("Content/rock.uasset", "theirs")
+        self.save("theirs")
+        git(self.game, "update-ref", "refs/remotes/origin/theirs", "theirs")
+        git(self.game, "checkout", "job")
+        kinds, text = self.result()
+        self.assertEqual(kinds, ["LOOK"])
+        self.assertIn("rock.uasset", text)
+
+
+class Usage(unittest.TestCase):
+    NOW = 1_800_000_000
+
+    def lines(self, used, days):
+        return " ".join(usage.describe({10080: (used, self.NOW + days * 86400)}, self.NOW))
+
+    def test_advice(self):
+        self.assertIn("Use Claude", self.lines(100, 5))
+        self.assertIn("push", self.lines(40, 1))
+        self.assertIn("% a day", self.lines(40, 5))
+        self.assertIn("has reset", self.lines(100, -1))
+
+    def test_reads_newest_numbers_and_skips_broken_lines(self):
+        def line(used):
+            return json.dumps({"payload": {"type": "token_count", "rate_limits": {
+                "primary": {"used_percent": 5, "window_minutes": 300, "resets_at": self.NOW},
+                "secondary": {"used_percent": used, "window_minutes": 10080, "resets_at": self.NOW}}}})
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sessions/2026/12/16/rollout.jsonl"
+            path.parent.mkdir(parents=True)
+            path.write_text("\n".join([line(10), line(62), '{"rate_limits" broken', '{"payload": {"rate_limits": null}}']))
+            self.assertEqual(usage.latest(Path(temp))[1][10080], (62.0, self.NOW))
+            self.assertEqual(usage.latest(Path(temp) / "none"), (None, {}))
+
+
+class Local(unittest.TestCase):
+    def test_picks_the_biggest_that_fits(self):
+        models = [{"name": "small", "size": 4e9}, {"name": "good", "size": 8e9}, {"name": "huge", "size": 18e9},
+                  {"name": "nomic-embed", "size": 9e9}]
+        self.assertEqual(ask_local.pick(models, 10), "good")
+        self.assertIsNone(ask_local.pick(models, 1))
+
+    def test_stays_off_while_unreal_is_open_or_unknown(self):
+        for state in (True, None):
+            with mock.patch.object(ask_local, "unreal_open", return_value=state), \
+                    mock.patch.object(sys, "argv", ["x", "hi"]), mock.patch.object(ask_local, "call") as call, \
+                    self.assertRaises(SystemExit):
+                ask_local.main()
+            call.assert_not_called()
+
+    def test_asks_and_frees_the_card(self):
+        seen = []
+
+        class Fake(BaseHTTPRequestHandler):
+            def reply(self, data):
+                body = json.dumps(data).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                self.reply({"models": [{"name": "good", "size": 8e9}]})
+
+            def do_POST(self):
+                seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.reply({"message": {"content": "two errors"}})
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "long.log"
+            log.write_text("start" + "x" * 90_000 + "the end")
+            with mock.patch.dict(os.environ, {"OLLAMA_HOST": f"127.0.0.1:{server.server_port}", "no_proxy": "127.0.0.1"}), \
+                    mock.patch.object(ask_local, "unreal_open", return_value=False), \
+                    mock.patch.object(sys, "argv", ["x", "errors?", "--file", str(log)]), mock.patch("builtins.print") as out:
+                ask_local.main()
+        self.assertIn("two errors", out.call_args[0][0])
+        sent = seen[0]
+        self.assertEqual((sent["model"], sent["keep_alive"]), ("good", 0))
+        text = sent["messages"][1]["content"]
+        self.assertTrue("start" in text and text.endswith("the end") and len(text) < 37_000)
 
 
 if __name__ == "__main__":
