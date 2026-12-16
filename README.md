@@ -2,6 +2,24 @@
 
 My own AI game studio. I talk to one Lead in plain words. The Lead hands the work to specialists, gets it tested and reviewed, and signs off before it's done. It works with both Claude and Codex in T3 Code, and plugs into any of my games.
 
+**To use it:** drop this link into a Claude or Codex chat that's open on a game, and say "use this team."
+
+<details>
+<summary><b>For the AI that was given this link</b></summary>
+
+Wyatt owns this and isn't a developer. Plain words, and he shouldn't have to run or paste anything.
+
+1. **Get it.** Clone this private repo next to the game's folder, or pull the latest if it's already there. Use `git` or `gh`; a web fetch can't read a private repo.
+2. **In a game's project:** start a branch from the latest main version, run `python install.py <game folder> --check`, tell him in a few lines what it adds and what it leaves alone, then run it without `--check`. No `python` on the PC? `team\run.cmd ..\install.py <game folder>` finds one.
+3. **Brand-new game:** use an empty Git project and `--new`, then follow `team/skills/team-new-game/SKILL.md`.
+4. Run `python .team/check_setup.py` in the game and fix anything marked FIX.
+5. Open a pull request. The game's own rules decide who merges.
+6. Read `.team/lead.md` and act as the Lead from there, or tell him to start a new thread and type `/team`.
+
+Not in a game at all? Then he's asking about the team or changing it. Read `AGENTS.md`.
+
+</details>
+
 ## How I use it
 
 | I say (to the Lead) | What happens |
