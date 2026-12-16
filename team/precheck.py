@@ -106,12 +106,17 @@ def signed_off(text, head):
 
 
 def pull_request(root, number):
-    run = subprocess.run(["gh", "pr", "view", str(number), "--json", "body,comments,headRefOid"], cwd=root,
-                         capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if run.returncode:
-        sys.exit(f"Couldn't read pull request {number}: {run.stderr.strip()[:200]}")
-    data = json.loads(run.stdout)
-    return "\n".join([data["body"], *(c["body"] for c in data["comments"])]), data["headRefOid"]
+    """The pull request's text with its comments, and its newest commit."""
+    def ask(path):
+        run = subprocess.run(["gh", "api", f"repos/{{owner}}/{{repo}}/{path}"], cwd=root, capture_output=True,
+                             text=True, encoding="utf-8", errors="replace")
+        if run.returncode:
+            sys.exit(f"Couldn't read pull request {number}: {run.stderr.strip()[:200]}")
+        return json.loads(run.stdout)
+
+    pull = ask(f"pulls/{number}")
+    comments = ask(f"issues/{number}/comments?per_page=100")
+    return "\n".join([pull["body"] or "", *(c["body"] or "" for c in comments)]), pull["head"]["sha"]
 
 
 def main():
