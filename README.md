@@ -9,7 +9,7 @@ My own AI game studio. I talk to one Lead in plain words. The Lead hands the wor
 
 Wyatt owns this and isn't a developer. Plain words, and he shouldn't have to run or paste anything.
 
-1. **Get it.** Clone this private repo next to the game's folder, or pull the latest if it's already there. Use `git` or `gh`; a web fetch can't read a private repo.
+1. **Get it.** Clone this repo next to the game's folder, or pull the latest if it's already there.
 2. **In a game's project:** start a branch from the latest main version, run `python install.py <game folder> --check`, tell him in a few lines what it adds and what it leaves alone, then run it without `--check`. No `python` on the PC? `team\run.cmd ..\install.py <game folder>` finds one.
 3. **Brand-new game:** use an empty Git project and `--new`, then follow `team/skills/team-new-game/SKILL.md`.
 4. Run `python .team/check_setup.py` in the game and fix anything marked FIX.
