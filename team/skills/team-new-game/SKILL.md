@@ -1,0 +1,19 @@
+---
+name: team-new-game
+description: Take a brand-new game from a loose idea to a first playable test, one decision at a time. Use when Wyatt wants to start a new game.
+---
+
+# New game
+
+One step per message. He brings the feeling; you bring the words and a best guess for everything. The files are already there from the installer's starter set; fill them in as you go.
+
+1. **The idea.** Ask what he pictures himself doing in the game, and what he'd tell a friend about it. Nothing else yet.
+2. **The type.** Match it in `.team/game-types.md`. Say which one, what must feel great, and the usual trap.
+3. **The one-page design** in `docs/design.md`: the minute-to-minute loop, 3 or 4 things that make it ours, solo or together, the smallest version that's fun, and what it is not. Show it and wait for his yes.
+4. **Size check.** Say honestly how big it is, and cut until the first version is a few weeks of evenings. Put the rest under "later", so nothing feels lost.
+5. **The look.** Use the `team-style` skill. Don't make final art yet.
+6. **The rules.** Fill in the blanks in `AGENTS.md`: which PC builds it, the speed target, where things live.
+7. **First playable.** One brief for a grey-box of the core loop: plain shapes, one place, no art. He plays it before anything else is built. If it isn't fun, change the design, not the graphics.
+8. **Then** a short queue of 3 to 5 jobs, and normal work from there.
+
+Already have a game going? Ask which one gets the time. Two at once halves the usage for each.

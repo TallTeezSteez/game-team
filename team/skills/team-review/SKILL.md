@@ -10,6 +10,6 @@ description: Get finished game work checked by someone who didn't build it, from
 3. Send a short card with `delegate_task`, the way `.team/handoff.md` says: the goal, the "Done when" checks, where the proof is, the branch and its base, the reference, and "Follow `.team/roles/<tester or reviewer>.md`. Change nothing."
 4. Check each must-fix against the real files. The checker can be wrong; say which ones you turned down and why.
 5. Send all real fixes to the builder in one message. The checker looks again only at those.
-6. Write the result in the pull request and tell Wyatt in a line or two.
+6. Write the result and the CHECK line (see `.team/lead.md`) in the pull request, and tell Wyatt in a line or two.
 
 If the builder and checker still disagree on something that matters, Wyatt picks. Give him the choice in plain words.

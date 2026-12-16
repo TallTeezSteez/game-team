@@ -1,0 +1,22 @@
+# Unreal makes these again by itself
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+_build/
+*.sln
+*.slnx
+.vs/
+.vsconfig
+
+# Blender and Python leftovers
+*.blend1
+*.blend2
+__pycache__/
+*.pyc
+
+# Never share these
+.env
+.env.*
+.claude/settings.local.json

@@ -7,6 +7,7 @@ For every agent, on every side. The game's own `AGENTS.md` wins where it differs
 - Your job card is the whole job. Read it, your role file, and only the files or sections it names. If something's missing, ask the Lead one question; don't go exploring.
 - Work on the card's branch, inside its folders. Commit and push after every finished step, so a usage limit never loses work.
 - Builders finish with `python .team/precheck.py --allow <your folders>` and fix what it finds.
+- `python` not found on this PC? `.team/run.cmd precheck.py ...` runs any of these scripts with the Python it can find.
 
 ## Your answer, 150 words at most
 - **Result:** done, partly done, or stuck

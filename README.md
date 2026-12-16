@@ -13,6 +13,7 @@ My own AI game studio. I talk to one Lead in plain words. The Lead hands the wor
 | `/team-style` | Helps me pick an art style, mood and game type, and shows a test scene first |
 | "How much usage is left?" | Codex's numbers right away. For Claude, I type `/usage-limits` |
 | "60% Claude and 40% Codex left, resets Friday" | The team spends what's left on approved quality jobs |
+| `/team-new-game` | Takes a new idea to a first playable test |
 | `/team-review` | The other AI checks finished work |
 | `/team-cleanup` | A list of junk on the PC. Nothing is deleted until I pick |
 
@@ -60,6 +61,12 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 - **No usage left over:** the last two days before a reset go to approved quality work.
 - **One job at a time** the rest of the week.
 
+## Start a new game
+
+1. Make an empty private repo and put it on the build PC.
+2. `python install.py <game folder> --new` adds the team, the starter pages and the big-file settings.
+3. Tell the Lead: `/team-new-game`.
+
 ## Put it in a game, or update it
 
 Ask the Lead: **"Update the game team."** For the Lead:
@@ -80,6 +87,7 @@ The installer never overwrites a file the game already had, or a team file that 
 - `team/roles/`: what each specialist knows
 - `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), tool list
 - `team/skills/`: the slash commands
-- `team/*.py`: small free helpers: branch check, usage left, local model, clean-up
+- `team/*.py`: small free helpers: branch check, usage left, local model, clean-up, team check
+- `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
 - `tests/`: checks that the installer and clean-up are safe

@@ -15,6 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "team")]
 import ask_local  # noqa: E402
+import check_setup  # noqa: E402
 import cleanup  # noqa: E402
 import install  # noqa: E402
 import precheck  # noqa: E402
@@ -57,7 +58,7 @@ class Files(unittest.TestCase):
     def test_links_to_team_files_exist(self):
         files = install.build()
         for rel, text in files.items():
-            for link in re.findall(r"\.team/[\w./-]+\.(?:md|py)", text):
+            for link in re.findall(r"\.team/[\w./-]+\.(?:md|py|cmd)", text):
                 self.assertIn(link, files, f"{rel} points at {link}")
 
     def test_lead_knows_every_role(self):
@@ -150,6 +151,26 @@ class Install(GameCase):
             result = install.install(self.game)
         self.assertEqual(result["removed"], [".team/roles/tester.md"])
         self.assertTrue((self.game / ".team/roles/writer.md").exists())
+
+    def test_new_game_gets_the_starter_but_keeps_what_is_there(self):
+        self.put("AGENTS.md", "mine")
+        added = install.start(self.game)
+        install.install(self.game)
+        self.assertEqual((self.game / "AGENTS.md").read_text(encoding="utf-8").split("\n")[0], "mine")
+        for rel in (".gitignore", ".gitattributes", "docs/design.md", "docs/assets.md", "PROGRESS.md"):
+            self.assertIn(rel, added)
+            self.assertTrue((self.game / rel).is_file())
+        self.assertFalse(install.start(self.game))
+        self.assertFalse(any(install.install(self.game).values()))
+
+    def test_t3_buttons_run_scripts_that_exist_and_belong_to_the_game(self):
+        files = install.build()
+        for button in json.loads(files["t3.json"])["scripts"]:
+            self.assertTrue(button["command"].startswith(".\\.team\\run.cmd "))
+            self.assertIn(".team/" + button["command"].split()[1], files)
+        self.put("t3.json", "{}")
+        install.install(self.game)
+        self.assertEqual((self.game / "t3.json").read_text(encoding="utf-8"), "{}")
 
 
 class Cleanup(GameCase):
@@ -265,6 +286,50 @@ class Precheck(GameCase):
         kinds, text = self.result()
         self.assertEqual(kinds, ["LOOK"])
         self.assertIn("rock.uasset", text)
+
+    def test_sign_off_line(self):
+        head = "abc1234" + "0" * 33
+
+        def kinds(line):
+            return [k for k, _ in precheck.signed_off(line, head)]
+
+        self.assertEqual(kinds("All good, trust me"), ["FAIL"])
+        self.assertEqual(kinds(precheck.EXAMPLE), [])
+        self.assertEqual(kinds("- **CHECK:** small".replace("**", "") + " | built by Lead | checked by Lead | PASS | abc1234"), [])
+        self.assertEqual(kinds("CHECK: medium | built by Claude A | checked by claude a | PASS | abc1234"), ["FAIL"])
+        self.assertEqual(kinds("CHECK: large | built by A | checked by tester B | PASS | abc1234"), ["FAIL"])
+        self.assertEqual(kinds("CHECK: large | built by A | checked by tester B and reviewer C | PASS | `abc1234`"), [])
+        self.assertEqual(kinds(precheck.EXAMPLE.replace("PASS", "SEND BACK")), ["FAIL"])
+        self.assertEqual(kinds(precheck.EXAMPLE.replace("abc1234", "def5678")), ["LOOK"])
+        self.assertEqual(kinds(precheck.EXAMPLE.replace("PASS", "SEND BACK") + "\n" + precheck.EXAMPLE), [])
+
+
+class Setup(GameCase):
+    def found(self):
+        return {text: kind for kind, text in check_setup.team_files(self.game)}
+
+    def test_team_files(self):
+        self.assertEqual(list(self.found().values()), ["FIX"])
+        install.install(self.game)
+        self.assertEqual(list(self.found().values()), ["OK"])
+        path = self.game / ".team/lead.md"
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        self.assertEqual(list(self.found().values()), ["OK"])
+        self.put(".team/rules.md", "edited")
+        (self.game / ".team/lead.md").unlink()
+        self.assertEqual(sorted(self.found().values()), ["FIX", "LOOK"])
+
+    def test_practice_job_has_the_planted_problems(self):
+        folder = self.game / "practice"
+        check_setup.practice(folder)
+        found, changed = precheck.check(folder, "main", ["game"])
+        self.assertEqual([k for k, _ in found], ["FAIL", "FAIL"])
+        spot = {}
+        exec((folder / "game/cannon.py").read_text(encoding="utf-8"), spot)
+        self.assertEqual((spot["damage"](0), spot["damage"](0, rain=True)), (100, 80))
+        self.assertLess(spot["damage"](290, rain=True), 0)
+        with self.assertRaises(SystemExit):
+            check_setup.practice(folder)
 
 
 class Usage(unittest.TestCase):

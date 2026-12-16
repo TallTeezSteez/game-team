@@ -3,10 +3,12 @@
 
     python .team/precheck.py                         check this branch against the main version
     python .team/precheck.py --allow Source docs     also check it stayed inside these folders
+    python .team/precheck.py --pr 108                before merging: was it checked by someone else?
 
 FAIL has to be fixed. LOOK needs a person or the Lead to decide. Exit code 1 means at least one FAIL.
 """
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -20,6 +22,12 @@ UNREAL = (".uasset", ".umap")
 TEXT = {".md", ".txt", ".py", ".cpp", ".h", ".cs", ".ini", ".json", ".toml", ".yml", ".yaml", ".uproject", ".uplugin", ".cmd", ".ps1"}
 LEFTOVER = re.compile(r"(^|/)TMP_|(^|[/_.-])wip\d*([/_.-]|$)|final_?v\d|\.blend[12]$|\.orig$| - Copy|(^|/)__pycache__/", re.I)
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\bsk-[A-Za-z0-9_-]{32,}|\bAKIA[0-9A-Z]{16}\b")
+
+
+# The line the Lead writes in the pull request once the work is checked.
+LINE = re.compile(r"^\W*CHECK:\s*(small|medium|large)\s*\|\s*built by\s+([^|\n]+?)\s*\|\s*checked by\s+([^|\n]+?)\s*\|"
+                  r"\s*(PASS|SEND BACK)\s*\|\s*`?([0-9a-f]{7,40})", re.I | re.M)
+EXAMPLE = "CHECK: medium | built by Claude Sonnet, thread A | checked by Codex Sol, thread B | PASS | abc1234"
 
 
 def names(root, *args):
@@ -79,17 +87,52 @@ def check(root, base, allow=()):
     return found, changed
 
 
+def signed_off(text, head):
+    """Problems with the check line in a pull request's text."""
+    lines = LINE.findall(text)
+    if not lines:
+        return [("FAIL", f"No check line in the pull request. It looks like this:\n      {EXAMPLE}")]
+    size, builder, checker, result, commit = lines[-1]
+    found = []
+    if result.upper() != "PASS":
+        found.append(("FAIL", "The last check said SEND BACK"))
+    if size.lower() != "small" and builder.lower() == checker.lower():
+        found.append(("FAIL", "The builder checked their own work"))
+    if size.lower() == "large" and not re.search(r",\s*reviewer|\band\b|\+", checker, re.I):
+        found.append(("FAIL", "A large job needs a tester and a reviewer, like: checked by tester Codex Sol and reviewer Claude Opus"))
+    if not head.startswith(commit.lower()):
+        found.append(("LOOK", f"It was checked at {commit}, but the newest commit is {head[:7]}. Fine if only notes changed since"))
+    return found
+
+
+def pull_request(root, number):
+    run = subprocess.run(["gh", "pr", "view", str(number), "--json", "body,comments,headRefOid"], cwd=root,
+                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if run.returncode:
+        sys.exit(f"Couldn't read pull request {number}: {run.stderr.strip()[:200]}")
+    data = json.loads(run.stdout)
+    return "\n".join([data["body"], *(c["body"] for c in data["comments"])]), data["headRefOid"]
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Catch cheap mistakes before anyone reviews a branch.")
     parser.add_argument("--allow", nargs="+", default=[], metavar="FOLDER", help="folders or files this job may change")
     parser.add_argument("--base", help="what to compare with (default: the main version)")
+    parser.add_argument("--pr", type=int, metavar="NUMBER", help="only check that this pull request was signed off")
     args = parser.parse_args()
     top = git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
     if not top:
         sys.exit("This isn't inside a Git project.")
     root = Path(top).resolve()
+    if args.pr:
+        found = signed_off(*pull_request(root, args.pr))
+        for kind, text in found:
+            print(f"{kind}  {text}")
+        failed = any(kind == "FAIL" for kind, _ in found)
+        print(f"{'FAIL' if failed else 'PASS'}  pull request {args.pr}")
+        sys.exit(1 if failed else 0)
     found, changed = check(root, args.base or main_branch(root), args.allow)
     for kind, text in sorted(found):
         print(f"{kind}  {text}")

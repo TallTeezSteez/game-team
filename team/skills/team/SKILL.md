@@ -12,4 +12,5 @@ Read `.team/lead.md`, then the game's `AGENTS.md` and its work list. Open `.team
 - He said "go" on a brief: size it, pick the model, hand it over, check it, sign off.
 - He wonders about styles or a different look: use the `team-style` skill.
 - He gives usage numbers near a reset: follow "End-of-week push" in `.team/lead.md`.
+- He wants to start another game: use the `team-new-game` skill.
 - He's unsure what he wants: ask one plain question, with your best guess.

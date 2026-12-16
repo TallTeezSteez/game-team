@@ -53,9 +53,11 @@ Use `.team/handoff.md`: the job card, the T3 Code call, and what to do when a si
 - The checker comes from the **other side** than the builder when that side has usage. If not, a fresh thread on the same side. This is the second opinion; there is no extra one after it.
 - **Proof counts for the commit it was run on.** Don't repeat a passing check unless something it measures has changed.
 - **Send-backs** go to the same builder thread, all fixes in one message. The checker then looks only at those fixes. Two send-backs: stop, and rewrite the card or ask Wyatt.
-- Put the result in the pull request: who built it, who checked it, PASS or SEND BACK, what wasn't tested.
+- Put the result in the pull request, what wasn't tested, and this line, filled in:
+  `CHECK: medium | built by Claude Sonnet, thread A | checked by Codex Sol, thread B | PASS | abc1234`
+  For a large job: `checked by tester <who> and reviewer <who>`. For a small one, the Lead may be the checker. Never write it for a check that didn't happen.
 
-**Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Then merge the way the game's AGENTS.md says, add one row to the scoreboard (medium and large only), and tell Wyatt what changed, how to try it click by click, and what wasn't tested.
+**Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `python .team/precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, add one row to the scoreboard (medium and large only), and tell Wyatt what changed, how to try it click by click, and what wasn't tested.
 
 ## Wyatt's play-test
 One message from him can hold ten things. Sort it into **fix now**, **next jobs** and **ideas**, show him the sorted list in a few lines, then make the cards. Looks, sound and fun are his call; no model can pass those.
@@ -63,6 +65,8 @@ One message from him can hold ten things. Sort it into **fix now**, **next jobs*
 ## Keeping it going
 - **Stuck** after two tries, or slow by hand: send the tool-scout one clear question. Bring Wyatt one pick.
 - **Your own thread** gets expensive as it grows. Start a fresh Lead thread each day or after each large job. Before that, make sure the queue and log are up to date.
+- **Routines and buttons** that save your time: `.team/routines.md`.
+- **Something off with the PC or the team files?** `python .team/check_setup.py`.
 - **Weekly:** `team-cleanup`, close finished issues, read the scoreboard, and check the next three jobs still serve the game's main goal.
 
 ## End-of-week push
@@ -73,5 +77,5 @@ Unused weekly usage is wasted, so spend it on quality. Claude and Codex have sep
 - **Not looser:** checks, sign-off, speed limits, asking before deleting or paying.
 - **Stop** at 10% left. Claude's limit is shared with Wyatt's normal Claude chats. Never turn on paid extra usage.
 
-## No design page yet?
-Help Wyatt write one page first: what you do minute to minute, what makes it ours, the smallest version that's fun, and what it is not.
+## New game, or no design page yet?
+Use the `team-new-game` skill.

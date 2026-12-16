@@ -3,6 +3,7 @@
 
     python install.py <game folder>            install or update
     python install.py <game folder> --check    show what would change, change nothing
+    python install.py <game folder> --new      also add the starter files a brand-new game needs
 
 Needs Python 3.9 or newer and nothing else. It never overwrites a file it didn't make,
 or one of its own files that was edited inside the game. It lists those instead.
@@ -16,7 +17,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TEAM = HERE / "team"
 MANIFEST = ".team/manifest.json"
-SEEDS = ("my-words.md", "tools.md", "scoreboard.md")  # made once, then they belong to the game
+SEEDS = (".team/my-words.md", ".team/tools.md", ".team/scoreboard.md", "t3.json")  # made once, then they're the game's
+STARTER = HERE / "starter"
+RENAME = {"gitignore.txt": ".gitignore", "gitattributes.txt": ".gitattributes"}
 BEGIN = "<!-- game-team:begin -->"
 END = "<!-- game-team:end -->"
 FIRST = {"claude": "Claude", "codex": "Codex", "either": "either", "local": "local draft", "other": "the other side"}
@@ -98,6 +101,8 @@ def build():
     files[".team/models.md"] = models_page(roster)
     for path in sorted(TEAM.glob("*.py")):
         files[f".team/{path.name}"] = read(path)
+    files[".team/run.cmd"] = read(TEAM / "run.cmd")
+    files["t3.json"] = read(TEAM / "t3.json")
     for role in roster["roles"]:
         level = roster["levels"][role["level"]]
         files[f".team/roles/{role['name']}.md"] = read(TEAM / "roles" / f"{role['name']}.md")
@@ -122,6 +127,19 @@ def agents_md(current):
     return (current.rstrip() + "\n\n" if current.strip() else "") + block + "\n"
 
 
+def start(game, check=False):
+    """Add the starter files a new game doesn't have yet. Returns the ones added."""
+    added = []
+    for path in sorted(p for p in STARTER.rglob("*") if p.is_file()):
+        rel = path.relative_to(STARTER).as_posix()
+        rel = RENAME.get(rel, rel)
+        if not (game / rel).exists():
+            added.append(rel)
+            if not check:
+                write(game / rel, read(path))
+    return added
+
+
 def install(game, check=False):
     """Returns {'added': [...], 'updated': [...], 'removed': [...], 'kept': [...]}."""
     result = {"added": [], "updated": [], "removed": [], "kept": []}
@@ -133,7 +151,7 @@ def install(game, check=False):
     own_skills = set()
     for rel in files:
         parts = rel.split("/")
-        if parts[1] == "skills" and (game / rel).exists() and rel not in old:
+        if "/skills/" in rel and (game / rel).exists() and rel not in old:
             if read(game / rel) != files[rel]:
                 own_skills.add(parts[2])
                 result["kept"].append(rel)
@@ -141,9 +159,9 @@ def install(game, check=False):
     new = {}
     for rel, text in files.items():
         parts, target = rel.split("/"), game / rel
-        if parts[1] == "skills" and parts[2] in own_skills:
+        if "/skills/" in rel and parts[2] in own_skills:
             continue
-        if parts[-1] in SEEDS and parts[0] == ".team":
+        if rel in SEEDS:
             if not target.exists():
                 result["added"].append(rel)
                 if not check:
@@ -205,6 +223,7 @@ def main():
     parser = argparse.ArgumentParser(description="Put the game team into a game, or update it.")
     parser.add_argument("game", type=Path, help="the game's folder")
     parser.add_argument("--check", action="store_true", help="only show what would change")
+    parser.add_argument("--new", action="store_true", help="also add the starter files for a brand-new game")
     args = parser.parse_args()
     game = args.game.resolve()
     if not game.is_dir():
@@ -214,7 +233,9 @@ def main():
     if not (game / ".git").exists():
         sys.exit("That folder isn't a Git project, so changes couldn't be undone. Point it at the game's main folder.")
 
+    started = start(game, args.check) if args.new else []
     result = install(game, args.check)
+    result["added"] += [rel for rel in started if rel not in result["added"]]
     print("Nothing was changed. This is what would happen:" if args.check else "Done.")
     labels = {"added": "New", "updated": "Updated", "removed": "Removed (no longer used)",
               "kept": "Left alone (the game has its own version)"}
