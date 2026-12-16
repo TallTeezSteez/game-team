@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Find junk in an Unreal game folder. Looks only, unless you name a group to remove.
+
+    python .team/cleanup.py                       list what's there
+    python .team/cleanup.py --remove logs crashes remove those groups
+
+Only the groups in REMOVABLE can be removed here, and never a file Git is tracking.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+DAY = 86400
+SKIP = {".git", "Intermediate", "DerivedDataCache", "Binaries", "Saved", "Backups", "node_modules"}
+REMOVABLE = {
+    "logs": "Unreal log files older than 7 days",
+    "crashes": "Crash reports older than 14 days",
+    "pycache": "Python leftovers (made again by themselves)",
+    "build-cache": "Unreal's build files and cache. Made again, but the next open or build is slow. Only if space is short",
+}
+
+
+def git(root, *args):
+    run = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8",
+                         errors="replace")
+    return run.stdout if run.returncode == 0 else ""
+
+
+def is_link(path):
+    return path.is_symlink() or (hasattr(os.path, "isjunction") and os.path.isjunction(path))
+
+
+def size(path):
+    if is_link(path):
+        return 0
+    if path.is_file():
+        return path.stat().st_size
+    total = 0
+    for folder, names, files in os.walk(path):
+        names[:] = [n for n in names if not is_link(Path(folder, n))]
+        for name in files:
+            try:
+                total += os.lstat(Path(folder, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def nice(number):
+    for unit in ("B", "KB", "MB"):
+        if number < 1024:
+            return f"{number:.0f} {unit}"
+        number /= 1024
+    return f"{number:.1f} GB"
+
+
+def older(folder, days):
+    if not folder.is_dir() or is_link(folder):
+        return []
+    limit = time.time() - days * DAY
+    return [p for p in folder.iterdir() if not is_link(p) and p.stat().st_mtime < limit]
+
+
+def walk(root):
+    """Files in the project, without build folders or links."""
+    for folder, names, files in os.walk(root):
+        names[:] = [n for n in names if n not in SKIP and not is_link(Path(folder, n))]
+        for name in files:
+            yield Path(folder, name)
+
+
+def removable(root):
+    caches = [root / "Intermediate", root / "DerivedDataCache"]
+    if (root / "Plugins").is_dir():
+        caches += [p for p in (root / "Plugins").rglob("Intermediate") if p.is_dir()]
+    return {
+        "logs": older(root / "Saved" / "Logs", 7),
+        "crashes": older(root / "Saved" / "Crashes", 14),
+        "pycache": sorted({p.parent for p in walk(root) if p.parent.name == "__pycache__"}),
+        "build-cache": [p for p in caches if p.is_dir() and not is_link(p)],
+    }
+
+
+def real_size(path):
+    """Size of a tracked file, also when only its Git LFS pointer is here."""
+    try:
+        number = path.stat().st_size
+        if number < 400:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if text.startswith("version https://git-lfs"):
+                return int(text.split("size ")[1].split()[0])
+        return number
+    except (OSError, IndexError, ValueError):
+        return 0
+
+
+def duplicates(root):
+    same = defaultdict(list)
+    for line in git(root, "ls-files", "-s", "-z").split("\0"):
+        if "\t" in line:
+            info, name = line.split("\t", 1)
+            same[info.split()[1]].append(name)
+    found = []
+    for names in same.values():
+        if len(names) > 1:
+            each = real_size(root / names[0])
+            if each > 50_000:
+                found.append((each * (len(names) - 1), names))
+    return sorted(found, reverse=True)
+
+
+def main_branch(root):
+    head = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").strip()
+    return head or next((b for b in ("origin/main", "origin/master", "main", "master")
+                         if git(root, "rev-parse", "--verify", "--quiet", b)), "")
+
+
+def work_copies(root):
+    main, found = main_branch(root), []
+    for number, part in enumerate(git(root, "worktree", "list", "--porcelain").strip().split("\n\n")):
+        info = dict(line.split(" ", 1) for line in part.splitlines() if " " in line)
+        path = Path(info.get("worktree", ""))
+        if number == 0 or path.resolve() == root or not path.is_dir():
+            continue
+        dirty = bool(git(path, "status", "--porcelain").strip())
+        merged = bool(main) and subprocess.run(
+            ["git", "-C", str(root), "merge-base", "--is-ancestor", info.get("HEAD", ""), main],
+            capture_output=True).returncode == 0
+        state = "has unsaved work, keep" if dirty else "already in the main version" if merged else \
+            "not in the main version, look first"
+        found.append((size(path), f"{path}  ({info.get('branch', 'no branch').replace('refs/heads/', '')}: {state})"))
+    return sorted(found, reverse=True)
+
+
+def report(root):
+    print(f"Looking in {root}. Nothing is changed.\n\nSAFE TO REMOVE (by name, with --remove)")
+    for name, paths in removable(root).items():
+        print(f"  {name:<12} {nice(sum(map(size, paths))):>8}  {REMOVABLE[name]}")
+
+    print("\nLOOK FIRST (not removed by this script)")
+    files = list(walk(root))
+    look = [(size(root / "Saved" / "Autosaves"), "Saved/Autosaves: Unreal's own safety copies"),
+            (size(root / "Backups"), "Backups: old full copies of the project"),
+            (sum(p.stat().st_size for p in files if p.suffix in (".blend1", ".blend2")), "Blender's older saves (.blend1)"),
+            (sum(p.stat().st_size for p in files if p.name.startswith("TMP_")), "Temporary test files (TMP_...)")]
+    shown = [item for item in look if item[0]]
+    for number, text in sorted(shown, reverse=True):
+        print(f"  {nice(number):>8}  {text}")
+    copies = work_copies(root)
+    for number, text in copies:
+        print(f"  {nice(number):>8}  Work copy: {text}")
+    doubles = duplicates(root)
+    for number, names in doubles[:15]:
+        print(f"  {nice(number):>8}  Same file {len(names)} times: {' = '.join(names)}")
+    if not (shown or copies or doubles):
+        print("  Nothing.")
+
+    untracked = [root / n for n in git(root, "ls-files", "-o", "--exclude-standard", "-z").split("\0") if n]
+    big = sorted(((real_size(p), p) for p in untracked if real_size(p) > 5_000_000), reverse=True)
+    if big:
+        print("\nBIG FILES NOT SAVED TO GITHUB (could be work in progress)")
+        for number, path in big[:15]:
+            print(f"  {nice(number):>8}  {path.relative_to(root)}")
+
+    tracked = [n for n in git(root, "ls-files", "-z").split("\0") if n]
+    print("\nSIZE CHECK")
+    print(f"  {nice(sum(real_size(root / n) for n in tracked)):>8}  the project itself ({len(tracked)} files)")
+    common = git(root, "rev-parse", "--git-common-dir").strip()
+    if common:
+        lfs = size((root / common) / "lfs")
+        print(f"  {nice(lfs):>8}  older big-file versions kept on this PC ('git lfs prune' clears ones already on GitHub)")
+    print(f"  {nice(shutil.disk_usage(root).free):>8}  free on this drive")
+
+
+def unreal_open():
+    """True, False, or None if it couldn't be checked."""
+    command = ["tasklist"] if os.name == "nt" else ["ps", "-A", "-o", "comm"]
+    try:
+        run = subprocess.run(command, capture_output=True, text=True, errors="replace")
+    except OSError:
+        return None
+    return "unrealeditor" in run.stdout.lower() if run.returncode == 0 else None
+
+
+def remove(root, names):
+    state = unreal_open()
+    if state is not False:
+        sys.exit("Unreal is open. Close it and run this again." if state else
+                 "Couldn't check whether Unreal is open, so nothing was removed.")
+    groups, total = removable(root), 0
+    for name in dict.fromkeys(names):
+        for path in groups[name]:
+            if not path.resolve().is_relative_to(root) or is_link(path):
+                print(f"Skipped, it's outside the project: {path}")
+                continue
+            if git(root, "ls-files", "--", str(path)).strip():
+                print(f"Skipped, Git is tracking it: {path.relative_to(root)}")
+                continue
+            number = size(path)
+            try:
+                shutil.rmtree(path) if path.is_dir() else path.unlink()
+                total += number
+            except OSError as error:
+                print(f"Couldn't fully remove {path.relative_to(root)}: {error.strerror}")
+        print(f"Finished: {name}")
+    print(f"Space back: {nice(total)}")
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description="Find junk in the game folder.")
+    parser.add_argument("--remove", nargs="+", choices=list(REMOVABLE), metavar="GROUP",
+                        help="remove these groups: " + ", ".join(REMOVABLE))
+    args = parser.parse_args()
+    top = git(Path(__file__).resolve().parent, "rev-parse", "--show-toplevel").strip()
+    if not top:
+        sys.exit("This isn't inside a Git project.")
+    root = Path(top).resolve()
+    if args.remove and not list(root.glob("*.uproject")):
+        sys.exit("No Unreal project here, so nothing was removed.")
+    remove(root, args.remove) if args.remove else report(root)
+
+
+if __name__ == "__main__":
+    main()

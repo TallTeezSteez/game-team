@@ -1,0 +1,12 @@
+# Working on the game team itself
+
+This repo holds the team, not a game. `install.py` copies the team into each game.
+
+- Wyatt owns it and isn't a developer. Plain words. He doesn't use GitHub himself: branch, open the pull request, run the tests, and merge once he says go.
+- `team/shared/`, `team/roles/`, `team/skills/` are the source. `team/roster.json` sets each role's model level and the model names. Everything in a game is built from these.
+- Keep it general. Facts about one game belong in that game's AGENTS.md.
+- Keep it short. Role descriptions load into every thread of every game; role files load each time that role runs. Cut a line before adding one.
+- Add a role only when a job keeps coming up that no role covers.
+- Before merging: `python -m unittest discover tests` passes, and `python install.py <a game> --check` lists only what you meant to change.
+- Raise `VERSION` with each change that games should pick up.
+- `brief` and the words "Wyatt" and "Lead" are used across files. Search before renaming anything.

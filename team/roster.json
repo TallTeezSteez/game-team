@@ -1,0 +1,32 @@
+{
+  "levels": {
+    "best": {
+      "use_for": "Planning, hard code, hero art, final review",
+      "claude": {"model": "opus", "effort": "high"},
+      "codex": {"model": "gpt-6.3-astra", "effort": "high"}
+    },
+    "standard": {
+      "use_for": "Most building, testing, writing and research",
+      "claude": {"model": "sonnet", "effort": "medium"},
+      "codex": {"model": "gpt-6.2-sol", "effort": "medium"}
+    },
+    "quick": {
+      "use_for": "Finding files, renaming, lists, simple repeat steps",
+      "claude": {"model": "haiku", "effort": null},
+      "codex": {"model": "gpt-6-luna", "effort": "medium"}
+    }
+  },
+  "roles": [
+    {"name": "game-designer", "level": "best", "edits": true, "description": "Designs gameplay loops, progression, balance, survival and combat rules, and how a level plays. Use before building a new mechanic, or when something isn't fun."},
+    {"name": "writer", "level": "standard", "edits": true, "description": "Writes story, quests, dialogue, crew barks, item text and names. Use for any words the player reads or hears."},
+    {"name": "gameplay-programmer", "level": "standard", "edits": true, "description": "Writes and fixes Unreal C++ and Blueprints: mechanics, physics, enemy AI, saving, multiplayer, speed problems. Use for anything that needs code."},
+    {"name": "world-builder", "level": "standard", "edits": true, "description": "Builds terrain, plants, water and weather look, lighting and set dressing in Unreal. Use for how a place looks and feels."},
+    {"name": "modeler", "level": "best", "edits": true, "description": "Makes original Blender models, textures and materials: ships, weapons, outfits, props. Use when the game needs a new or better 3D piece."},
+    {"name": "animator", "level": "standard", "edits": true, "description": "Handles rigs, character movement, combat and facial animation, and cutscenes. Use when something moves wrong or needs to move."},
+    {"name": "effects-and-sound", "level": "standard", "edits": true, "description": "Makes Niagara particles, impacts, sound effects, ambience, music and voice. Use for spray, smoke, fire, hits and anything you hear."},
+    {"name": "ui-artist", "level": "standard", "edits": true, "description": "Designs menus, HUD, icons, logo and screen transitions, and builds them in Unreal. Use for anything on screen that isn't the world."},
+    {"name": "tester", "level": "standard", "edits": true, "description": "Plays and measures a finished change against its checks and writes clear bug reports. Use after building, before review. Never the one who built it."},
+    {"name": "reviewer", "level": "best", "edits": false, "description": "Judges finished work against the brief, the reference and the rules, then says PASS or SEND BACK. Use on big or visible work before the Lead signs off."},
+    {"name": "tool-scout", "level": "standard", "edits": false, "description": "Finds the one best tool or technique for a problem, checking price, licence and safety. Use when the team is stuck or a job is slow by hand."}
+  ]
+}
