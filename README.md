@@ -10,6 +10,8 @@ My own AI game studio. I talk to one Lead in plain words. The Lead hands the wor
 | "I want the storms to feel scarier" | I get a short brief back in plain words. Nothing is built until I say **go** |
 | "What's next?" | One next job, and why |
 | "Find us a better way to do sails" | The tool scout brings back one pick, with cost and licence |
+| `/team-style` | Helps me pick an art style, mood and game type, and shows a test scene first |
+| "60% Claude and 40% Codex left, resets Friday" | The team spends what's left on approved quality jobs |
 | `/team-review` | The other AI checks a big piece of work |
 | `/team-cleanup` | A list of junk on the PC. Nothing is deleted until I pick |
 
@@ -38,6 +40,12 @@ My idea -> Brief -> I say go -> One specialist builds -> Tester -> Reviewer -> L
                                       +---------- send back ---------+
 ```
 
+## House rules
+
+- **We make our own models**, so every game feels original.
+- **No usage left over:** the last two days before a reset go to approved quality work.
+- **One job at a time** the rest of the week.
+
 ## Put it in a game, or update it
 
 Ask the Lead: **"Update the game team."** For the Lead:
@@ -56,7 +64,7 @@ The installer never overwrites a file the game already had, or a team file that 
 
 - `team/roster.json`: who's on the team, and which model each one uses
 - `team/roles/`: what each specialist knows
-- `team/shared/`: the Lead's playbook, team rules, word book, tool list
+- `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), tool list
 - `team/skills/`: the slash commands
 - `install.py`: puts the team in a game
 - `tests/`: checks that the installer and clean-up are safe

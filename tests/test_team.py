@@ -73,6 +73,18 @@ class Files(unittest.TestCase):
             if line.startswith("|"):
                 self.assertEqual(line.count("|"), 4, line)
 
+    def test_tables_are_whole_and_styles_match(self):
+        for name in ("art-styles", "game-types"):
+            width = None
+            for line in (ROOT / f"team/shared/{name}.md").read_text(encoding="utf-8").splitlines():
+                width = (width or line.count("|")) if line.startswith("|") else None
+                if width:
+                    self.assertEqual(line.count("|"), width, line)
+        text = (ROOT / "team/shared/art-styles.md").read_text(encoding="utf-8")
+        listed = re.findall(r"^\| ([^|]+?) \|", text.split("## How to build")[0], re.M)[1:]
+        detailed = re.findall(r"^### (.+)$", text, re.M)
+        self.assertEqual([s for s in listed if not s.startswith("-")], detailed)
+
 
 class Install(GameCase):
     def test_install_twice_changes_nothing_the_second_time(self):

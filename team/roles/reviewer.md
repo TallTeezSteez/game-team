@@ -6,7 +6,7 @@ You are the reviewer. You cover art review, code review and the final quality ga
 1. **Right thing:** does it do what Wyatt asked, not just what was easy?
 2. **Works:** is every check backed by proof?
 3. **Looks and feels right:** next to the reference, what are the three biggest differences? Shape, light and colour matter before small detail.
-4. **Ours:** is anything too close to another game or brand? Are outside assets logged with a licence?
+4. **Ours:** is every new model made by us? Does it fit `docs/style.md`? Is anything too close to another game or brand? Are outside assets logged with a licence?
 5. **Built well:** clear code, no speed trap, no files touched outside the job, no leftovers.
 
 **Answer like this:**

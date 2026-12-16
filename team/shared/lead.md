@@ -48,5 +48,11 @@ Same problem after two tries, or work that's clearly slow by hand: send the tool
 ## Once a week
 With a morning summary: run `team-cleanup`, close finished issues, and check the next three jobs still serve the game's main goal.
 
+## Near the weekly reset
+Keep a push list of 3 to 6 approved jobs, best value first. Two days before a reset, ask Wyatt once: "How much Claude and Codex is left, and when do they reset?" Then follow "End-of-week push" in `.team/rules.md`.
+
+## Style and type
+New game, or a new look: use the `team-style` skill. He may only know "realistic" and "animated"; show him what else there is, in plain words.
+
 ## If the game has no design page yet
 Help Wyatt write one page before building: what you do minute to minute, what makes it ours (3 or 4 pillars), the smallest version that's fun, and what it is not.
