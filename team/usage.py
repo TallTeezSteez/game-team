@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 WEEK = 7 * 24 * 60
@@ -22,48 +23,58 @@ def sessions(home):
 
 def latest(home):
     """Newest limits Codex wrote down: (when, {window minutes: (percent used, reset time)})."""
+    best = (None, {})
     for path in sessions(home):
-        best = None
-        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            if '"rate_limits"' not in line:
+        modified = path.stat().st_mtime
+        if best[0] and modified < best[0]:
+            break
+        with path.open(encoding="utf-8", errors="ignore") as stream:
+            best = read_limits(stream, modified, best)
+    return best
+
+
+def read_limits(stream, modified, best):
+    for line in stream:
+        if '"rate_limits"' not in line:
+            continue
+        try:
+            event = json.loads(line)
+            limits = (event.get("payload") or {}).get("rate_limits") or {}
+            stamp = event.get("timestamp")
+            when = datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() if stamp else modified
+        except (ValueError, AttributeError, TypeError, OverflowError, OSError):
+            continue
+        if not isinstance(limits, dict) or (best[0] and when < best[0]):
+            continue
+        windows = {}
+        for key in ("primary", "secondary"):
+            part = limits.get(key) or {}
+            if not isinstance(part, dict) or part.get("used_percent") is None or not part.get("window_minutes"):
                 continue
             try:
-                limits = (json.loads(line).get("payload") or {}).get("rate_limits") or {}
-            except (ValueError, AttributeError):
-                continue
-            windows = {}
-            for key in ("primary", "secondary"):
-                part = limits.get(key) or {}
-                if part.get("used_percent") is None or not part.get("window_minutes"):
-                    continue
                 reset = part.get("resets_at")
                 if reset is None and part.get("resets_in_seconds") is not None:
-                    reset = path.stat().st_mtime + part["resets_in_seconds"]
-                windows[int(part["window_minutes"])] = (float(part["used_percent"]), reset)
-            best = windows or best
-        if best:
-            return path.stat().st_mtime, best
-    return None, {}
+                    reset = when + float(part["resets_in_seconds"])
+                windows[int(part["window_minutes"])] = (float(part["used_percent"]), float(reset) if reset else None)
+            except (TypeError, ValueError, OverflowError):
+                continue
+        if windows:
+            best = when, windows
+    return best
 
 
 def describe(windows, now):
     for minutes, (used, reset) in sorted(windows.items()):
         name = "This week" if minutes >= WEEK else f"{minutes // 60}-hour window"
         if reset and reset <= now:
-            yield f"  {name}: has reset since the last Codex job, so it should be full again"
+            yield f"  {name}: has reset since this reading. Current amount unknown"
             continue
         left = max(0.0, 100 - used)
         text = f"  {name}: {left:.0f}% left"
         if reset:
-            days = (reset - now) / 86400
             text += f", resets {time.strftime('%a %b %d %H:%M', time.localtime(reset))}"
-            if minutes >= WEEK:
-                if left < 10:
-                    text += ". Use Claude until then"
-                elif days <= 2 and left >= 25:
-                    text += ". Time for the end-of-week push"
-                else:
-                    text += f" ({left / max(days, 0.5):.0f}% a day to use)"
+        if left <= 10:
+            text += ". Reserve low. Check capacity before starting more work"
         yield text
 
 
@@ -76,7 +87,7 @@ def main():
     else:
         for line in describe(windows, time.time()):
             print(line)
-        print(f"  (from the last Codex job here, {(time.time() - when) / 3600:.0f} hours ago)")
+        print(f"  (local reading, {(time.time() - when) / 3600:.1f} hours ago)")
     print("Claude\n  Type /usage-limits in a Claude thread.")
 
 

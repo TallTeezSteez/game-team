@@ -11,6 +11,8 @@ or one of its own files that was edited inside the game. It lists those instead.
 import argparse
 import hashlib
 import json
+import re
+import stat
 import sys
 from pathlib import Path
 
@@ -32,7 +34,29 @@ def read(path):
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.suffix == ".cmd":
+        text = text.replace("\n", "\r\n")
     path.write_bytes(text.encode("utf-8"))
+
+
+def checked_path(game, rel):
+    """Reject redirected paths, including Windows junctions on Python 3.9."""
+    target = game
+    for part in rel.split("/"):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", part) or part in (".", ".."):
+            sys.exit(f"Invalid team path: {rel}")
+        target = target / part
+        try:
+            info = target.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            sys.exit(f"Team path goes through a link: {rel}")
+        if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+            sys.exit(f"Team file has multiple links: {rel}")
+    if target.exists() and not target.is_file():
+        sys.exit(f"Expected a file at {rel}")
+    return target
 
 
 def digest(text):
@@ -102,6 +126,8 @@ def build():
     for path in sorted(TEAM.glob("*.py")):
         files[f".team/{path.name}"] = read(path)
     files[".team/run.cmd"] = read(TEAM / "run.cmd")
+    for name in ("package.json", "package-lock.json", "check.cjs", ".gitignore"):
+        files[f".team/art-check/{name}"] = read(TEAM / "art-check" / name)
     files["t3.json"] = read(TEAM / "t3.json")
     for role in roster["roles"]:
         level = roster["levels"][role["level"]]
@@ -124,28 +150,46 @@ def agents_md(current):
         if end < start:
             sys.exit("AGENTS.md has its game-team markers in the wrong order. Nothing was changed.")
         return current[:start] + block + current[end + len(END):]
-    return (current.rstrip() + "\n\n" if current.strip() else "") + block + "\n"
+    return current + ("\n\n" if current else "") + block + "\n"
 
 
-def start(game, check=False):
-    """Add the starter files a new game doesn't have yet. Returns the ones added."""
-    added = []
+def starter_files(game):
+    added = {}
     for path in sorted(p for p in STARTER.rglob("*") if p.is_file()):
         rel = path.relative_to(STARTER).as_posix()
         rel = RENAME.get(rel, rel)
-        if not (game / rel).exists():
-            added.append(rel)
-            if not check:
-                write(game / rel, read(path))
+        if not checked_path(game, rel).exists():
+            added[rel] = read(path)
     return added
 
 
-def install(game, check=False):
+def start(game, check=False):
+    added = starter_files(game)
+    if not check:
+        for rel, text in added.items():
+            write(game / rel, text)
+    return list(added)
+
+
+def install(game, check=False, fresh=False):
     """Returns {'added': [...], 'updated': [...], 'removed': [...], 'kept': [...]}."""
     result = {"added": [], "updated": [], "removed": [], "kept": []}
-    manifest_path = game / MANIFEST
+    manifest_path = checked_path(game, MANIFEST)
     old = json.loads(read(manifest_path))["files"] if manifest_path.exists() else {}
     files = build()
+    pending = starter_files(game) if fresh else {}
+    agents = checked_path(game, "AGENTS.md")
+    before = read(agents) if agents.exists() else pending.get("AGENTS.md", "")
+    after = agents_md(before)
+    if after != before:
+        pending["AGENTS.md"] = after
+        if agents.exists():
+            result["updated"].append("AGENTS.md")
+    if not checked_path(game, "CLAUDE.md").exists():
+        pending["CLAUDE.md"] = "Read AGENTS.md first.\n"
+    result["added"].extend(rel for rel in pending if not (game / rel).exists())
+    for rel in files:
+        checked_path(game, rel)
 
     # A skill the game already has, on either side, stays the only one with that name.
     own_skills = set()
@@ -164,8 +208,7 @@ def install(game, check=False):
         if rel in SEEDS:
             if not target.exists():
                 result["added"].append(rel)
-                if not check:
-                    write(target, text)
+                pending[rel] = text
             continue
         if not target.exists():
             result["added"].append(rel)
@@ -181,40 +224,33 @@ def install(game, check=False):
                 continue
             result["updated"].append(rel)
         new[rel] = digest(text)
-        if not check:
-            write(target, text)
+        pending[rel] = text
 
     # Files an older version made that the team no longer has.
     for rel, known in old.items():
-        if rel in new or rel in result["kept"]:
+        if rel in new or rel in result["kept"] or rel in files:
             continue
-        target = game / rel
-        if not target.resolve().is_relative_to(game.resolve()) or not target.is_file():
+        if not re.fullmatch(r"(?:\.team/art-check/(?:package(?:-lock)?\.json|check\.cjs|\.gitignore)|"
+                            r"\.team/(?:roles/)?[\w-]+\.(?:md|py|cmd)|\.claude/agents/[\w-]+\.md|"
+                            r"\.codex/agents/[\w-]+\.toml|\.(?:claude|agents)/skills/[\w-]+/SKILL\.md)", rel):
+            sys.exit(f"Unexpected file in team manifest: {rel}")
+        target = checked_path(game, rel)
+        if not target.is_file():
             continue
         if digest(read(target)) == known:
             result["removed"].append(rel)
-            if not check:
-                target.unlink()
-                if not any(target.parent.iterdir()):
-                    target.parent.rmdir()
         else:
             result["kept"].append(rel)
 
-    agents = game / "AGENTS.md"
-    before = read(agents) if agents.exists() else ""
-    after = agents_md(before)
-    if after != before:
-        result["updated" if agents.exists() else "added"].append("AGENTS.md")
-        if not check:
-            write(agents, after)
-    claude = game / "CLAUDE.md"
-    if not claude.exists():
-        result["added"].append("CLAUDE.md")
-        if not check:
-            write(claude, "Read AGENTS.md first.\n")
-
     if not check:
         version = read(HERE / "VERSION").strip()
+        for rel, text in pending.items():
+            write(game / rel, text)
+        for rel in result["removed"]:
+            target = game / rel
+            target.unlink()
+            if not any(target.parent.iterdir()):
+                target.parent.rmdir()
         write(manifest_path, json.dumps({"version": version, "files": dict(sorted(new.items()))}, indent=2) + "\n")
     return result
 
@@ -233,9 +269,7 @@ def main():
     if not (game / ".git").exists():
         sys.exit("That folder isn't a Git project, so changes couldn't be undone. Point it at the game's main folder.")
 
-    started = start(game, args.check) if args.new else []
-    result = install(game, args.check)
-    result["added"] += [rel for rel in started if rel not in result["added"]]
+    result = install(game, args.check, args.new)
     print("Nothing was changed. This is what would happen:" if args.check else "Done.")
     labels = {"added": "New", "updated": "Updated", "removed": "Removed (no longer used)",
               "kept": "Left alone (the game has its own version)"}

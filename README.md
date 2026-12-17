@@ -30,8 +30,10 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | "Find us a better way to do sails" | The tool scout brings back one pick, with cost and licence |
 | `/team-style` | Helps me pick an art style, mood and game type, and shows a test scene first |
 | "How much usage is left?" | Codex's numbers right away. For Claude, I type `/usage-limits` |
-| "60% Claude and 40% Codex left, resets Friday" | The team spends what's left on approved quality jobs |
+| "60% Claude and 40% Codex left, resets Friday" | The Lead checks capacity for the work and its review |
 | `/team-new-game` | Takes a new idea to a first playable test |
+| `/team-slice` | Plans one playable section with a meaningful choice, a reason to return and a test before expanding |
+| `/team-netplay` | Plans who hosts, who decides shared outcomes, and tests for lag, reconnects and fair rewards |
 | `/team-review` | The other AI checks finished work |
 | `/team-cleanup` | A list of junk on the PC. Nothing is deleted until I pick |
 
@@ -75,10 +77,14 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 
 ## House rules
 
-- **We make our own models**, so every game feels original.
-- **No usage left over:** the last two days before a reset go to approved quality work.
-- **One job at a time** the rest of the week.
+- **We make our own models and textures**, so every game feels original.
+- **Protect quality and usage.** Use scripts first, send short job cards, reuse valid evidence and keep capacity for testing. A reset never triggers extra work.
+- **One job at a time** by default.
 - **Every game gets a pause and test menu** early: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest of the menu is fitted to the kind of game.
+
+## What changed in 1.5
+
+See the [audit](AUDIT.md) for findings and limits. The Lead can [check handoffs](team/shared/handoff.md) before spending a review. The [art workflow](team/shared/original-art.md) includes an optional local Blender export check. Each game opts into its own tools. Installing the team downloads no dependencies.
 
 ## Start a new game
 
@@ -98,7 +104,7 @@ Ask the Lead: **"Update the game team."** For the Lead:
 
 Start a new thread afterwards so it picks up the new team.
 
-The installer never overwrites a file the game already had, or a team file that was changed inside the game. It lists them instead. The game's own rules always win over the team's.
+The installer refreshes its marked section of AGENTS.md and its manifest. It keeps game-owned settings and reports conflicting edits to managed files. The game's own rules always win over the team's.
 
 ## What's where
 
@@ -109,4 +115,4 @@ The installer never overwrites a file the game already had, or a team file that 
 - `team/*.py`: small free helpers: branch check, usage left, local model, clean-up, team check
 - `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
-- `tests/`: checks that the installer and clean-up are safe
+- `tests/`: installer, clean-up, handoff and review tests. Run `team\run.cmd -m unittest discover tests` on Windows

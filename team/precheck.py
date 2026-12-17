@@ -19,7 +19,8 @@ from cleanup import git, main_branch, nice  # noqa: E402
 
 BIG = 5_000_000
 UNREAL = (".uasset", ".umap")
-TEXT = {".md", ".txt", ".py", ".cpp", ".h", ".cs", ".ini", ".json", ".toml", ".yml", ".yaml", ".uproject", ".uplugin", ".cmd", ".ps1"}
+TEXT = {".md", ".txt", ".py", ".cpp", ".h", ".cs", ".ini", ".json", ".toml", ".yml", ".yaml",
+        ".uproject", ".uplugin", ".cmd", ".ps1", ".cjs", ".js", ".ts", ".sh"}
 LEFTOVER = re.compile(r"(^|/)TMP_|(^|[/_.-])wip\d*([/_.-]|$)|final_?v\d|\.blend[12]$|\.orig$| - Copy|(^|/)__pycache__/", re.I)
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\bsk-[A-Za-z0-9_-]{32,}|\bAKIA[0-9A-Z]{16}\b")
 
@@ -31,7 +32,7 @@ EXAMPLE = "CHECK: medium | built by Claude Sonnet, thread A | checked by Codex S
 
 
 def names(root, *args):
-    return [n for n in git(root, *args, "-z").split("\0") if n]
+    return [n for n in git(root, *args, "--no-renames", "-z").split("\0") if n]
 
 
 def check(root, base, allow=()):
@@ -42,9 +43,15 @@ def check(root, base, allow=()):
         return [("FAIL", "Can't find the main version to compare with. Run: git fetch origin")], []
     if not git(root, "merge-base", base, "HEAD").strip():
         return [("FAIL", f"This branch and {base} share no history here. Fetch more history first.")], []
+    if not branch:
+        found.append(("FAIL", "Check out the job branch first"))
     if branch in ("main", "master"):
         found.append(("FAIL", "You're on the main version. Work on a branch."))
-    loose = git(root, "status", "--porcelain").splitlines()
+    status = subprocess.run(["git", "-C", str(root), "status", "--porcelain"], capture_output=True,
+                            text=True, encoding="utf-8", errors="replace")
+    if status.returncode:
+        return [("FAIL", "Git couldn't verify the working tree")], []
+    loose = status.stdout.splitlines()
     if loose:
         found.append(("FAIL", f"{len(loose)} changed or new files aren't saved to the branch, like {loose[0][3:]}"))
     behind = git(root, "rev-list", "--count", f"HEAD..{base}").strip()
@@ -52,7 +59,7 @@ def check(root, base, allow=()):
         found.append(("LOOK", f"The main version has {behind} newer commits. Bring them in if they touch the same things."))
 
     changed = names(root, "diff", "--name-only", f"{base}...HEAD")
-    alive = [n for n in changed if (root / n).is_file()]
+    alive = [n for n in changed if (root / n).is_file() and (root / n).resolve() == root / n]
     if not changed:
         found.append(("FAIL", "Nothing has changed on this branch."))
     if allow:
@@ -65,8 +72,10 @@ def check(root, base, allow=()):
         found.append(("FAIL", f"Leftover files: {', '.join(leftover[:5])}"))
     for name in alive:
         path = root / name
-        if path.stat().st_size > BIG and "filter: lfs" not in git(root, "check-attr", "filter", "--", name):
-            found.append(("FAIL", f"{name} is {nice(path.stat().st_size)} and isn't in big-file storage (Git LFS)"))
+        if path.stat().st_size > BIG:
+            stored = git(root, "cat-file", "-s", f"HEAD:{name}").strip()
+            if not stored.isdigit() or int(stored) > BIG or "filter: lfs" not in git(root, "check-attr", "filter", "--", name):
+                found.append(("FAIL", f"{name} is {nice(path.stat().st_size)} and isn't in big-file storage (Git LFS)"))
         if path.suffix.lower() in TEXT and path.stat().st_size < BIG:
             text = path.read_text(encoding="utf-8", errors="ignore")
             if re.search(r"^<{7} ", text, re.M) and re.search(r"^>{7} ", text, re.M):
@@ -89,19 +98,30 @@ def check(root, base, allow=()):
 
 def signed_off(text, head):
     """Problems with the check line in a pull request's text."""
-    lines = LINE.findall(text)
+    lines = [line.strip() for line in text.splitlines() if re.match(r"^(?:[-*] )?CHECK:", line.strip(), re.I)]
     if not lines:
         return [("FAIL", f"No check line in the pull request. It looks like this:\n      {EXAMPLE}")]
-    size, builder, checker, result, commit = lines[-1]
+    match = LINE.fullmatch(lines[-1].rstrip("`"))
+    if not match:
+        return [("FAIL", "The last CHECK line is incomplete or malformed")]
+    size, builder, checker, result, commit = match.groups()
+
+    def identity(name):
+        return " ".join(name.casefold().split())
+
+    people = [identity(builder), identity(checker)]
+    if size.lower() == "large":
+        pair = re.fullmatch(r"tester\s+(.+?)\s+and\s+reviewer\s+(.+)", checker, re.I)
+        if not pair:
+            return [("FAIL", "A large job needs 'checked by tester <name> and reviewer <name>'")]
+        people = [identity(builder), *(identity(name) for name in pair.groups())]
     found = []
     if result.upper() != "PASS":
         found.append(("FAIL", "The last check said SEND BACK"))
-    if size.lower() != "small" and builder.lower() == checker.lower():
-        found.append(("FAIL", "The builder checked their own work"))
-    if size.lower() == "large" and not re.search(r",\s*reviewer|\band\b|\+", checker, re.I):
-        found.append(("FAIL", "A large job needs a tester and a reviewer, like: checked by tester Codex Sol and reviewer Claude Opus"))
+    if not all(people) or (size.lower() != "small" and len(set(people)) != len(people)):
+        found.append(("FAIL", "Give each participant a distinct name and thread"))
     if not head.startswith(commit.lower()):
-        found.append(("LOOK", f"It was checked at {commit}, but the newest commit is {head[:7]}. Fine if only notes changed since"))
+        found.append(("FAIL", f"Checked at {commit}. Review changes through {head[:7]} and renew the sign-off"))
     return found
 
 
@@ -115,8 +135,22 @@ def pull_request(root, number):
         return json.loads(run.stdout)
 
     pull = ask(f"pulls/{number}")
-    comments = ask(f"issues/{number}/comments?per_page=100")
-    return "\n".join([pull["body"] or "", *(c["body"] or "" for c in comments)]), pull["head"]["sha"]
+    bodies = []
+
+    def collect(records):
+        for record in records:
+            if record.get("author_association") in {"OWNER", "MEMBER", "COLLABORATOR"}:
+                bodies.append(record["body"] or "")
+
+    collect([pull])
+    page = 1
+    while True:
+        comments = ask(f"issues/{number}/comments?per_page=100&page={page}")
+        collect(comments)
+        if len(comments) < 100:
+            break
+        page += 1
+    return "\n".join(bodies), pull["head"]["sha"]
 
 
 def main():

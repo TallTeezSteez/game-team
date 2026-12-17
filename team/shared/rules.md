@@ -5,7 +5,7 @@ For every agent, on every side. The game's own `AGENTS.md` wins where it differs
 ## Your job
 - Wyatt talks to the Lead. Specialists report to the Lead and don't hand work to others.
 - Your job card is the whole job. Read it, your role file, and only the files or sections it names. If something's missing, ask the Lead one question; don't go exploring.
-- Work on the card's branch, inside its folders. Commit and push after every finished step, so a usage limit never loses work.
+- Work on the card's branch, inside its folders. Commit finished steps. Check the branch before pushing.
 - Builders finish with `python .team/precheck.py --allow <your folders>` and fix what it finds.
 - `python` not found on this PC? `.team/run.cmd precheck.py ...` runs any of these scripts with the Python it can find.
 
@@ -18,15 +18,15 @@ For every agent, on every side. The game's own `AGENTS.md` wins where it differs
 Put details in the pull request, not in the answer. Don't paste logs or code.
 
 ## Saving usage
-- Every command re-reads the whole thread. Put many steps in one script and print short results.
+- Batch related checks. Share the failing lines and proof paths. Read only the relevant change on retry.
 - Search files; don't read whole ones. Numbers before pictures.
 - Long log? `python .team/ask_local.py` can shorten it for free when Unreal is closed. Otherwise search it for errors.
 - Don't run a check again if nothing it measures has changed since.
 - Stop after two failed tries at the same thing. Say what you tried.
 
 ## Original work
-- We make every model ourselves: outfits, ships, weapons, buildings, rocks, plants, props. No downloaded, bought or AI-generated models unless Wyatt says yes to that piece. Save work with our own kits, scripts and shared materials.
-- Fine to use: Unreal's own tools, MetaHuman as a base for people, Epic's free movement animation, and free-licence photo textures as raw material.
+- Make our own models and textures, keeping editable sources and recipes. No downloaded, bought or AI-generated models unless Wyatt says yes to that piece. Save work with our own kits, scripts and shared materials.
+- Fine to use: Unreal's own tools, MetaHuman as a base for people, Epic's free movement animation, and photos for reference. Ask before importing outside textures.
 - Downloaded pieces already in a game stay as stand-ins until ours replace them.
 - Never copy another game's art, names, music, maps or code. Learn how it works and do it our own way.
 - Log every outside or AI-made asset with its source and licence (usually `docs/assets.md`). Mark free-plan AI audio "replace before selling".

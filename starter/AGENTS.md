@@ -17,9 +17,6 @@ Read this before doing anything. Only the Lead also reads PROGRESS.md.
 
 The Lead keeps this up to date.
 
-## Push list
-Approved jobs for leftover usage at the end of the week. Empty for now.
-
 ## PCs
 - Build PC: <name>. Unreal, builds and tests happen here.
 - The local model runs only where Unreal is closed.
@@ -28,7 +25,7 @@ Approved jobs for leftover usage at the end of the week. Empty for now.
 1. Branch per issue. Never commit to main.
 2. Stay inside the job's folders. Unreal files (.uasset, .umap) can't be merged: never edit one another open job is using.
 3. Run `python .team/precheck.py`, push, open a pull request with what you did, what you checked and what's left.
-4. Someone who didn't build it checks it. The Lead writes the check line, runs `python .team/precheck.py --pr <number>`, merges and logs it.
+4. Follow the check level in `.team/lead.md`. The Lead writes the check line, runs `python .team/precheck.py --pr <number>`, merges and logs it.
 
 ## Speed
 Target: <60 fps at 1440p on which card>. Measure before and after anything that can slow it down.

@@ -5,7 +5,7 @@ It's different for each game; see "Fitting it to the game". Every game gets one 
 A game that already has one keeps it. Add what's missing from this list; don't rebuild it.
 
 ## Two parts, one menu
-Press **Esc** (Start on a controller). The game pauses.
+Press **Esc** (Start on a controller). Solo play pauses. Online play continues.
 
 **For every player, stays in the finished game**
 - Resume, settings, reset to normal, quit
@@ -69,7 +69,7 @@ One button saves a picture and a short text file: build name and commit, map, po
 - **Reset to normal** puts back the game's own values, and shows which settings are changed.
 - **Remembers** player settings between runs. Test settings go back to normal at start, unless he ticks "keep".
 - **Keep it out of the finished game:** build the testing part only into non-shipping builds (in Unreal, behind `!UE_BUILD_SHIPPING`), so it isn't only hidden. Play-test builds must therefore be Development builds, or it won't be there.
-- **Playing with others:** an online game can't really pause. Open the menu without pausing, and only the host may use the test part.
+- **Playing with others:** an online game can't really pause. Open the menu without pausing, and the server checks permission for every test action. Keep these out of public sessions.
 - It costs nothing while closed: no work every frame.
 
 ## Check it
