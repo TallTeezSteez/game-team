@@ -6,4 +6,7 @@ Anything we didn't make ourselves: textures, sounds, fonts, sample animation, AI
 |---|---|---|---|---|---|
 
 ## Our own
-Everything made by our own Blender and Python scripts is ours and isn't listed.
+Keep the source chain for original models and textures. Log outside inputs above even when used in a script.
+
+| In game | Editable source and recipe | Texture inputs and seed | Export | In-game check |
+|---|---|---|---|---|

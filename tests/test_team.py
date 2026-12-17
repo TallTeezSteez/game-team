@@ -208,7 +208,11 @@ class Cleanup(GameCase):
         try:
             (self.game / "Intermediate").symlink_to(outside, target_is_directory=True)
         except OSError:
-            self.skipTest("links not allowed here")
+            if os.name != "nt":
+                self.skipTest("links not allowed here")
+            subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                            "New-Item -ItemType Junction -Path Intermediate -Target ../outside"],
+                           cwd=self.game, check=True, capture_output=True)
         with mock.patch.object(cleanup, "unreal_open", return_value=False):
             cleanup.remove(self.game, ["build-cache"])
         self.assertTrue((outside / "keep.txt").exists())
@@ -280,7 +284,8 @@ class Precheck(GameCase):
         self.put(".gitattributes", "*.bin filter=lfs\n")
         git(self.game, "add", ".gitattributes")
         git(self.game, "commit", "-m", "lfs")
-        self.assertNotIn("Git LFS", self.result()[1])
+        # Adding a rule after committing a large blob does not migrate its bytes.
+        self.assertIn("Git LFS", self.result()[1])
 
     def test_same_unreal_file_on_another_branch_is_flagged(self):
         self.put("Content/rock.uasset", "mine")
@@ -307,7 +312,7 @@ class Precheck(GameCase):
         self.assertEqual(kinds("CHECK: large | built by A | checked by tester B | PASS | abc1234"), ["FAIL"])
         self.assertEqual(kinds("CHECK: large | built by A | checked by tester B and reviewer C | PASS | `abc1234`"), [])
         self.assertEqual(kinds(precheck.EXAMPLE.replace("PASS", "SEND BACK")), ["FAIL"])
-        self.assertEqual(kinds(precheck.EXAMPLE.replace("abc1234", "def5678")), ["LOOK"])
+        self.assertEqual(kinds(precheck.EXAMPLE.replace("abc1234", "def5678")), ["FAIL"])
         self.assertEqual(kinds(precheck.EXAMPLE.replace("PASS", "SEND BACK") + "\n" + precheck.EXAMPLE), [])
 
 
@@ -346,9 +351,9 @@ class Usage(unittest.TestCase):
         return " ".join(usage.describe({10080: (used, self.NOW + days * 86400)}, self.NOW))
 
     def test_advice(self):
-        self.assertIn("Use Claude", self.lines(100, 5))
-        self.assertIn("push", self.lines(40, 1))
-        self.assertIn("% a day", self.lines(40, 5))
+        self.assertIn("Reserve low", self.lines(100, 5))
+        self.assertNotIn("push", self.lines(40, 1))
+        self.assertIn("60% left", self.lines(40, 5))
         self.assertIn("has reset", self.lines(100, -1))
 
     def test_reads_newest_numbers_and_skips_broken_lines(self):

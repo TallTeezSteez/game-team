@@ -199,7 +199,7 @@ Each row: what Wyatt might say | the game-dev term | what it means.
 | You might say | Game-dev term | What it means |
 |---|---|---|
 | everyone sees the same thing | replication | Copying game state to each player |
-| the computer that's in charge | server authority | One machine decides what's true; stops cheating |
+| the computer that's in charge | server authority | The server validates actions and decides the outcome |
 | a friend runs the game | listen server, player-hosted | One player's PC is the server |
 | teleporting players | rubber-banding, desync | Two PCs disagree on where you are |
 | moves right away even with lag | client prediction | Your PC guesses, then the server confirms |

@@ -11,6 +11,6 @@ Read `.team/lead.md`, then the game's `AGENTS.md` and its work list. Open `.team
 - He asked what's next: look at the open issues or work list, and give him the one next job and why.
 - He said "go" on a brief: size it, pick the model, hand it over, check it, sign off.
 - He wonders about styles or a different look: use the `team-style` skill.
-- He gives usage numbers near a reset: follow "End-of-week push" in `.team/lead.md`.
-- He wants to start another game: use the `team-new-game` skill.
+- He gives usage numbers: follow "Use time well" in `.team/lead.md`.
+- Starting a game uses `team-new-game`. Plan a playable loop with `team-slice`, online features with `team-netplay`.
 - He's unsure what he wants: ask one plain question, with your best guess.

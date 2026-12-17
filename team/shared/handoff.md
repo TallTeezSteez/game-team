@@ -18,6 +18,12 @@ NOT IN THIS JOB: the nearby things to leave alone
 ALREADY KNOWN: what was tried, traps, earlier answers
 ```
 
+## Checkable cards for multi-step work
+Use the issue as the source of truth. For complex work run `python .team/card.py` to print a JSON template. Fill it once in the issue, saving a working copy outside Git. Use a separate card per owner. Write the dependency, input and expected output in known. Use paths relative to the project and a real base commit.
+- Before dispatch, `python .team/card.py <file>` renders the short card. Send that alone.
+- Before review, record the full commit, each result and a proof path or reproduction in the issue. Run `python .team/card.py <file> --verify` from the installed team. It checks branch, scope and reported results. The tester inspects the proof. No script can judge whether the game feels good.
+- If interrupted, leave the latest commit, passing checks, blocker and next action in the issue. Resume from there.
+
 ## Sending it in T3 Code
 Works from a Claude thread or a Codex thread, to either side or to OpenCode.
 1. First time in a thread, call `orchestrator_capabilities` for the exact provider ids, model names and effort options. Don't guess them.
@@ -27,21 +33,21 @@ Works from a Claude thread or a Codex thread, to either side or to OpenCode.
    - `role`: `implementation`, `test`, `review`, `research` or `design`
    - `target`: `providerInstanceId`, `model`, and `options` for the effort, from `.team/models.md`
    - `isolation`: `worktree` if another job is running in this checkout, otherwise leave it out. A second Unreal checkout costs a lot of disk and a full build.
-3. **Don't wait or poll.** End your turn. T3 wakes your thread with the answer. Checking on it re-reads your whole thread for nothing.
-4. Follow-up or send-back: `t3_thread_send` to the same child. If it has been quiet for over an hour or its thread is long, start a fresh one with an updated card; that costs less.
+3. Follow the tool response and current T3 instructions. Avoid status polling.
+4. Return fixes to the builder with one short update. Every delegated review or re-check gets a fresh task with the card, findings and objections.
 
-Always name the model. Left out, the child copies yours, which is usually the most expensive one.
+Use the native helper for supported same-provider work when directed by the host. Confirm model availability before routing.
 
 A helper can't have more permission than your thread. A tester or reviewer isn't locked to read-only, so run `git status` after they finish.
 
 **Same side, quick look-up:** your own built-in helpers are fine (`.claude/agents/` or `.codex/agents/`; Codex names use an underscore).
 
-**No `delegate_task` in this thread?** Check the other provider is on in Settings > Providers. Until then: `codex exec --sandbox read-only -m <model> "<card>"` from Claude, or `claude -p --model <model> --permission-mode plan "<card>"` from Codex, for checks only. If that fails once, give Wyatt the card to paste.
+**Missing a provider or tool?** Keep the card ready and report the gap. Never silently switch a requested provider or claim independent review.
 
 Don't switch a running thread to the other side to save time. T3 passes over only part of the conversation. Send a card instead.
 
 ## When a side runs out
-1. Its finished steps are already pushed (that's a team rule). Look at the branch.
+1. Check local commits, unsaved work and the remote branch before switching. Preserve the last working state.
 2. Reset within a few hours and nothing else to do? Let T3 resume it at the reset.
 3. Otherwise stop that task with `task_cancel`, update ALREADY KNOWN on the card, and send it to the other side on the same branch.
 4. Both sides out? Local drafts and play-testing only.

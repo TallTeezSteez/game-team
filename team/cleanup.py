@@ -9,6 +9,7 @@ Only the groups in REMOVABLE can be removed here, and never a file Git is tracki
 import argparse
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -32,7 +33,9 @@ def git(root, *args):
 
 
 def is_link(path):
-    return path.is_symlink() or (hasattr(os.path, "isjunction") and os.path.isjunction(path))
+    if os.name == "nt" and path.exists():
+        return bool(path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    return path.is_symlink()
 
 
 def size(path):
@@ -195,10 +198,14 @@ def remove(root, names):
     groups, total = removable(root), 0
     for name in dict.fromkeys(names):
         for path in groups[name]:
-            if not path.resolve().is_relative_to(root) or is_link(path):
+            if path.resolve() != path or not path.is_relative_to(root) or is_link(path):
                 print(f"Skipped, it's outside the project: {path}")
                 continue
-            if git(root, "ls-files", "--", str(path)).strip():
+            tracked = subprocess.run(["git", "-C", str(root), "--literal-pathspecs", "ls-files", "-z",
+                                      "--", str(path.relative_to(root))], capture_output=True)
+            if tracked.returncode:
+                sys.exit("Git couldn't verify the remaining files. Stopped clean-up.")
+            if tracked.stdout:
                 print(f"Skipped, Git is tracking it: {path.relative_to(root)}")
                 continue
             number = size(path)

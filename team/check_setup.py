@@ -44,9 +44,18 @@ def team_files(root):
     if not path.is_file():
         yield "FIX", "The team isn't installed in this game"
         return
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not data.get("version") or not isinstance(data.get("files"), dict) or not data["files"]:
+            raise ValueError
+    except (ValueError, OSError):
+        yield "FIX", "Can't read the team manifest. Restore the last working version before updating"
+        return
     missing, edited = [], []
     for rel, known in data["files"].items():
+        if not (root / rel).resolve().is_relative_to(root.resolve()):
+            yield "FIX", "A team file points outside the game"
+            return
         if not (root / rel).is_file():
             missing.append(rel)
             continue

@@ -1,0 +1,148 @@
+import json
+import os
+import subprocess
+import unittest
+from unittest import mock
+
+from test_team import GameCase, ROOT, check_setup, cleanup, git, install, precheck, usage
+import card
+
+
+class Upgrade(GameCase):
+    def test_invalid_manifests_report_fix(self):
+        for content in ("{", "{}", '{"version":"1","files":{"../other":"abc"}}'):
+            self.put(install.MANIFEST, content)
+            self.assertEqual(list(check_setup.team_files(self.game))[0][0], "FIX")
+
+    def test_broken_rules_stop_even_a_fresh_install_before_writes(self):
+        self.put("AGENTS.md", install.BEGIN)
+        for check in (True, False):
+            with self.assertRaises(SystemExit):
+                install.install(self.game, check, fresh=True)
+            self.assertEqual({p.name for p in self.game.iterdir()}, {".git", "AGENTS.md"})
+
+    def test_preview_matches_install_and_does_not_copy_dependencies(self):
+        preview = install.install(self.game, check=True, fresh=True)
+        self.assertEqual(preview, install.install(self.game, fresh=True))
+        self.assertEqual(preview["added"].count("AGENTS.md"), 1)
+        self.assertIn(".team/art-check/check.cjs", preview["added"])
+        self.assertFalse(any("node_modules" in name for name in preview["added"]))
+        self.assertIn(b"\r\n", (self.game / ".team/run.cmd").read_bytes())
+        self.assertFalse(any(install.install(self.game, fresh=True).values()))
+
+    def test_manifest_cannot_retire_an_unrelated_file(self):
+        mine = self.put("Source/mine.cpp")
+        self.put(install.MANIFEST, json.dumps({"files": {"Source/mine.cpp": install.digest("x")}}))
+        with self.assertRaises(SystemExit):
+            install.install(self.game)
+        self.assertTrue(mine.exists())
+        self.assertFalse((self.game / ".team/lead.md").exists())
+
+    def test_redirected_folder_stops_install(self):
+        outside = self.game.parent / "outside"
+        outside.mkdir()
+        link = self.game / ".agents"
+        if os.name == "nt":
+            subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                            "New-Item -ItemType Junction -Path .agents -Target ../outside"],
+                           cwd=self.game, check=True, capture_output=True)
+        else:
+            link.symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(SystemExit):
+            install.install(self.game)
+        self.assertFalse(list(outside.iterdir()))
+        self.assertFalse((self.game / ".team").exists())
+
+    def test_cleanup_stops_when_git_cannot_check(self):
+        item = self.put("Saved/Logs/old.log", days_old=30)
+        with mock.patch.object(cleanup, "unreal_open", return_value=False), \
+                mock.patch.object(subprocess, "run", return_value=mock.Mock(returncode=1)), \
+                self.assertRaises(SystemExit):
+            cleanup.remove(self.game, ["logs"])
+        self.assertTrue(item.exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows launcher")
+    def test_launcher_preserves_script_failure(self):
+        run = subprocess.run([str(ROOT / "team/run.cmd"), "../install.py"], capture_output=True)
+        self.assertEqual(run.returncode, 2)
+
+    def test_skills_match_both_providers(self):
+        files = install.build()
+        for name in ("team-slice", "team-netplay"):
+            path = f"skills/{name}/SKILL.md"
+            self.assertEqual(files[".agents/" + path], files[".claude/" + path])
+
+
+class Handoff(GameCase):
+    def setUp(self):
+        super().setUp()
+        self.put("notes/home.md")
+        self.save("start")
+        git(self.game, "switch", "-c", "job")
+        self.data = dict(card.TEMPLATE, role="game-designer", goal="Prove a risky route",
+                         branch="job", base=self.head(), folders=["docs"], read=["notes/home.md"],
+                         exclude="New map", checks=[dict(expect=goal, result="PASS", proof="docs/test.md")
+                                                    for goal in ("Choice", "Loss", "Retry")])
+        self.put("docs/test.md")
+        self.save("route")
+        self.data["commit"] = self.head()
+
+    def head(self):
+        return cleanup.git(self.game, "rev-parse", "HEAD").strip()
+
+    def save(self, message):
+        git(self.game, "add", "-A")
+        git(self.game, "commit", "-m", message)
+
+    def test_card_and_evidence(self):
+        self.assertIn("3. Retry", card.render(self.data))
+        self.assertEqual([], card.verify(self.game, self.data))
+        for change in ({"role": "ghost"}, {"folders": ["../bad"]}, {"checks": []},
+                       {"goal": "word " * 260}, {"base": "main"}):
+            with self.assertRaises(ValueError):
+                card.render(dict(self.data, **change))
+        for change in ({"branch": "other"}, {"commit": self.data["base"]}):
+            with self.assertRaises(ValueError):
+                card.verify(self.game, dict(self.data, **change))
+        for change in ({"result": "NOT TESTED"}, {"proof": " "}):
+            self.data["checks"][0].update(result="PASS", proof="docs/test.md")
+            self.data["checks"][0].update(change)
+            with self.assertRaises(ValueError):
+                card.verify(self.game, self.data)
+
+    def test_moving_an_out_of_scope_file_fails(self):
+        git(self.game, "mv", "notes/home.md", "docs/home.md")
+        self.save("move")
+        self.data["commit"] = self.head()
+        self.assertIn("outside", card.verify(self.game, self.data)[0][1])
+
+
+class Review(unittest.TestCase):
+    head = "abc1234" + "0" * 33
+
+    def test_large_requires_distinct_reviewers(self):
+        for pair in ("tester A and reviewer C", "tester B and reviewer b", "B + C"):
+            line = f"CHECK: large | built by A | checked by {pair} | PASS | abc1234"
+            self.assertEqual(precheck.signed_off(line, self.head)[0][0], "FAIL")
+
+    def test_bad_last_line_cannot_reuse_an_old_pass(self):
+        for tail in ("CHECK: SEND BACK", precheck.EXAMPLE + "xyz"):
+            self.assertEqual(precheck.signed_off(precheck.EXAMPLE + "\n" + tail, self.head)[0][0], "FAIL")
+
+    def test_only_team_signoffs_and_all_pages(self):
+        first = {"body": precheck.EXAMPLE, "author_association": "OWNER", "head": {"sha": self.head}}
+        reject = {"body": precheck.EXAMPLE.replace("PASS", "SEND BACK"), "author_association": "COLLABORATOR"}
+        outsider = {"body": precheck.EXAMPLE, "author_association": "NONE"}
+        responses = [mock.Mock(returncode=0, stdout=json.dumps(v)) for v in (first, [first] * 100, [reject, outsider])]
+        with mock.patch.object(subprocess, "run", side_effect=responses):
+            self.assertIn("SEND BACK", precheck.signed_off(*precheck.pull_request(ROOT, 1))[0][1])
+
+    def test_usage_prefers_measured_time(self):
+        def sample(time, used):
+            return json.dumps({"timestamp": time, "payload": {"rate_limits": {"primary": {
+                "used_percent": used, "window_minutes": 300, "resets_in_seconds": 60}}}})
+
+        lines = [sample("2026-01-01T00:01:00Z", 45), sample("2026-01-01T00:00:00Z", 10)]
+        stamp, windows = usage.read_limits(lines, 0, (None, {}))
+        self.assertEqual(windows[300], (45, stamp + 60))
+        self.assertIn("unknown", next(usage.describe(windows, stamp + 61)))
