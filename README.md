@@ -78,6 +78,7 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 - **We make our own models**, so every game feels original.
 - **No usage left over:** the last two days before a reset go to approved quality work.
 - **One job at a time** the rest of the week.
+- **Every game gets a pause and test menu** early: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest of the menu is fitted to the kind of game.
 
 ## Start a new game
 

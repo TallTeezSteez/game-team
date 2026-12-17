@@ -4,7 +4,8 @@ The usual steps for each kind of job. Search for the one you need. Skip a step t
 
 | Kind of job | Steps | Proof that counts |
 |---|---|---|
-| **New mechanic** | One-page design > grey-box in a test map > Wyatt plays it > code it properly > art, animation, effects and sound > speed (S) | Works in Play, one odd case, speed table |
+| **New mechanic** | One-page design > grey-box in a test map > Wyatt plays it > code it properly > its main settings go in the test menu > art, animation, effects and sound > speed (S) | Works in Play, one odd case, speed table |
+| **Pause and test menu** | Follow `.team/dev-menu.md`: small first version > add to it with each new system | Every control works and resets, in a packaged build |
 | **New model** | Size and reference > rough shape > Wyatt or Lead okays the shape > Blender script (S) > material > import (S) > look at 2 m and 30 m in the game | Size, collision, 1 picture next to the reference |
 | **Rocks, plants, sets** | One script that makes many (S) > 5 to 8 versions > placement script (S) > speed (S) | No repeats seen, speed table |
 | **Place or scene** | Big shapes > light > medium shapes > ground and plants > small props | Same camera before and after, speed table |

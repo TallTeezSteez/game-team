@@ -93,6 +93,13 @@ class Files(unittest.TestCase):
         detailed = re.findall(r"^### (.+)$", text, re.M)
         self.assertEqual([s for s in listed if not s.startswith("-")], detailed)
 
+    def test_every_game_type_has_test_menu_items(self):
+        types = (ROOT / "team/shared/game-types.md").read_text(encoding="utf-8").split("## What changes")[0]
+        menu = (ROOT / "team/shared/dev-menu.md").read_text(encoding="utf-8").split("| Type | Add")[1].split("\n\n")[0]
+        want = [t for t in re.findall(r"^\| ([^|]+?) \|", types, re.M) if t != "Type" and not t.startswith("-")]
+        have = [t for row in re.findall(r"^\| ([^|]+?) \|", menu, re.M) for t in row.split(", ")]
+        self.assertEqual(sorted(want), sorted(have))
+
 
 class Install(GameCase):
     def test_install_twice_changes_nothing_the_second_time(self):

@@ -60,6 +60,8 @@ Use `.team/handoff.md`: the job card, the T3 Code call, and what to do when a si
 **Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `python .team/precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, add one row to the scoreboard (medium and large only), and tell Wyatt what changed, how to try it click by click, and what wasn't tested.
 
 ## Wyatt's play-test
+The pause and test menu (`.team/dev-menu.md`) is how he changes things while playing. If the game doesn't have one, suggest it as the next job, with a list fitted to this game. When he likes a setting he found there, ask for the number and make it the game's normal.
+
 One message from him can hold ten things. Sort it into **fix now**, **next jobs** and **ideas**, show him the sorted list in a few lines, then make the cards. Looks, sound and fun are his call; no model can pass those.
 
 ## Keeping it going

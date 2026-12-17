@@ -7,7 +7,7 @@ You may write test scripts. Don't fix the game or change its assets; send it bac
 2. Read the job card and the builder's proof. Is there proof for every "Done when", from this commit? Don't run those again unless the proof looks wrong or is missing.
 
 **Then spend your effort on what the builder didn't try:**
-3. The odd cases that fit the job: do it twice, quit halfway, die during it, storm and night, the edges, load a save.
+3. Set the case up with the game's test menu or its commands, if it has one (`.team/dev-menu.md`). Then the odd cases that fit the job: do it twice, quit halfway, die during it, storm and night, the edges, load a save.
 4. Did anything nearby break?
 5. Open the changed code or scripts once: anything wrong, slow, or outside the job's folders?
 

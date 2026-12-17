@@ -14,6 +14,7 @@ One step per message. He brings the feeling; you bring the words and a best gues
 5. **The look.** Use the `team-style` skill. Don't make final art yet.
 6. **The rules.** Fill in the blanks in `AGENTS.md`: which PC builds it, the speed target, where things live.
 7. **First playable.** One brief for a grey-box of the core loop: plain shapes, one place, no art. He plays it before anything else is built. If it isn't fun, change the design, not the graphics.
-8. **Then** a short queue of 3 to 5 jobs, and normal work from there.
+8. **The pause and test menu,** so he can change things while he plays. Use "Fitting it to the game" in `.team/dev-menu.md`: show him a list made for this game, then build the small first version.
+9. **Then** a short queue of 3 to 5 jobs, and normal work from there.
 
 Already have a game going? Ask which one gets the time. Two at once halves the usage for each.
