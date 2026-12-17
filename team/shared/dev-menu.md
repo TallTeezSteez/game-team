@@ -1,6 +1,6 @@
 # The pause and test menu
 
-Every game gets one early, right after the first thing you can walk around in. Wyatt uses it to change the game while he plays. The team uses the same controls to test. It grows with the game: **a new system isn't done until its main settings are in the menu.**
+It's different for each game; see "Fitting it to the game". Every game gets one early, right after the first thing you can walk around in. Wyatt uses it to change the game while he plays. The team uses the same controls to test. It grows with the game: **a new system isn't done until its main settings are in the menu.**
 
 A game that already has one keeps it. Add what's missing from this list; don't rebuild it.
 
@@ -25,6 +25,37 @@ Press **Esc** (Start on a controller). The game pauses.
 | **Report** | "Something's wrong here" (below) |
 
 Put in only what the game has. No weather in the game, no weather slider.
+
+## Fitting it to the game
+The menu is three layers. The Lead puts the list together, so Wyatt doesn't have to think of it:
+1. **The basics:** the tables above, minus what this game doesn't have.
+2. **The game type:** the row below for its main type, plus the best few from its second type.
+3. **This game's own:** go through the design page and what's already built. For each system ask, "what would he want to change, skip to, or see while testing this?"
+
+Show him the list in plain words, at most 12 to start, the most useful first. After his yes, save it in the game's `docs/dev-menu.md`: what's in, and what comes later with which system. That page is the plan for the menu; keep it current.
+
+| Type | Add to the test menu |
+|---|---|
+| First-person shooter, Battle royale, Team or arena PvP | Any weapon, endless ammo, recoil and spread, target dummies, show hits and damage, bots: how many and how good, start or end the round, safe-zone size, pick a side |
+| Extraction | Fill or empty the bag, loot quality, open the exits, skip to the last minutes, die on purpose to test what's lost |
+| Survival crafting | Hunger, thirst, warmth and health sliders, stop needs from dropping, give materials, build for free, unlock all recipes, make plants grow back |
+| Third-person action adventure, Open world | Jump to any place or chapter, unlock abilities, show climbable spots, reveal the map, loading distance |
+| Story adventure | Jump to any scene, see and change past choices, skip or repeat a line, text speed, unlock all endings |
+| Role-playing (RPG) | Set level and skills, give gold and gear, start or finish any quest, what people think of you |
+| Soulslike, Melee action | Boss health, pick the enemy's next move, show hit shapes and timing windows, endless stamina, fight speed |
+| Stealth | Show what guards see and hear, how alert they are, be invisible, reset the alarm |
+| Horror | Trigger a scare, where the monster is, darkness, flashlight battery, turn the monster off |
+| Naval and vehicle | Wave height, wind strength and direction, speed, weight and steering, flip upright, damage and repair, refuel |
+| Racing | Any car and track, grip, engine and brakes, put back on the track, skip to the last lap, rivals' skill, ghost car |
+| Simulation and tycoon | Money, skip a day or a month, number of customers, staff mood, set off an event, unlock everything |
+| Strategy | Resources, reveal the map, instant building, control either side, skip turns, show what the computer plans |
+| Roguelike | Pick any upgrade, jump to any floor, set the random seed, replay the same run, start at any difficulty |
+| Platformer | Run speed, jump height, gravity, jump to any checkpoint, show the path of the last jump |
+| Puzzle | Jump to any puzzle, solve it, undo, show the answer, reset only this one |
+| Co-op | Add a pretend second player, switch between players, make the connection worse, bring everyone to me |
+| Sandbox | Spawn anything, endless resources, freeze moving things, clear everything, save and load a setup |
+
+Most useful first means: what he'll touch every time he plays. Sliders that change how it **feels** (speed, jump, steering, recoil) beat ones that only skip ahead, because that's how the game gets good.
 
 ## "Something's wrong here"
 One button saves a picture and a short text file: build name and commit, map, position and where he's looking, time, weather, camera, frame rate, and everything changed from normal. It also copies the text, so he can paste it to the Lead. Nobody has to describe where the bug is, and the tester can go to the exact spot.
