@@ -13,6 +13,7 @@ Read this before doing anything. Only the Lead also reads PROGRESS.md.
 
 ## Queue, in order
 1. Grey-box of the core loop.
+2. Pause and test menu, first version (`.team/dev-menu.md`).
 
 The Lead keeps this up to date.
 

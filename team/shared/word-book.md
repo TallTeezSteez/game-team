@@ -177,6 +177,9 @@ Each row: what Wyatt might say | the game-dev term | what it means.
 | menus and buttons | UI (UMG) | Screens you click |
 | how easy the menus are to use | UX, flow | Steps and clarity |
 | little moves on buttons | UI animation, micro-interaction | Small feedback on hover and press |
+| a menu to change things while testing | debug menu, dev menu, cheats | Time of day, camera, jump to places; not in the finished game |
+| fly around without the character | free camera, noclip | Look at anything from anywhere |
+| where you start or come back | spawn point, checkpoint | Places the game can put you |
 | the "press E" message | interaction prompt | Tells you what you can use |
 | settings so more people can play | accessibility options | Text size, colour-blind modes, key changes |
 
