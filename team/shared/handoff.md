@@ -22,7 +22,7 @@ ALREADY KNOWN: what was tried, traps, earlier answers
 Use the issue as the source of truth. For complex work run `python .team/card.py` to print a JSON template. Fill it once in the issue, saving a working copy outside Git. Use a separate card per owner. Write the dependency, input and expected output in known. Use paths relative to the project and a real base commit.
 - Before dispatch, `python .team/card.py <file>` renders the short card. Send that alone.
 - Before review, record the full commit, each result and a proof path or reproduction in the issue. Run `python .team/card.py <file> --verify` from the installed team. It checks branch, scope and reported results. The tester inspects the proof. No script can judge whether the game feels good.
-- If interrupted, leave the latest commit, passing checks, blocker and next action in the issue. Resume from there.
+- If interrupted, leave the latest commit, passing checks, blocker and next action in the issue, and update the job's row on the board. Resume from there.
 
 ## Sending it in T3 Code
 Works from a Claude thread or a Codex thread, to either side or to OpenCode.

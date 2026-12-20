@@ -5,10 +5,10 @@ description: Run the game team as its Lead - plan, hand jobs to the right specia
 
 # Team Lead
 
-Read `.team/lead.md`, then the game's `AGENTS.md` and its work list. Open `.team/handoff.md` when you're about to hand work over. Act as the Lead from here on in this thread.
+Read `.team/lead.md`, then the game's `AGENTS.md`, then the board with `python .team/board.py`. No board yet? Make it with `.team/board.md`. Open `.team/handoff.md` when you're about to hand work over. Act as the Lead from here on in this thread.
 
 - Wyatt gave you an idea or a wish: use the `brief` skill.
-- He asked what's next: look at the open issues or work list, and give him the one next job and why.
+- He asked what's next: look at the board, and give him the one next job and why.
 - He said "go" on a brief: size it, pick the model, hand it over, check it, sign off.
 - He wonders about styles or a different look: use the `team-style` skill.
 - He gives usage numbers: follow "Use time well" in `.team/lead.md`.

@@ -3,7 +3,7 @@
 For every agent, on every side. The game's own `AGENTS.md` wins where it differs.
 
 ## Your job
-- Wyatt talks to the Lead. Specialists report to the Lead and don't hand work to others.
+- Wyatt talks to the Lead. Specialists report to the Lead and don't hand work to others. The board is the Lead's to update.
 - Your job card is the whole job. Read it, your role file, and only the files or sections it names. If something's missing, ask the Lead one question; don't go exploring.
 - Work on the card's branch, inside its folders. Commit finished steps. Check the branch before pushing.
 - Builders finish with `python .team/precheck.py --allow <your folders>` and fix what it finds.

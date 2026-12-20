@@ -7,15 +7,14 @@ Read this before doing anything. Only the Lead also reads PROGRESS.md.
 
 ## Where things live
 - Engine: <Unreal version>, C++ project. Blender scripts in Source/Blender, Unreal scripts in Source/Python.
-- The shared copy is on GitHub. Issues are the work list.
+- The shared copy is on GitHub. The board says what's happening now (`python .team/board.py`). Issues hold the details of each job.
 - PROGRESS.md is the log. Only the Lead edits it.
 - Wyatt owns the game and isn't a developer: plain words, click-by-click steps.
 
-## Queue, in order
-1. Grey-box of the core loop.
-2. Pause and test menu, first version (`.team/dev-menu.md`).
+## Approvals
+The live queue is the board. Keep Wyatt's approvals and the limits that still hold here.
 
-The Lead keeps this up to date.
+The first two jobs: a grey-box of the core loop, then the pause and test menu (`.team/dev-menu.md`).
 
 ## PCs
 - Build PC: <name>. Unreal, builds and tests happen here.
