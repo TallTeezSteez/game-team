@@ -1,6 +1,6 @@
 ---
 name: team-variation
-description: Make a variation of a model the owner already approved, or a new model that has to match its quality, without losing detail. Use when he wants another colour, outfit, shape or version of something, or says "like this one" or "same quality".
+description: Make a variation of a model the owner already approved, or a new model that has to match its quality, without losing detail. Use when he wants another colour, outfit, shape or version of something, or says "like this one" or "same quality". A different person with their own face is `team-person`.
 ---
 
 # A variation as good as the original
