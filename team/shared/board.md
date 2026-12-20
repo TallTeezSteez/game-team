@@ -11,7 +11,7 @@ Run `python .team/board.py` with one of these. NAME is your thread's name, JOB i
 |---|---|
 | Any new thread | nothing: read the board, then the job's issue |
 | You start a job | `--take JOB --by NAME --branch B --stands "..." --next "..."` |
-| You pick up a job another chat left | `--take JOB --by NAME`. The row is yours from now on |
+| You pick up a job another chat left | `--take JOB --by NAME --from "THEIR NAME"`. The row is yours from now on |
 | Something changed, or you're stopping | `--update JOB --by NAME --stands "..." --next "..."` |
 | Merged, or finished another way | `--done JOB --by NAME --where "#12"` |
 | Only Wyatt can decide it | `--ask "question" --by NAME` |
@@ -19,7 +19,7 @@ Run `python .team/board.py` with one of these. NAME is your thread's name, JOB i
 | A step of the goal is proven | `--goal "words from the step" --by NAME` |
 | You're a helper and your part is finished | `--note JOB "what's done, commit, what wasn't tested"` |
 
-- **Taken already?** If its thread is still working, stop and tell Wyatt. If it stopped or he sent you, take it over: read its issue and last commit first.
+- **Taken already?** The script won't let you start it by accident. If its thread is still working, stop and tell Wyatt. If it stopped or he sent you, take it over with `--from`, after reading its issue and last commit.
 - **Stopping unfinished:** push the branch, then use `--update`. Put the details in a comment on the job's issue: latest commit, what passed, what's stuck, the next step.
 - **After `--done`:** look at the goal and Next. Check off what this proved, and tell Wyatt the next job. He decides what the goal is; agents only check off its steps.
 - **Helpers** never change a row, even when they're interrupted. They use `--note`, and the Lead updates the row from it. Read-only checkers put it in their answer instead.

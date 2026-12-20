@@ -4,7 +4,8 @@
     python .team/board.py                  show it, with a list of anything that looks out of date
 
 One line each, safe while other threads update too. NAME is your thread's name:
-    --take JOB --by NAME                   start a job, or pick up one another chat left
+    --take JOB --by NAME                   start a job. It also needs --branch, --stands and --next
+    --take JOB --by NAME --from "THEIRS"   pick up a job another chat left, naming that chat
     --update JOB --by NAME --stands "..." --next "..."
     --done JOB --by NAME --where "#12"     check it off: moves it from Doing now to Done
     --ask "question" --by NAME             something only Wyatt can answer
@@ -12,7 +13,6 @@ One line each, safe while other threads update too. NAME is your thread's name:
     --goal "words from it" --by NAME       check off a step of the goal
     --note JOB "what you finished"         helpers: report on the job's own issue
 
-A job that isn't on the board yet also needs --branch, --stands and --next with --take.
 For anything else: --edit FILE copies the board to a file outside the game, --save FILE --by NAME puts it back.
 Saving stops if someone else changed the board after you copied it. --new makes the board, once per game.
 How to keep it is in .team/board.md.
@@ -136,8 +136,9 @@ def problems(text):
     found = [f"The part called '## {part}' is missing" for part in PARTS if not re.search(rf"^## {part}[ \t]*$", text, re.M)]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
-    if len(text) > LIMIT:
-        found.append(f"It's {len(text):,} characters, over {LIMIT:,}. Move details to each job's own issue")
+    size = len(STAMP.sub("", text))
+    if size > LIMIT:
+        found.append(f"It's {size:,} characters, over {LIMIT:,}. Move details to each job's own issue")
     if SECRET.search(text):
         found.append("It looks like it holds a key or password")
     if found:
@@ -192,13 +193,22 @@ def page_before(root, number, mine):
     sys.exit("Saved, but GitHub's history doesn't show it yet. Look at the board to make sure.")
 
 
-def put(root, live, mine, by, check=True):
-    """Save over the page called live. Returns (what we saved or None, the page we should have started from or None)."""
+def signed(text, by):
     stamp = f"Last updated: {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z} by {cell(by)}"
-    mine = STAMP.sub(lambda _: stamp, tidy(mine), count=1)
-    wrong = problems(mine) if check else []
+    return STAMP.sub(lambda _: stamp, tidy(text), count=1)
+
+
+def ready(text, by):
+    """The page with its new stamp, or a stop that says why it can't be the board. Nothing is written yet."""
+    text = signed(text, by)
+    wrong = problems(text)
     if wrong:
         sys.exit("Not saved:\n" + "\n".join(f"  {line}" for line in wrong))
+    return text
+
+
+def put(root, live, mine):
+    """Save over the page called live. Returns (what we saved or None, the page we should have started from or None)."""
     board = need(root)
     if board["body"] != live:
         return None, board["body"]
@@ -222,7 +232,7 @@ def clash(*changes):
 
 def give_back(root, base, live, theirs, by):
     """Our save, live, landed on top of theirs, which was made from base. Put theirs back."""
-    saved, newer = put(root, live, theirs, f"{by}, putting back another thread's save", check=False)
+    saved, newer = put(root, live, signed(theirs, f"{by}, putting back another thread's save"))
     if newer is not None:
         clash((base, theirs), (live, newer))
 
@@ -233,12 +243,12 @@ def change(root, by, how):
     covered = False  # our save landed on theirs, which is now in text
     for _ in range(5):
         try:
-            page = how(text)
-        except SystemExit:
-            if covered:  # theirs rules ours out, like a job they just took
+            page = ready(how(text), by)
+        except SystemExit:  # every refusal comes from here, before anything is written
+            if covered:  # theirs rules ours out, like a job or branch they just took
                 give_back(root, base, live, text, by)
             raise
-        saved, newer = put(root, live, page, by)
+        saved, newer = put(root, live, page)
         if newer is None:
             return
         if covered:
@@ -271,10 +281,18 @@ def names_it(line, name):
         any(re.search(rf"{number}(?!\d)", line) for number in re.findall(r"#\d+", name))
 
 
-def take(text, name, by, stands=None, following=None, branch=None):
+def mine_only(row, by):
+    if not same(row[4], by):
+        sys.exit(f"{row[0]} belongs to the thread '{row[4]}'. If it's still working, leave the job alone and tell Wyatt. "
+                 f"If you're picking the job up: --take, with --from \"{row[4]}\"")
+
+
+def take(text, name, by, stands=None, following=None, branch=None, giver=None):
     found = job(text, name)
     if found:
         line, row = found
+        if giver is None or not same(row[4], giver):
+            mine_only(row, by)
         row = [row[0], cell(stands) if stands else row[1], cell(following) if following else row[2],
                cell(branch) if branch else row[3], cell(by)]
         lines = text.split("\n")
@@ -304,15 +322,13 @@ def update(text, name, by, stands=None, following=None, branch=None):
     if not (stands or following or branch):
         sys.exit("Say what changed with --stands, --next or --branch")
     _, row = must_have(text, name)
-    if not same(row[4], by):
-        sys.exit(f"{row[0]} belongs to the thread '{row[4]}'. Picking it up from them? Use --take first.")
+    mine_only(row, by)
     return take(text, name, row[4], stands, following, branch)
 
 
 def done(text, name, by, where, what=None):
     line, row = must_have(text, name)
-    if not same(row[4], by):
-        sys.exit(f"{row[0]} belongs to the thread '{row[4]}'. Picking it up from them? Use --take first.")
+    mine_only(row, by)
     lines = text.split("\n")
     del lines[line]
     lines, start, end = span("\n".join(lines), "Done")
@@ -399,7 +415,7 @@ def save(root, path, by):
     if mine == before:
         print("Nothing changed, so nothing was saved.")
         return
-    saved, newer = put(root, before, mine, by)
+    saved, newer = put(root, before, ready(mine, by))
     if newer is not None:
         if saved:  # it landed on top of theirs, so theirs goes back
             give_back(root, before, saved, newer, by)
@@ -445,6 +461,7 @@ def main():
     what.add_argument("--save", type=Path, metavar="FILE")
     what.add_argument("--new", action="store_true")
     parser.add_argument("--by", metavar="NAME", help="your thread's name")
+    parser.add_argument("--from", dest="giver", metavar="NAME", help="with --take: the thread you pick the job up from")
     parser.add_argument("--stands", metavar="TEXT", help="where the job stands now")
     parser.add_argument("--next", metavar="TEXT", help="the next step")
     parser.add_argument("--branch", metavar="NAME")
@@ -461,7 +478,7 @@ def main():
     if writes and not by:
         parser.error("add --by with your thread's name")
     if args.take is not None:
-        change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch))
+        change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch, args.giver))
     elif args.update is not None:
         change(root, by, lambda text: update(text, args.update, by, args.stands, args.next, args.branch))
     elif args.done is not None:

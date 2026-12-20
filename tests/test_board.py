@@ -183,7 +183,9 @@ class Board(unittest.TestCase):
         self.started()
         self.assertIn("--take", self.stopped(self.do, board.update, "012", "Other chat", "Mine now"))
         self.assertIn("--take", self.stopped(self.do, board.done, "012", "Other chat", "#8"))
-        self.do(board.take, "012", "Other chat")
+        self.assertIn("--from", self.stopped(self.do, board.take, "012", "Other chat"))
+        self.assertIn("--from", self.stopped(self.do, board.take, "012", "Other chat", None, None, None, "Third chat"))
+        self.do(board.take, "012", "Other chat", None, None, None, "Cannon chat")
         self.assertIn("| Started | Model it | job/cannons | Other chat |", self.body())
         self.assertIn("--take", self.stopped(self.do, board.update, "012", "Cannon chat", "Still me"))
         self.do(board.done, "012", "other · chat", "#8")
@@ -222,6 +224,9 @@ class Board(unittest.TestCase):
         def has(name, column=0, value=""):
             return lambda page: any(name in r[0] and value in r[column] for _, r in board.table(page, "Doing now"))
 
+        def filler(text):  # leaves no room for anyone else's change
+            return text.rstrip() + "\n" + "z" * (board.LIMIT - len(text) - 5) + "\n"
+
         # what to do, how the page shows it, and the words a warning has to name it with
         ours = {
             "update": (lambda: self.do(board.update, "#90", "Lead", "Further", by="Lead"), has("Walk", 1, "Further"), "Further"),
@@ -231,7 +236,10 @@ class Board(unittest.TestCase):
         }
         rivals = {
             "new job": (lambda: self.do(board.take, "Sails", "B", "a", "b", "job/sails", by="B"), has("Sails"), "job/sails"),
-            "takeover": (lambda: self.do(board.take, "#90", "Other", by="Other"), has("Walk", 4, "Other"), "| Other |"),
+            "takeover": (lambda: self.do(board.take, "#90", "Other", None, None, None, "Lead", by="Other"), has("Walk", 4, "Other"), "| Other |"),
+            "same branch": (lambda: self.do(board.take, "Ropes", "D", "a", "b", "job/mine", by="D"), has("Ropes"), "| Ropes |"),
+            "same job": (lambda: self.do(board.take, "Mine", "E", "c", "d", "job/other", by="E"), has("Mine", 4, "E"), "job/other"),
+            "fills the page": (lambda: self.do(filler, by="F"), lambda page: "zzzz" in page, "zzzz"),
             "question": (lambda: self.do(board.ask, "Is it good?", by="C"), lambda page: "Is it good?" in page, "Is it good?"),
         }
 
