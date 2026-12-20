@@ -379,7 +379,7 @@ def alike(line, name):
 
 def title_of(line):
     """The job's name: everything up to the first full stop. The one in "Dr. Mira" doesn't count."""
-    short = "".join(rf"(?<!\b{word})" for word in ("Dr", "Mr", "Mrs", "Ms", "St", "Mt", "No", "vs"))
+    short = "".join(rf"(?<!\b{word})" for word in ("Dr", "Mr", "Mrs", "Ms", "vs"))
     return re.split(rf"{short}\.(?:\s|$)", line, maxsplit=1, flags=re.I)[0]
 
 
@@ -432,7 +432,13 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
             sys.exit(f"{name} isn't on the board yet. Start it with its name too, like \"Sails ({name})\".")
     title = cell(name)
     if queued:  # it isn't waiting in Next any more, and keeps its whole name with the number and the issue
-        title = cell(title_of(queued[0][1]))
+        whole = queued[0][1]
+        title = cell(title_of(whole))
+        rest = whole[len(title_of(whole)) + 1:].strip()
+        if rest and re.search(r"\b(?:St|Mt|No|Jr|Sr)$", title, re.I) or own_issues(rest) and not own_issues(title):
+            sys.exit(f"Is the name of this job only '{title}', or does it go on? Next has: {whole}\n"
+                     "Make that clear there first, with --edit and --save: write short words out, like Street. Put the job's own issue in "
+                     "brackets before the first full stop, and another job's issue without brackets. Then take it.")
         del lines[queued[0][0]]
         numbered = [i for i in range(start, end - 1) if re.match(r"\d+\. ", lines[i])]
         for count, i in enumerate(numbered, 1):

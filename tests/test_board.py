@@ -292,10 +292,17 @@ class Board(unittest.TestCase):
         self.assertIn("014 Music, part 2", board.take(over, "014 Music, part 2", "B", "a", "b", "job/again"))
 
     def test_a_short_word_does_not_end_the_name(self):
-        for title in "**048** Add a Dr. Mira greeting (#99)", "Ship no. 2 (#99)", "Mt. Bell vs. the storm (#99)", "Version 1.2 (#99)":
+        for title in "**048** Add a Dr. Mira greeting (#99)", "Ms. Bell vs. the storm (#99)", "Version 1.2 (#99)":
             waiting = self.body().replace("1. The next job.", f"1. {title}. After 011. Then Dr. Mira.")
             for name in board.names(title):
                 self.assertIn(f"| {title} | a |", board.take(waiting, name, "A", "a", "b", "job/mira"))
+
+    def test_a_name_that_could_end_in_two_places_is_not_guessed(self):
+        for line in "049 Signs for Bell St. Reuse the market signs (#100).", "049 A St. Mira greeting (#99). After 011.", "049 Ship no. 2 (#99)", "049 Signs, posts etc. for the pier (#99)", "049 Sails. Like the lamps (#85)":
+            waiting = self.body().replace("1. The next job.", f"1. {line}")
+            self.assertIn("Make that clear there first", self.stopped(board.take, waiting, "049", "A", "a", "b", "job/signs"))
+        waiting = self.body().replace("1. The next job.", "1. 049 Signs for Bell St.")
+        self.assertIn("| 049 Signs for Bell St | a |", board.take(waiting, "049", "A", "a", "b", "job/signs"))
 
     def test_rows_cannot_be_hidden(self):
         self.started()
