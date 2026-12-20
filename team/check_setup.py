@@ -33,15 +33,18 @@ PLACES = {"Unreal": "Epic Games/UE_*/Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
 UNREAL_MCP = ("127.0.0.1", 8000)
 
 
-def programs():
+def find_program(name):
+    """The newest copy of a big program on this PC, or None."""
     homes = [Path(spot) for spot in (os.environ.get("ProgramFiles"), os.environ.get("USERPROFILE")) if spot]
-    for name, pattern in PLACES.items():
-        found = sorted((path for home in homes for path in home.glob(pattern)),
-                       key=lambda path: [int(n) for n in re.findall(r"\d+", str(path.relative_to(path.anchor)))])
-        if found or shutil.which(name.lower()):
-            yield "OK", f"{name}: {found[-1] if found else shutil.which(name.lower())}"
-        else:
-            yield "LOOK", f"{name} not found in the usual folders"
+    found = sorted((path for home in homes for path in home.glob(PLACES[name])),
+                   key=lambda path: [int(n) for n in re.findall(r"\d+", str(path.relative_to(path.anchor)))])
+    return found[-1] if found else shutil.which(name.lower())
+
+
+def programs():
+    for name in PLACES:
+        path = find_program(name)
+        yield ("OK", f"{name}: {path}") if path else ("LOOK", f"{name} not found in the usual folders")
     try:
         socket.create_connection(UNREAL_MCP, timeout=2).close()
         yield "OK", "Something answers on the open editor's port, most likely Unreal MCP"

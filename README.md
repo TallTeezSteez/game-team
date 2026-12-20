@@ -28,6 +28,8 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | "I want the storms to feel scarier" | I get a short brief back in plain words. Nothing is built until I say **go** |
 | "What's next?" | One next job, and why |
 | "Show me the board" | The goal, what's being done, what's next, what's waiting on me and what's done |
+| "Show me my directions" | What I want now for each part of the game, and what not to use any more |
+| "Make another version of this model" | A variation that starts from the approved one, with both side by side |
 | "Find us a better way to do sails" | The tool scout brings back one pick, with cost and licence |
 | `/team-style` | Helps me pick an art style, mood and game type, and shows a test scene first |
 | "How much usage is left?" | Codex's numbers right away. For Claude, I type `/usage-limits` |
@@ -81,8 +83,16 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 - **We make our own models and textures**, so every game feels original.
 - **Protect quality and usage.** Use scripts first, send short job cards, reuse valid evidence and keep capacity for testing. A reset never triggers extra work.
 - **One board per game.** A pinned issue in the game's own repo, so every chat knows what's taken, what's waiting and what's finished.
+- **My newest direction wins.** One pinned page per game says what I want now and what it replaced, so no chat goes back to an old model or idea.
+- **Approved models have a page** in `docs/models/`: why it works, what I turned down, how it was made, and its measurements. A variation has to match them.
 - **One job at a time** by default.
 - **Every game gets a pause and test menu** early: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest of the menu is fitted to the kind of game.
+
+## What changed in 1.7
+
+**[Directions page](team/shared/directions.md):** every chat looks up what I want now before it changes how something looks, sounds or plays. A new direction goes on the page in the same turn, together with what it replaces.
+
+**[Model book](team/shared/model-book.md):** each model I approve gets a page and a checksum, so it can't be changed or swapped for an old version without anyone noticing. For a variation, a script compares the detail, materials and size with the original, and puts both in one picture with the same camera and light.
 
 ## What changed in 1.6
 
@@ -118,7 +128,7 @@ The installer refreshes its marked section of AGENTS.md and its manifest. It kee
 - `team/roles/`: what each specialist knows
 - `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), tool list
 - `team/skills/`: the slash commands
-- `team/*.py`: small free helpers: the board, branch check, usage left, local model, clean-up, team check
+- `team/*.py`: small free helpers: the board, directions, model book, branch check, usage left, local model, clean-up, team check
 - `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
 - `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows

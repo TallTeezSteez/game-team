@@ -26,14 +26,29 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 sys.dont_write_bytecode = True
 from cleanup import git  # noqa: E402
 from precheck import SECRET  # noqa: E402
 
-TITLE = "BOARD |"
-PARTS = ("Goal", "Waiting on Wyatt", "Doing now", "Next", "Done", "Watch out")
 COLUMNS = ["Job", "Where it stands", "Next step", "Branch", "Thread"]
+
+
+class Page(NamedTuple):
+    """A pinned issue that threads keep current together. The first table is the one whose rows have an owner or a name."""
+    title: str
+    opening: str
+    script: str
+    parts: tuple
+    tables: dict  # part: its columns, or None for any
+    fill: str
+
+
+BOARD = Page("BOARD |", "Start here: goal, doing now, next, done", "board.py",
+             ("Goal", "Waiting on Wyatt", "Doing now", "Next", "Done", "Watch out"), {"Doing now": COLUMNS, "Done": None},
+             "--edit and --save")
+PAGE = BOARD  # directions.py puts its own page here
 LIMIT = 12_000
 LONGEST = 400
 STAMP = re.compile(r"^Last updated:.*$", re.M)
@@ -72,7 +87,7 @@ def tidy(text):
 def numbers(root):
     """The open issues that are boards. It should be one."""
     listed = ask_gh(root, "issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title")
-    return sorted(issue["number"] for issue in listed if issue["title"].startswith(TITLE))
+    return sorted(issue["number"] for issue in listed if issue["title"].startswith(PAGE.title))
 
 
 def find(root):
@@ -88,7 +103,7 @@ def find(root):
 
 
 def need(root):
-    return find(root) or sys.exit("This game has no board yet. Make one with: .team/run.cmd board.py --new")
+    return find(root) or sys.exit(f"This game has no such page yet. Make it with: .team/run.cmd {PAGE.script} --new")
 
 
 # Reading the page
@@ -173,7 +188,7 @@ def must_have(text, name):
 
 def problems(text):
     """Why this text can't be the board. An empty list means it's fine."""
-    found = [f"The part called '## {part}' is missing" for part in PARTS if not re.search(rf"^## {part}[ \t]*$", text, re.M)]
+    found = [f"The part called '## {part}' is missing" for part in PAGE.parts if not re.search(rf"^## {part}[ \t]*$", text, re.M)]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
     size = len(STAMP.sub("", text))
@@ -185,31 +200,31 @@ def problems(text):
         found.append("Code blocks, HTML tags and indented tables would hide rows on GitHub. Take them out")
     if found:
         return found
-    lines, start, end = span(text, "Doing now")
-    if next((cells(line) for line in lines[start:end] if line.strip().startswith("|")), None) != COLUMNS:
-        found.append(f"The Doing now table needs these columns: {', '.join(COLUMNS)}")
-    for part in ("Doing now", "Done"):
+    for part, columns in PAGE.tables.items():
         lines, start, end = span(text, part)
         bars = [line.strip() for line in lines[start:end] if line.strip().startswith("|")]
+        if columns and (not bars or cells(bars[0]) != columns):
+            found.append(f"The {part} table needs these columns: {', '.join(columns)}")
         if len(bars) < 2 or not re.fullmatch(r"\|(\s*:?-+:?\s*\|)+", bars[1]):
             found.append(f"The {part} table lost its heading or the |---| line under it")
         rows = [i for i in range(start, end) if lines[i].strip().startswith("|")]
         if rows and rows[-1] - rows[0] >= len(rows):
             found.append(f"The {part} table has a line in between its rows. GitHub stops the table there. Take it out")
-    lines, start, end = span(text, "Next")
+    lines, start, end = span(text, "Next") if "Next" in PAGE.parts else ([], 0, 0)
     for line in lines[start:end]:
         if line.strip() and not re.match(r"\d+\. \S", line):
             found.append(f"Every job under Next is one line that starts with a number, like '1. Sails.' This one doesn't: {line.strip()[:60]}")
     if found:
         return found
     seen, names = set(), set()
-    for _, row in table(text, "Doing now"):
-        branch = branch_of(row)
+    part, columns = next(iter(PAGE.tables.items()))
+    for _, row in table(text, part):
+        branch = branch_of(row) if columns is COLUMNS else ""
         if key(row[0]) in names:
-            found.append(f"Two rows are called {row[0]}. One job, one row")
+            found.append(f"Two rows are called {row[0]}. One {columns[0].lower()}, one row")
         names.add(key(row[0]))
-        if len(row) != len(COLUMNS):
-            found.append(f"This row doesn't have {len(COLUMNS)} cells: {' | '.join(row)[:60]}")
+        if len(row) != len(columns):
+            found.append(f"This row doesn't have {len(columns)} cells: {' | '.join(row)[:60]}")
         elif branch and branch in seen:
             found.append(f"Two jobs are on the branch {branch}. One job, one branch")
         seen.add(branch)
@@ -601,23 +616,23 @@ def save(root, path, by):
 
 
 def template():
-    return re.search(r"^```markdown\n(.*?)^```", GUIDE.read_text(encoding="utf-8"), re.M | re.S).group(1)
+    return re.search(r"^```markdown\n(.*?)^```", GUIDE.with_name(PAGE.script.replace(".py", ".md")).read_text(encoding="utf-8"), re.M | re.S).group(1)
 
 
 def new(root):
     board = find(root)
     if board:
         gh(root, "issue", "pin", str(board["number"]))  # in case it was made but never pinned
-        sys.exit(f"This game already has a board: {board['url']}")
-    url = gh(root, "issue", "create", "--title", f"{TITLE} Start here: goal, doing now, next, done",
+        sys.exit(f"This game already has one: {board['url']}")
+    url = gh(root, "issue", "create", "--title", f"{PAGE.title} {PAGE.opening}",
              "--body-file", "-", text=template()).strip()
     mine, first = int(url.rsplit("/", 1)[-1]), min(numbers(root), default=0)
     if first and first < mine:  # another thread made one at the same moment, so ours goes
         gh(root, "issue", "close", str(mine))
-        sys.exit(f"Another thread just made the board, #{first}. Use that one. The extra one is closed.")
+        sys.exit(f"Another thread just made one, #{first}. Use that one. The extra one is closed.")
     print(f"Made {url}")
     gh(root, "issue", "pin", str(mine))
-    print("Pinned it. Now fill it in with --edit and --save.")
+    print(f"Pinned it. Now fill it in with {PAGE.fill}.")
 
 
 def show(root):

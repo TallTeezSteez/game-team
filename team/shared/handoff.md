@@ -17,6 +17,7 @@ READ: the exact files or sections that matter
 REFERENCE: picture or page, or none
 DONE WHEN: 3 to 6 checks
 NOT IN THIS JOB: the nearby things to leave alone
+DIRECTIONS: the words to look up with directions.py, or none
 ALREADY KNOWN: what was tried, traps, earlier answers
 ```
 
