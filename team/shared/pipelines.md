@@ -5,7 +5,7 @@ The usual steps for each kind of job. Search for the one you need. Skip a step t
 | Kind of job | Steps | Proof that counts |
 |---|---|---|
 | **Playable section** | `team-slice` > rough loop > play verdict > one finished area | Success, loss, retry, next-run consequence, packaged speed |
-| **Shared play** | `team-netplay` > agree authority > two players > poor connection > packaged test | Both views, server outcome, reconnect, no double rewards |
+| **Shared play** | `team-netplay` > agree authority > two players > poor connection > packaged test | Both views, server outcome, reconnect, no double rewards, made-up requests refused |
 | **Save or progression** | Snapshot disposable saves > migrate old and new > interrupt > reload | Previous version loads, rollback works, no duplicate grant |
 | **New mechanic** | One-page design > grey-box in a test map > the owner plays it > code it properly > its main settings go in the test menu > art, animation, effects and sound > speed (S) | Works in Play, one odd case, speed table |
 | **Pause and test menu** | Follow `.team/dev-menu.md`: small first version > add to it with each new system | Every control works and resets, in a packaged build |
@@ -39,4 +39,5 @@ Keep this list in the game and add to it as you go, not at the end:
 - Settings: graphics, sound, keys, text size
 - Saves survive an update
 - Runs on a PC that has never seen the project
+- Fair play and safety list in `team-netplay` passed, on a release build without the test menu
 - Game name checked against other games

@@ -16,7 +16,7 @@ import shutil
 import sys
 from pathlib import Path
 
-KEEP = 5
+KEEP = 2
 NOTE = Path.home() / ".game-builds"  # one line: the folder. Kept out of Git, because it's different for every home
 NAME = re.compile(r"([A-Za-z0-9_]+)-(\d{8}-\d{6}-[0-9a-f]{7,40})\.zip")
 

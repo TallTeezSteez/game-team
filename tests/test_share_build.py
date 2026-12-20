@@ -51,7 +51,7 @@ class Share(unittest.TestCase):
         for minute in range(8):
             folder = share_build.send(self.build(minute), self.there)
         self.assertEqual({p.name for p in folder.iterdir()},
-                         {name(m) for m in range(3, 8)} | {"latest.txt", "Bell-notes.zip", "mine.txt"})
+                         {name(m) for m in range(6, 8)} | {"latest.txt", "Bell-notes.zip", "mine.txt"})
 
     def test_refuses_other_names(self):
         path = self.here / "Bell.zip"

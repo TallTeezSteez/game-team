@@ -18,6 +18,7 @@ from collections import defaultdict
 from pathlib import Path
 
 DAY = 86400
+PILE = 300_000_000  # a folder in Saved is worth naming from here
 SKIP = {".git", "Intermediate", "DerivedDataCache", "Binaries", "Saved", "Backups", "node_modules"}
 REMOVABLE = {
     "logs": "Unreal log files older than 7 days",
@@ -148,6 +149,20 @@ def work_copies(root):
     return sorted(found, reverse=True)
 
 
+def saved_piles(root):
+    """Big folders in Saved, where builds and test pictures pile up unseen. Two levels deep, so it says which one."""
+    found = []
+    for top in (p for p in (root / "Saved").glob("*") if p.is_dir() and not is_link(p)):
+        if top.name in ("Logs", "Crashes", "Autosaves", "SaveGames"):
+            continue
+        inside = [(size(p), p) for p in top.iterdir() if p.is_dir() and not is_link(p)]
+        big = [(n, p) for n, p in inside if n > PILE]
+        rest = size(top) - sum(n for n, _ in big)
+        found += big + ([(rest, top)] if rest > PILE else [])
+    return [(n, f"{p.relative_to(root).as_posix()}: builds or test output, last changed "
+             f"{time.strftime('%Y-%m-%d', time.localtime(p.stat().st_mtime))}") for n, p in found]
+
+
 def report(root):
     print(f"Looking in {root}. Nothing is changed.\n\nSAFE TO REMOVE (by name, with --remove)")
     for name, paths in removable(root).items():
@@ -159,7 +174,7 @@ def report(root):
             (size(root / "Backups"), "Backups: old full copies of the project"),
             (sum(p.stat().st_size for p in files if p.suffix in (".blend1", ".blend2")), "Blender's older saves (.blend1)"),
             (sum(p.stat().st_size for p in files if p.name.startswith("TMP_")), "Temporary test files (TMP_...)")]
-    shown = [item for item in look if item[0]]
+    shown = [item for item in look + saved_piles(root) if item[0]]
     for number, text in sorted(shown, reverse=True):
         print(f"  {nice(number):>8}  {text}")
     copies = work_copies(root)

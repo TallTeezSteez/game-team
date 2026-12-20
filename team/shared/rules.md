@@ -36,7 +36,7 @@ Put details in the pull request, not in the answer. Don't paste logs or code.
 - The look is in `docs/style.md`. How the world reacts to the player is in `.team/world-feel.md`.
 
 ## Ask first
-Before paying, starting a trial, installing, or deleting, moving or overwriting anything you didn't make in this job. Passwords and keys never go in files, cards or chat.
+Before paying, starting a trial, installing, or deleting, moving or overwriting anything you didn't make in this job. Old builds and test runs are the exception: they clear by the rules in `.team/builds.md`. Passwords and keys never go in files, cards or chat.
 
 ## Clean and honest
 - Remove your own temp files. No "final_v2" copies.
