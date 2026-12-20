@@ -38,7 +38,7 @@ Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB 
 Don't start another todo, goal or status file. Write plain words, because Wyatt reads it too. A plan isn't done, and "built" isn't "tested". No passwords, keys or server addresses. Keep about five rows in Done.
 
 ## Bigger changes
-For Next (one numbered line per job), Watch out, or a new goal from Wyatt: `--edit <file outside the game>`, change only what's yours, then `--save <the same file> --by NAME`. The copy works once: saving removes it. It refuses a change to another thread's job. If someone else saved in between, it stops and shows their change. Never paste over it.
+For Next (one numbered line per job), Watch out, or a new goal from Wyatt: `--edit <file outside the game>`, change only what's yours, then `--save <the same file> --by NAME`. The copy works once. Use a new file name for the next change. It refuses a change to another thread's job. If someone else saved in between, it stops and shows their change. Never paste over it.
 
 GitHub can't lock a page. When two threads save at the same moment, the script puts both changes on it. When three or more do, or GitHub doesn't answer, it can only warn you: read the warning and put back what it names in the same turn. Something missing? On the board's GitHub page, **edited** at the top lists every earlier version.
 

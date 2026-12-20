@@ -385,7 +385,7 @@ def alike(line, name):
 
 
 def title_of(line):
-    """The job's name: everything up to the first full stop. The one in "Dr. Mira" doesn't count."""
+    """The job's name: everything up to the first full stop. The one in "Dr. Finn" doesn't count."""
     short = "".join(rf"(?<!\b{word})" for word in ("Dr", "Mr", "Mrs", "Ms", "vs"))
     return re.split(rf"{short}\.(?:\s|$)", line, maxsplit=1, flags=re.I)[0]
 
@@ -405,7 +405,7 @@ def twin(text, name):
     for _, row in table(text, "Done"):
         if len(row) > 2 and issues & {*ISSUE.findall(row[2]), *(f"#{n}" for n in own_issues(row[1]))}:
             sys.exit(f"Done already has {row[1]} ({row[2]}). If there's more to do on it, say so in the name, like \"Sails, part 2 (#12)\".")
-        for title in re.split(r"[,;]\s*(?=\*\*\d)", row[1]) if len(row) > 1 else []:  # one row can hold several: **008** Run, **007** Wolf
+        for title in re.split(r"[,;]\s*(?=\*\*\d)", row[1]) if len(row) > 1 else []:  # one row can hold several: **008** Oars, **007** Crab
             if mine & (names(title) | names(title_of(title))):
                 sys.exit(f"Done already has {title}. If there's more to do on it, say so in the name, like \"Sails, part 2\".")
 
@@ -593,12 +593,11 @@ def save(root, path, by):
             give_back(root, before, saved, newer, by)
         sys.exit("Not saved: someone changed the board after you copied it. Copy it to a new file with --edit and redo "
                  "your rows there.\n" + compare(before, newer, ("when you copied it", "now")))
-    start_of(path).unlink()
+    start_of(path).unlink()  # so it can't be saved twice. The draft itself stays: someone may still be writing in it
     if path.read_bytes() != draft:
-        sys.exit(f"{path} was changed during the save, so it's still there. What you added since isn't on the board: "
+        sys.exit(f"{path} was changed during the save. What you added since isn't on the board: "
                  "make a new copy with --edit and put it in there.")
-    path.unlink()
-    print("That copy is used up and removed. For another change, make a new one with --edit.")
+    print("That copy is used up. For another change, make a new one with --edit and a new file name.")
 
 
 def template():

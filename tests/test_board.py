@@ -106,6 +106,7 @@ class Board(unittest.TestCase):
         self.assertIn("Cannons · #7", body)
         self.assertRegex(body, r"Last updated: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4} by Cannon thread")
         self.assertEqual(self.hub.issues[3]["body"], "x")
+        self.copy = self.copy.with_name("second.md")
         board.edit(self.game, self.copy)
         self.add_rows(self.copy, ("Sails", "job/sails"))
         board.save(self.game, self.copy, "Sail thread")
@@ -223,46 +224,46 @@ class Board(unittest.TestCase):
         self.assertIn("nothing to take over", self.stopped(board.take, start, "Sails", "A", "a", "b", "job/sails", "B"))
 
     def test_a_mentioned_issue_is_not_the_job(self):
-        start = self.body().replace("1. The next job.", "1. Replace tiles (#20), blocked by #85.\n2. Lamps (#85). After #20.")
-        for name in "#85", "Lights (#85)":
-            told = self.stopped(board.take, start, name, "A", "a", "b", "job/85")
-            self.assertIn("2. Lamps (#85). After #20.", told)
-        self.assertIn("| Lamps (#85) |", board.take(start, "Lamps", "A", "a", "b", "job/85"))
-        for title in "Tiles (blocked by #85)", "Bridge blocked on #85", "Lantern polish after #85", "Sails #85", "Engine PR #85":
+        start = self.body().replace("1. The next job.", "1. Replace tiles (#20), blocked by #35.\n2. Lamps (#35). After #20.")
+        for name in "#35", "Lights (#35)":
+            told = self.stopped(board.take, start, name, "A", "a", "b", "job/35")
+            self.assertIn("2. Lamps (#35). After #20.", told)
+        self.assertIn("| Lamps (#35) |", board.take(start, "Lamps", "A", "a", "b", "job/35"))
+        for title in "Tiles (blocked by #35)", "Bridge blocked on #35", "Lantern polish after #35", "Sails #35", "Engine PR #35":
             page = board.take(self.body(), title, "A", "a", "b", "job/tiles")
             self.assertEqual(board.own_issues(title), [], title)
-            self.assertIn("isn't under", self.stopped(board.done, page, "#85", "A", "#99"))
-        self.hub.write(5, page.replace("Engine PR #85", "Tiles (blocked by #85)"))
-        self.assertIn("no issue", self.stopped(board.note, self.game, "Tiles (blocked by #85)", "x"))
-        for title in "Block placement (#85)", "Wait animation (#85)", "Waiting for ferry animation (#85)", "Look after the lamps (#85)":
+            self.assertIn("isn't under", self.stopped(board.done, page, "#35", "A", "#39"))
+        self.hub.write(5, page.replace("Engine PR #35", "Tiles (blocked by #35)"))
+        self.assertIn("no issue", self.stopped(board.note, self.game, "Tiles (blocked by #35)", "x"))
+        for title in "Block placement (#35)", "Wait animation (#35)", "Waiting for ferry animation (#35)", "Look after the lamps (#35)":
             page = board.take(self.body(), title, "A", "a", "b", "job/block")
-            self.assertIn("belongs to", self.stopped(board.take, page, "#85", "B", "a", "b", "job/other"))
-            self.assertNotIn("job/block", board.done(page, "#85", "A", "#99"))
+            self.assertIn("belongs to", self.stopped(board.take, page, "#35", "B", "a", "b", "job/other"))
+            self.assertNotIn("job/block", board.done(page, "#35", "A", "#39"))
             self.hub.write(5, page)
             with mock.patch("builtins.print"):
                 board.note(self.game, title, "x")
-            self.assertEqual(self.hub.comments[-1][0], 85)
+            self.assertEqual(self.hub.comments[-1][0], 35)
             self.use(FakeGitHub((5, "BOARD | Start here", board.template())))
         for number in "#77", "77":
             self.assertIn("its name too", self.stopped(board.take, self.body(), number, "A", "a", "b", "job/77"))
-        for title in "**011** Shops, pages (#85, #86, PR #93)", "Shops (#85 and #86), after #20":
-            self.assertEqual(board.own_issues(title), ["85", "86"], title)
+        for title in "**011** Docks, ropes (#35, #36, PR #33)", "Docks (#35 and #36), after #20":
+            self.assertEqual(board.own_issues(title), ["35", "36"], title)
 
     def test_an_issue_number_only_means_the_job_that_owns_it(self):
-        mentions = ("#85 follow-up", "#85: follow-up", "Follow-up #85", "Follow #85 up", "#85", "**#85** follow-up", "(after #85) Follow-up",
-                    "Follow-up (see #85)", "PR #85 follow-up", "Follow-up (PR #85)", "#85, #84 follow-up", "`#85` follow-up")
+        mentions = ("#35 follow-up", "#35: follow-up", "Follow-up #35", "Follow #35 up", "#35", "**#35** follow-up", "(after #35) Follow-up",
+                    "Follow-up (see #35)", "PR #35 follow-up", "Follow-up (PR #35)", "#35, #38 follow-up", "`#35` follow-up")
         for mention in mentions:
-            for title in (f"{mention} (#86)", mention):
+            for title in (f"{mention} (#36)", mention):
                 with self.subTest(title):
-                    page = board.take(self.body(), title, "B", "a", "b", "job/mention") if title != "#85" else \
-                        board.take(self.body(), "x", "B", "a", "b", "job/mention").replace("| x |", "| #85 |")
-                    self.assertIsNone(board.job(page, "#85"))
-                    both = board.take(page, "Block placement (#85)", "A", "a", "b", "job/block")
-                    self.assertEqual(board.job(both, "#85")[1][0], "Block placement (#85)")
+                    page = board.take(self.body(), title, "B", "a", "b", "job/mention") if title != "#35" else \
+                        board.take(self.body(), "x", "B", "a", "b", "job/mention").replace("| x |", "| #35 |")
+                    self.assertIsNone(board.job(page, "#35"))
+                    both = board.take(page, "Block placement (#35)", "A", "a", "b", "job/block")
+                    self.assertEqual(board.job(both, "#35")[1][0], "Block placement (#35)")
                     waiting = self.body().replace("1. The next job.", f"1. {title}. Soon.")
-                    self.assertIn("Next has:", self.stopped(board.take, waiting, "#85", "A", "a", "b", "job/85"))
-        two = board.take(board.take(self.body(), "A part (#85)", "A", "a", "b", "j/1"), "B part", "B", "a", "b", "j/2").replace("B part", "B part (#85)")
-        self.assertIn("could mean: A part (#85); B part (#85)", self.stopped(board.job, two, "#85"))
+                    self.assertIn("Next has:", self.stopped(board.take, waiting, "#35", "A", "a", "b", "job/35"))
+        two = board.take(board.take(self.body(), "A part (#35)", "A", "a", "b", "j/1"), "B part", "B", "a", "b", "j/2").replace("B part", "B part (#35)")
+        self.assertIn("could mean: A part (#35); B part (#35)", self.stopped(board.job, two, "#35"))
 
     def test_a_name_only_means_the_job_it_belongs_to(self):
         for other in "Sails repair", "Rigging after Sails", "Rigging (needs Sails)", "012 Sails repair (#7)", "Sails, part 2 (#7)":
@@ -279,37 +280,37 @@ class Board(unittest.TestCase):
                 self.assertIn("belongs to", self.stopped(board.take, taken, "**012** Sails (#7)", "B", "a", "b", "job/other"))
 
     def test_a_job_under_way_or_finished_is_not_started_twice(self):
-        waiting = self.body().replace("1. The next job.", "1. **014** Music (#92). After 011.\n2. **014** Sounds (#92). Later.")
-        page = board.take(waiting, "Music", "A", "a", "b", "job/music")
-        for name in "014 Add a volume control (#92)", "014 Volume", "Volume (#92)", "**014** Volume (#92, PR #93)":
-            told = self.stopped(board.take, page.replace("1. **014** Sounds (#92). Later.", ""), name, "B", "a", "b", "job/volume")
-            self.assertIn("Doing now already has **014** Music (#92), by A", told)
+        waiting = self.body().replace("1. The next job.", "1. **014** Flags (#32). After 011.\n2. **014** Poles (#32). Later.")
+        page = board.take(waiting, "Flags", "A", "a", "b", "job/flags")
+        for name in "014 Add a taller mast (#32)", "014 Mast", "Mast (#32)", "**014** Mast (#32, PR #33)":
+            told = self.stopped(board.take, page.replace("1. **014** Poles (#32). Later.", ""), name, "B", "a", "b", "job/mast")
+            self.assertIn("Doing now already has **014** Flags (#32), by A", told)
         for who in "A", "B":
             told = self.stopped(board.take, page, "014", who, "a", "b", "job/x")
-            self.assertIn("under way as **014** Music (#92), by A, and also waiting in Next as **014** Sounds (#92)", told)
-        self.assertIn("| **014** Music (#92) | Mixed |", board.take(page, "**014** Music (#92)", "A", "Mixed"))
-        self.assertIn("| **014** Music (#92) | Mixed |", board.update(page, "014", "A", "Mixed"))
-        both = board.take(page, "Sounds", "B", "a", "b", "job/sounds")  # a second part that was waiting in Next is meant to be there
-        self.assertIn("| **014** Sounds (#92) | a |", both)
-        over = board.done(page.replace("1. **014** Sounds (#92). Later.", ""), "014", "A", "#93")
-        for name in "**014** Music (#92)", "Music", "014", "014 music":
-            self.assertIn("Done already has **014** Music (#92)", self.stopped(board.take, over, name, "B", "a", "b", "job/again"))
-        self.assertIn("014 Music, part 2", board.take(over, "014 Music, part 2", "B", "a", "b", "job/again"))
+            self.assertIn("under way as **014** Flags (#32), by A, and also waiting in Next as **014** Poles (#32)", told)
+        self.assertIn("| **014** Flags (#32) | Painted |", board.take(page, "**014** Flags (#32)", "A", "Painted"))
+        self.assertIn("| **014** Flags (#32) | Painted |", board.update(page, "014", "A", "Painted"))
+        both = board.take(page, "Poles", "B", "a", "b", "job/sounds")  # a second part that was waiting in Next is meant to be there
+        self.assertIn("| **014** Poles (#32) | a |", both)
+        over = board.done(page.replace("1. **014** Poles (#32). Later.", ""), "014", "A", "#33")
+        for name in "**014** Flags (#32)", "Flags", "014", "014 flags":
+            self.assertIn("Done already has **014** Flags (#32)", self.stopped(board.take, over, name, "B", "a", "b", "job/again"))
+        self.assertIn("014 Flags, part 2", board.take(over, "014 Flags, part 2", "B", "a", "b", "job/again"))
 
     def test_finished_jobs_that_share_a_row_do_not_start_again(self):
-        row = "| Dec 19 | **008** First choice, **007** Storm Wolf, then rest | #44 |\n| Dec 19 | **012** Closer outfits, and speeds. **In the launcher** | #90 |\n"
+        row = "| Dec 19 | **008** New oars, **007** Big crab, then rest | #24 |\n| Dec 19 | **012** Louder horns, and bells. **In the demo** | #30 |\n"
         over = self.body().replace("| When | What | Where |\n|---|---|---|\n", "| When | What | Where |\n|---|---|---|\n" + row)
-        for name in "007 Storm Wolf", "007", "008 First choice", "First choice", "012 Closer outfits, and speeds", "Closer outfits, and speeds", "012 Faster":
+        for name in "007 Big crab", "007", "008 New oars", "New oars", "012 Louder horns, and bells", "Louder horns, and bells", "012 Quieter":
             self.assertIn("Done already has", self.stopped(board.take, over, name, "A", "a", "b", "job/x"), name)
-        self.assertIn("Done already has **012**", self.stopped(board.take, over, "Outfit tweaks (#90)", "A", "a", "b", "job/x"))
-        page = board.done(board.take(self.body(), "Shared board (#95)", "A", "a", "b", "job/x"), "#95", "A", "PR #96")
-        self.assertIn("Done already has Shared board", self.stopped(board.take, page, "Board care (#95)", "B", "a", "b", "job/y"))
-        self.assertIn("| Outfit tweaks, part 2 (#90) | a |", board.take(over, "Outfit tweaks, part 2 (#90)", "A", "a", "b", "job/x"))
-        self.assertIn("| 007 Storm Wolf, part 2 | a |", board.take(over, "007 Storm Wolf, part 2", "A", "a", "b", "job/x"))
+        self.assertIn("Done already has **012**", self.stopped(board.take, over, "Horn tweaks (#30)", "A", "a", "b", "job/x"))
+        page = board.done(board.take(self.body(), "Harbour map (#65)", "A", "a", "b", "job/x"), "#65", "A", "PR #66")
+        self.assertIn("Done already has Harbour map", self.stopped(board.take, page, "Map care (#65)", "B", "a", "b", "job/y"))
+        self.assertIn("| Horn tweaks, part 2 (#30) | a |", board.take(over, "Horn tweaks, part 2 (#30)", "A", "a", "b", "job/x"))
+        self.assertIn("| 007 Big crab, part 2 | a |", board.take(over, "007 Big crab, part 2", "A", "a", "b", "job/x"))
 
     def test_taking_a_job_keeps_what_next_said(self):
-        waiting = self.body().replace("1. The next job.", "1. **014** Music (#92). Starts after 011 merges.")
-        self.assertIn("| **014** Music (#92) | a | Read the issue. Next said: Starts after 011 merges. | job/x | A |",
+        waiting = self.body().replace("1. The next job.", "1. **014** Flags (#32). Starts after 011 merges.")
+        self.assertIn("| **014** Flags (#32) | a | Read the issue. Next said: Starts after 011 merges. | job/x | A |",
                       board.take(waiting, "014", "A", "a", "Read the issue.", "job/x"))
 
     def test_a_save_cannot_hide_a_job(self):
@@ -329,7 +330,9 @@ class Board(unittest.TestCase):
         self.assertIn("aren't saved yet", self.stopped(board.edit, self.game, self.copy))
         self.assertEqual(self.copy.read_text(encoding="utf-8"), draft)
         board.save(self.game, self.copy, "A")
-        self.assertFalse(self.copy.exists())
+        self.assertIn("with --edit", self.stopped(board.save, self.game, self.copy, "A"))
+        self.assertIn("new file name", self.stopped(board.edit, self.game, self.copy))
+        self.copy = self.copy.with_name("second.md")
         board.edit(self.game, self.copy)
         self.assertIn("Sails", self.copy.read_text(encoding="utf-8"))
         self.add_rows(self.copy, ("Ropes", "job/ropes"))
@@ -340,7 +343,7 @@ class Board(unittest.TestCase):
             self.copy.write_text("added during the save", encoding="utf-8")
             return answer
         with mock.patch.object(board, "put", slow):
-            self.assertIn("still there", self.stopped(board.save, self.game, self.copy, "A"))
+            self.assertIn("changed during the save", self.stopped(board.save, self.game, self.copy, "A"))
         self.assertIn("Ropes", self.body())
         self.assertEqual(self.copy.read_text(encoding="utf-8"), "added during the save")
         notes = self.base / "notes.md"
@@ -352,17 +355,17 @@ class Board(unittest.TestCase):
         self.assertIn("already", self.stopped(board.ask, asked, "Blue or  red sails?"))
 
     def test_a_short_word_does_not_end_the_name(self):
-        for title in "**048** Add a Dr. Mira greeting (#99)", "Ms. Bell vs. the storm (#99)", "Version 1.2 (#99)":
-            waiting = self.body().replace("1. The next job.", f"1. {title}. After 011. Then Dr. Mira.")
+        for title in "**048** Add a Dr. Finn greeting (#39)", "Ms. Reed vs. the rain (#39)", "Version 1.2 (#39)":
+            waiting = self.body().replace("1. The next job.", f"1. {title}. After 011. Then Dr. Finn.")
             for name in board.names(title):
-                self.assertIn(f"| {title} | a |", board.take(waiting, name, "A", "a", "b", "job/mira"))
+                self.assertIn(f"| {title} | a |", board.take(waiting, name, "A", "a", "b", "job/finn"))
 
     def test_a_name_that_could_end_in_two_places_is_not_guessed(self):
-        for line in "049 Signs for Bell St. Reuse the market signs (#100).", "049 A St. Mira greeting (#99). After 011.", "049 Ship no. 2 (#99)", "049 Signs, posts etc. for the pier (#99)", "049 Sails. Like the lamps (#85)":
+        for line in "049 Signs for Hill St. Reuse the old signs (#70).", "049 A St. Finn greeting (#39). After 011.", "049 Ship no. 2 (#39)", "049 Signs, posts etc. for the pier (#39)", "049 Sails. Like the lamps (#35)":
             waiting = self.body().replace("1. The next job.", f"1. {line}")
             self.assertIn("Make that clear there first", self.stopped(board.take, waiting, "049", "A", "a", "b", "job/signs"))
-        waiting = self.body().replace("1. The next job.", "1. 049 Signs for Bell St.")
-        self.assertIn("| 049 Signs for Bell St | a |", board.take(waiting, "049", "A", "a", "b", "job/signs"))
+        waiting = self.body().replace("1. The next job.", "1. 049 Signs for Hill St.")
+        self.assertIn("| 049 Signs for Hill St | a |", board.take(waiting, "049", "A", "a", "b", "job/signs"))
 
     def test_rows_cannot_be_hidden(self):
         self.started()
@@ -438,7 +441,7 @@ class Board(unittest.TestCase):
 
         Every save that reported success has to be on the page at the end, or be named in a warning. The one
         exception is newer news about the same job from someone who had already read the older news."""
-        start = board.take(self.body(), "**012** Walk (#90)", "Lead", "Started", "Go", "job/walk")
+        start = board.take(self.body(), "**012** Paddle (#30)", "Lead", "Started", "Go", "job/paddle")
 
         def whole_page():
             board.edit(self.game, self.copy)
@@ -453,21 +456,21 @@ class Board(unittest.TestCase):
 
         # what to do, how the page shows it, and the words a warning has to name it with
         ours = {
-            "update": (lambda: self.do(board.update, "#90", "Lead", "Further", by="Lead"), has("Walk", 1, "Further"), "Further"),
+            "update": (lambda: self.do(board.update, "#30", "Lead", "Further", by="Lead"), has("Paddle", 1, "Further"), "Further"),
             "take": (lambda: self.do(board.take, "Mine", "Lead", "a", "b", "job/mine", by="Lead"), has("Mine"), "job/mine"),
-            "pick up": (lambda: self.do(board.take, "#90", "New", "Taking over", None, None, "Lead", by="New"), has("Walk", 1, "Taking over"),
+            "pick up": (lambda: self.do(board.take, "#30", "New", "Taking over", None, None, "Lead", by="New"), has("Paddle", 1, "Taking over"),
                         "Taking over"),
             "long name": (lambda: self.do(board.take, "Mine", "Lead", "a", "b", "job/mine", by="L" * 400), has("Mine"), "job/mine"),
-            "done": (lambda: self.do(board.done, "012", "Lead", "#91", by="Lead"), lambda page: "#91" in page and not has("Walk")(page), "#91"),
+            "done": (lambda: self.do(board.done, "012", "Lead", "#31", by="Lead"), lambda page: "#31" in page and not has("Paddle")(page), "#31"),
             "save": (whole_page, has("Mine"), "job/mine"),
         }
         rivals = {
             "new job": (lambda: self.do(board.take, "Sails", "B", "a", "b", "job/sails", by="B"), has("Sails"), "job/sails"),
-            "takeover": (lambda: self.do(board.take, "#90", "Other", None, None, None, "Lead", by="Other"), has("Walk", 4, "Other"), "| Other |"),
+            "takeover": (lambda: self.do(board.take, "#30", "Other", None, None, None, "Lead", by="Other"), has("Paddle", 4, "Other"), "| Other |"),
             "same branch": (lambda: self.do(board.take, "Ropes", "D", "a", "b", "job/mine", by="D"), has("Ropes"), "| Ropes |"),
             "same job": (lambda: self.do(board.take, "Mine", "E", "c", "d", "job/other", by="E"), has("Mine", 4, "E"), "job/other"),
             "fills the page": (lambda: self.do(filler, by="F"), lambda page: "zzzz" in page, "zzzz"),
-            "owner's news": (lambda: self.do(board.update, "#90", "Lead", "Rigged", by="Lead"), has("Walk", 1, "Rigged"), "Rigged"),
+            "owner's news": (lambda: self.do(board.update, "#30", "Lead", "Rigged", by="Lead"), has("Paddle", 1, "Rigged"), "Rigged"),
             "question": (lambda: self.do(board.ask, "Is it good?", by="C"), lambda page: "Is it good?" in page, "Is it good?"),
         }
 
@@ -589,18 +592,18 @@ class Board(unittest.TestCase):
 
     def test_a_github_failure_never_hides_a_loss(self):
         """Any call to GitHub fails, once or for good, whether or not it went through, as a rival lands under ours."""
-        start = board.take(board.template(), "Walk", "A", "Started", "Go", "job/walk")
+        start = board.take(board.template(), "Paddle", "A", "Started", "Go", "job/paddle")
 
         def whole_page():
             board.edit(self.game, self.copy)
             self.add_rows(self.copy, ("Mine", "job/mine"))
             board.save(self.game, self.copy, "A")
 
-        ours = (lambda: self.do(board.ask, "Mine?"), lambda: self.do(board.update, "Walk", "A", "Further"),
-                lambda: self.do(board.take, "Mine", "A", "a", "b", "job/mine"), lambda: self.do(board.done, "Walk", "A", "#91"), whole_page)
+        ours = (lambda: self.do(board.ask, "Mine?"), lambda: self.do(board.update, "Paddle", "A", "Further"),
+                lambda: self.do(board.take, "Mine", "A", "a", "b", "job/mine"), lambda: self.do(board.done, "Paddle", "A", "#31"), whole_page)
         rivals = ((lambda: self.do(board.ask, "Rival question?", by="B"), "Rival question?"),
                   (lambda: self.do(board.take, "Ropes", "B", "a", "b", "job/mine", by="B"), "| Ropes |"),
-                  (lambda: self.do(board.update, "Walk", "A", "Rigged"), "| Rigged |"))
+                  (lambda: self.do(board.update, "Paddle", "A", "Rigged"), "| Rigged |"))
         for our in ours:
             for rival, words in rivals:
                 for broken in range(1, 20):
@@ -656,15 +659,15 @@ class Board(unittest.TestCase):
         self.assertFalse(board.same("!", "?"))
 
     def test_taking_from_next_by_number(self):
-        self.hub.write(5, self.body().replace("1. The next job.", "1. **012** Walk (#90). After 011.\n2. **013** Run (#9)."))
-        self.do(board.take, "012", "A", "Started", "Go", "job/walk")
-        self.assertIn("| **012** Walk (#90) | Started |", self.body())
-        self.assertIn("## Next\n\n1. **013** Run (#9).\n", self.body())
+        self.hub.write(5, self.body().replace("1. The next job.", "1. **012** Paddle (#30). After 011.\n2. **013** Steer (#9)."))
+        self.do(board.take, "012", "A", "Started", "Go", "job/paddle")
+        self.assertIn("| **012** Paddle (#30) | Started |", self.body())
+        self.assertIn("## Next\n\n1. **013** Steer (#9).\n", self.body())
 
     def test_unclear_or_missing_jobs_stop(self):
         self.started()
         self.do(board.take, "**013** Cannon smoke (#9)", "B", "Started", "Draw", "job/smoke")
-        for name in ("cannon", "99", ""):
+        for name in ("cannon", "98", ""):
             self.stopped(self.do, board.update, name, "A", "x")
         self.stopped(self.do, board.take, "New job", "A")
         self.stopped(self.do, board.take, "New job", "A", "Started", "Go", "job/smoke")
@@ -691,15 +694,15 @@ class Board(unittest.TestCase):
             board.note(self.game, "012", "Barrel done at abc1234")
         self.assertEqual(self.hub.comments, [(7, "Barrel done at abc1234\n")])
         self.assertEqual(self.body(), before)
-        self.do(board.take, "**011** Shops (#85, #86, PR #93)", "A", "Started", "Go", "job/shops")
+        self.do(board.take, "**011** Docks (#35, #36, PR #33)", "A", "Started", "Go", "job/docks")
         self.assertIn("2 issue", self.stopped(board.note, self.game, "011", "x"))
         with mock.patch("builtins.print"):
-            board.note(self.game, "#86", "Page done")
-        self.assertEqual(self.hub.comments[-1], (86, "Page done\n"))
-        self.assertIn("2 issue", self.stopped(board.note, self.game, "**011** Shops (#85, #86, PR #93)", "x"))
-        self.do(board.take, "Engine PR #94", "A", "Started", "Go", "job/engine")
-        self.do(board.take, "Engine pull request #94", "A", "Started", "Go", "job/engine-2")
-        for name in "Engine PR #94", "Engine PR **#94**", "Engine pull request #94":
+            board.note(self.game, "#36", "Page done")
+        self.assertEqual(self.hub.comments[-1], (36, "Page done\n"))
+        self.assertIn("2 issue", self.stopped(board.note, self.game, "**011** Docks (#35, #36, PR #33)", "x"))
+        self.do(board.take, "Engine PR #34", "A", "Started", "Go", "job/engine")
+        self.do(board.take, "Engine pull request #34", "A", "Started", "Go", "job/engine-2")
+        for name in "Engine PR #34", "Engine PR **#34**", "Engine pull request #34":
             self.assertIn("no issue", self.stopped(board.note, self.game, name, "x"))
 
     def test_says_what_was_forgotten(self):
