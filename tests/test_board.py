@@ -701,12 +701,14 @@ class Board(WithHub):
             self.assertTrue(board.problems(self.body().replace("Waiting on Sam", wrong)), wrong)
 
     def test_the_same_part_twice_is_refused(self):
-        for again in "Waiting on Sam", "Waiting on the owner", "Doing now":
+        for again in "Waiting on Sam", "Waiting on Review", "Waiting on the owner", "Doing now":
             self.hub.write(5, board.template().replace("## Next\n", f"## {again}\n\n- [ ] Is the hat right?\n\n## Next\n"))
             before = self.body()
-            self.assertIn("more than once", " ".join(board.problems(before)))
+            self.assertIn("exactly one", " ".join(board.problems(before)))
+            told = self.stopped(self.do, board.ask, "Is the bear right?")
+            self.assertIn(f"'## {again}'", told)
+            self.assertIn("use other words", told)
             self.stopped(self.do, board.answered, "hat")
-            self.stopped(self.do, board.ask, "Is the bear right?")
             self.stopped(self.do, board.goal, "a step that proves")
             self.assertEqual(self.body(), before)
 

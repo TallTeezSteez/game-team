@@ -114,12 +114,19 @@ def heads(text, name):
     return [(i, line.rstrip()[3:]) for i, line in enumerate(text.split("\n")) if re.fullmatch(pattern, line.rstrip())]
 
 
+def twice(text, name):
+    """What to say when a part is there more than once, or ''. No list of names here, so any one word could be the owner."""
+    found = [f"'## {heading}'" for _, heading in heads(text, name)]
+    return (f"These could all be the '{name}' part: {', '.join(found)}. The page needs exactly one. "
+            "Put them together, or use other words for a part about something else") if len(found) > 1 else ""
+
+
 def span(text, name):
     """Where a part's lines start and end in text.split('\\n')."""
     lines = text.split("\n")
     found = heads(text, name)
     if len(found) != 1:
-        sys.exit(f"The page needs one '## {name}' part, and has {len(found) or 'none'}")
+        sys.exit(twice(text, name) or f"The page has no '## {name}' part")
     start = found[0][0] + 1
     end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ") or lines[i].rstrip() == "---"), len(lines))
     return lines, start, end
@@ -195,7 +202,7 @@ def must_have(text, name):
 def problems(text):
     """Why this text can't be the board. An empty list means it's fine."""
     found = [f"The part called '## {part}' is missing" for part in PAGE.parts if not heads(text, part)]
-    found += [f"The part called '## {part}' is there more than once. Put them together" for part in PAGE.parts if len(heads(text, part)) > 1]
+    found += [twice(text, part) for part in PAGE.parts if twice(text, part)]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
     size = len(STAMP.sub("", text))
