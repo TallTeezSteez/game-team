@@ -16,11 +16,11 @@ Do this in the same turn, before building. Keep his words.
 | He changes something | `.team/run.cmd directions.py --set PART --by NAME --want "..." --not "..." --where "#12"` |
 | It's the first time for this part | `.team/run.cmd directions.py --add PART --by NAME --want "..."` |
 
-- `--not` names what it replaces. Add what was already dropped and still is. The script shows you both.
+- `--not` names what it replaces. The new texts take the place of the old ones, so repeat everything that still holds, word for word. The script stops and lists what would disappear. Only add `--drop` when every line in that list is really over.
 - A question, an idea or "maybe" isn't a direction. Ask, or put it under Next on the board.
 - Your own guess never goes here. Neither does a setting he hasn't seen.
 - Helpers don't change this page. They tell the Lead.
-- An approved model also gets a page in the model book (`.team/model-book.md`). The row names the current version and links to it.
+- An approved model also gets a page in the model book (`.team/model-book.md`). The row names the current version and its page, like `docs/models/hat`.
 
 ## The first one
 `--new` makes and pins the page. Fill it from his own messages and approvals, newest first, then show him the list so he can correct it.

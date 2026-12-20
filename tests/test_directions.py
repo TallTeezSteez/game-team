@@ -35,13 +35,26 @@ class Directions(WithHub):
     def test_a_new_direction_replaces_the_old_one_and_names_it(self):
         self.run_it("--add", "Hat", "--by", "A", "--want", "Tall and pointed")
         self.assertEqual(self.rows()[0][:3], ["Hat", "Tall and pointed", "-"])
-        told = self.stopped(self.run_it, "--set", "hat", "--by", "A", "--want", "Crystal plume")
+        told = self.stopped(self.run_it, "--set", "hat", "--by", "A", "--want", "Blue feather")
         self.assertIn("Until now: Tall and pointed", told)
-        self.run_it("--set", "hat", "--by", "A", "--want", "Crystal plume", "--not", "The plain tall one", "--where", "#9")
+        self.run_it("--set", "hat", "--by", "A", "--want", "Blue feather", "--not", "Tall and pointed", "--where", "#9")
         self.assertEqual(len(self.rows()), 1)
-        self.assertEqual(self.rows()[0][:3], ["Hat", "Crystal plume", "The plain tall one"])
+        self.assertEqual(self.rows()[0][:3], ["Hat", "Blue feather", "Tall and pointed"])
         self.assertRegex(self.rows()[0][3], r"^\d{4}-\d\d-\d\d, #9$")
         self.assertEqual(self.hub.issues[5]["body"], "the board")
+
+    def test_a_new_direction_cannot_quietly_lose_an_older_one(self):
+        self.run_it("--add", "Hat", "--by", "A", "--want", "Blue feather. Rests on the **head**.", "--not", "The plain one; the upright one")
+        new = ["--set", "Hat", "--by", "A", "--want", "Blue feather in navy. Blue feather.", "--not", "The plain one"]
+        told = self.stopped(self.run_it, *new)
+        self.assertIn("- Rests on the **head**.\n- the upright one\n", told)
+        self.assertNotIn("- Blue feather", told)
+        self.assertEqual(self.rows()[0][1], "Blue feather. Rests on the **head**.")
+        self.run_it("--set", "Hat", "--by", "A", "--want", "Navy. Blue feather, rests on the head", "--not", "The plain one; the upright one", "--drop")
+        self.run_it("--set", "Hat", "--by", "A", "--want", "Navy. Blue feather, rests on the head. Small", "--not", "The plain one; the upright one; big")
+        self.assertEqual(self.rows()[0][2], "The plain one; the upright one; big")
+        self.run_it(*new, "--drop")
+        self.assertEqual(self.rows()[0][2], "The plain one")
 
     def test_only_the_exact_part_changes(self):
         self.run_it("--add", "Hat colours", "--by", "A", "--want", "Navy")

@@ -7,6 +7,8 @@
 He gave a new direction? Put it here in the same turn, before you build it. NAME is your thread's name:
     --set PART --by NAME --want "what he wants now" --not "what it replaces" --where "#90"
     --add PART --by NAME --want "..."               a part that has no row yet. --not and --where are optional
+--set stops when something written there before is in neither text, and shows it. Put back what still holds. Is the
+rest really over? Run it again with --drop.
 --new makes the page, once per game. How to use it is in .team/directions.md.
 """
 import argparse
@@ -49,7 +51,14 @@ def said(where):
     return f"{datetime.now():%Y-%m-%d}" + (f", {board.cell(where)}" if where else "")
 
 
-def set_(text, name, want, replaced, where=None):
+def lost(row, want, replaced):
+    """Every sentence of the old row that is in neither of the new texts."""
+    now = board.key(f"{board.cell(want)} {board.cell(replaced)}")
+    old = [piece.strip() for text in row[1:3] for piece in re.split(r"(?<=[.;!?])\s+", text)]
+    return [piece for piece in old if piece.strip("-") and board.key(piece).rstrip(".;!? ") not in now]
+
+
+def set_(text, name, want, replaced, where=None, drop=False):
     """A new direction for a part that has one. What it replaces has to be named, so nobody goes back to it."""
     found = part(text, name)
     if not found:
@@ -59,6 +68,10 @@ def set_(text, name, want, replaced, where=None):
     if not replaced:
         sys.exit(f"Say what not to use any more with --not. Keep what still holds from these.\nUntil now: {row[1]}\n"
                  f"Already dropped: {row[2]}")
+    gone = [] if drop else lost(row, want, replaced)
+    if gone:
+        sys.exit("Nothing is saved yet. This is on the page now and would disappear:\n" + "\n".join(f"- {piece}" for piece in gone)
+                 + "\nStill true? Put it in --want. Replaced? Put it in --not. Really over? Add --drop.")
     lines = text.split("\n")
     lines[line] = board.row_text([row[0], board.cell(want), board.cell(replaced), said(where)])
     return "\n".join(lines)
@@ -97,6 +110,7 @@ def main():
     parser.add_argument("--by", metavar="NAME", default="", help="your thread's name")
     parser.add_argument("--want", metavar="TEXT", help="what Wyatt wants now, close to his own words")
     parser.add_argument("--not", dest="replaced", metavar="TEXT", help="what not to use any more")
+    parser.add_argument("--drop", action="store_true", help="with --set: yes, leave out what the new texts don't repeat")
     parser.add_argument("--where", metavar="TEXT", help="the issue or page with the details")
     args = parser.parse_args()
     for stream in (sys.stdout, sys.stderr):
@@ -110,8 +124,9 @@ def main():
         parser.error("add --want, and --by with your thread's name")
     board.PAGE = PAGE
     if name is not None:
-        how = set_ if args.set is not None else add
-        board.change(root, by, lambda text: how(text, name, args.want, args.replaced, args.where), lambda text: about(text, name))
+        given = (name, args.want, args.replaced, args.where)
+        board.change(root, by, lambda text: set_(text, *given, args.drop) if args.set is not None else add(text, *given),
+                     lambda text: about(text, name))
     elif args.new:
         board.new(root)
     else:

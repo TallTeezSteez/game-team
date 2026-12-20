@@ -41,7 +41,7 @@ The scripts in order with the exact commands, the settings that matter, the tool
 
 - **Model:** the file that opens with its colours. Make one `--sheet` and look: an `.fbx`, or a `.blend` saved for export, can come back plain white.
 - **Files:** everything needed to open and change the model: the editable file, its exports, textures and measurements. Keep them in a versioned folder under `ArtSource`, with Git LFS. Files that can't go in Git are listed too, with where they and their second copy are.
-- **`.team/run.cmd model_book.py`** checks every page: are the files there, and unchanged? FIX means an approved file changed or is gone. Restore it; never approve by overwriting.
+- **`.team/run.cmd model_book.py`** checks every page: are the files there, and unchanged? FIX means an approved file changed or is gone. Restore it; never approve by overwriting. LOOK means nothing is broken but you should know: a file is only on one PC, kept elsewhere, or not downloaded yet (`git lfs pull`). `--compare` and `--sheet` stop when the approved file itself isn't here unchanged.
 - The row in `.team/run.cmd directions.py` names the version to use now. The book can hold older approved models too.
 
 ## Making a variation

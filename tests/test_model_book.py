@@ -64,6 +64,9 @@ class ModelBook(test_team.unittest.TestCase):
         for changes, words in (({"parts": {}}, "parts is missing"), ({"model": "other.blend"}, "one of the files"), ({"name": 3}, "name is missing")):
             self.write(**changes)
             self.assertIn(words, self.stopped(self.found))
+        for part in (HAT | {"materials": None}, {"detail": 1.0}, HAT | {"size_cm": [1, 2]}, HAT | {"size_cm": [1, 2, "3"]}, 5):
+            self.write(parts={"Hat": part})
+            self.assertIn("part Hat", self.stopped(self.found))
         (self.page / "model.json").write_text("[]", encoding="utf-8")
         self.assertIn("Can't use", self.stopped(self.found))
 
@@ -85,6 +88,24 @@ class ModelBook(test_team.unittest.TestCase):
             self.assertEqual(len(model_book.compare(self.root, self.page, new, ["Hat=HatWinter", "Pin"])), 1)
             self.assertIn("no part called Boots", self.stopped(model_book.compare, self.root, self.page, new, ["Boots"]))
 
+    def test_compare_stops_without_the_real_original(self):
+        new = self.root / "new.blend"
+        new.write_bytes(b"x")
+        with mock.patch.object(model_book, "blender", return_value=[{"Hat": HAT, "Pin": HAT}]):
+            self.assertEqual(model_book.compare(self.root, self.page, new), [])
+            for content, words in ((b"saved over", "was changed"), (b"version https://git-lfs.github.com/spec/v1\n", "git lfs pull")):
+                self.art.write_bytes(content)
+                self.assertIn(words, self.stopped(model_book.compare, self.root, self.page, new))
+            self.art.unlink()
+            self.assertIn("the other PC", self.stopped(model_book.compare, self.root, self.page, new))
+
+    def test_a_file_git_lfs_has_not_downloaded_is_not_called_changed(self):
+        self.track()
+        self.art.write_bytes(b"version https://git-lfs.github.com/spec/v1\noid sha256:0\n")
+        (level, text), = self.found()
+        self.assertEqual(level, "LOOK")
+        self.assertIn("git lfs pull", text)
+
     def test_a_sheet_needs_the_real_original_and_never_overwrites(self):
         out, new = self.root / "sheet.png", self.root / "new.blend"
         new.write_bytes(b"x")
@@ -95,6 +116,7 @@ class ModelBook(test_team.unittest.TestCase):
             self.assertEqual([row["parts"] for row in blender.call_args[0][0]["rows"]], [["Pin"]])
             out.write_bytes(b"old picture")
             self.assertIn("already exists", self.stopped(model_book.sheet, self.root, out, self.page, new))
+            self.assertIn("end in .png", self.stopped(model_book.sheet, self.root, self.root / "sheet", self.page, new))
             self.art.write_bytes(b"saved over")
             self.assertIn("was changed", self.stopped(model_book.sheet, self.root, self.root / "b.png", self.page, new))
             self.assertEqual(blender.call_count, 2)

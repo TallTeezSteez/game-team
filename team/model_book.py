@@ -28,6 +28,7 @@ from cleanup import git  # noqa: E402
 BOOK = "docs/models"
 KEEP = 0.9  # a variation keeps at least this share of the original's detail
 SIZE = 0.1  # and stays within this share of its size
+PART = {"detail": (int, float), "materials": int, "texture": int, "uv": bool, "size_cm": list}
 
 
 def sha(path):
@@ -36,6 +37,12 @@ def sha(path):
         for block in iter(lambda: file.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def waiting(path):
+    """Git LFS left a small note in place of the big file: it hasn't been downloaded yet."""
+    with path.open("rb") as file:
+        return file.read(40).startswith(b"version https://git-lfs")
 
 
 def read(folder):
@@ -48,9 +55,27 @@ def read(folder):
                 raise ValueError(f"{field} is missing")
         if data["model"] not in data["files"]:
             raise ValueError("model has to be one of the files")
+        for name, part in data["parts"].items():
+            for field, kind in PART.items():
+                if not isinstance(part, dict) or not isinstance(part.get(field), kind):
+                    raise ValueError(f"{field} is missing from part {name}. Fill it in with --measure")
+            if len(part["size_cm"]) != 3 or not all(isinstance(side, (int, float)) for side in part["size_cm"]):
+                raise ValueError(f"size_cm of part {name} needs three numbers")
     except (OSError, ValueError, AttributeError) as problem:
         sys.exit(f"Can't use {path}: {problem}")
     return data
+
+
+def original(root, data):
+    """The approved file, only when it's really here and unchanged."""
+    path = root / data["model"]
+    if not path.is_file():
+        sys.exit(f"The approved file isn't in this folder: {data['model']}. It is kept at: {data.get('kept', 'not written down')}")
+    if waiting(path):
+        sys.exit(f"The approved file isn't downloaded yet: {data['model']}. Run git lfs pull first.")
+    if sha(path) != data["files"][data["model"]]:
+        sys.exit(f"The approved file was changed: {data['model']}. Restore it first.")
+    return path
 
 
 def check(root):
@@ -61,7 +86,8 @@ def check(root):
     for folder in pages:
         data = read(folder)
         missing = [name for name in data["files"] if not (root / name).is_file()]
-        changed = [name for name, known in data["files"].items() if name not in missing and sha(root / name) != known]
+        later = [name for name in data["files"] if name not in missing and waiting(root / name)]
+        changed = [name for name, known in data["files"].items() if name not in missing + later and sha(root / name) != known]
         tracked = set(git(root, "ls-files", "--", *data["files"]).splitlines())
         alone = [name for name in data["files"] if name not in tracked]
         if not (folder / "README.md").is_file():
@@ -71,9 +97,11 @@ def check(root):
         if missing:
             yield "FIX" if set(missing) & tracked else "LOOK", \
                 f"{data['name']}: {len(missing)} files aren't in this folder, like {missing[0]}. They are kept at: {data.get('kept', 'not written down')}"
+        if later:
+            yield "LOOK", f"{data['name']}: {len(later)} files aren't downloaded yet, like {later[0]}. Run git lfs pull"
         if alone and not missing:
             yield "LOOK", f"{data['name']}: {len(alone)} files are only on this PC, outside Git, like {alone[0]}"
-        if not missing and not changed:
+        if not missing + later + changed:
             yield "OK", f"{data['name']}: all {len(data['files'])} approved files are here, unchanged"
 
 
@@ -135,6 +163,7 @@ def pairs(data, wanted):
 def compare(root, folder, path, wanted=(), resized=False):
     data = read(folder)
     chosen = pairs(data, wanted)
+    original(root, data)  # numbers on a page prove nothing when the model they came from is gone or changed
     found = measure(path, list(chosen.values()))
     return [line for old, new in chosen.items() for line in weaker(old, data["parts"][old], found[new], resized)]
 
@@ -142,14 +171,12 @@ def compare(root, folder, path, wanted=(), resized=False):
 def sheet(root, out, folder, path=None, wanted=()):
     data = read(folder)
     chosen = pairs(data, wanted)
-    original = root / data["model"]
-    if not original.is_file():
-        sys.exit(f"The approved file isn't in this folder: {data['model']}. It is kept at: {data.get('kept', 'not written down')}")
-    if sha(original) != data["files"][data["model"]]:
-        sys.exit("The approved file was changed. Restore it first.")
+    approved = original(root, data)
+    if out.suffix.lower() != ".png":  # Blender adds it by itself, and could then land on an older picture
+        sys.exit(f"The picture's name has to end in .png, like {out.name}.png")
     if out.exists():
         sys.exit(f"{out} already exists. Give a new name.")
-    rows = [{"label": f"Approved: {data['name']}", "file": str(original.resolve()), "parts": list(chosen)}]
+    rows = [{"label": f"Approved: {data['name']}", "file": str(approved.resolve()), "parts": list(chosen)}]
     if path:
         rows.append({"label": f"Variation: {path.stem}", "file": str(path.resolve()), "parts": list(chosen.values())})
     blender({"do": "sheet", "out": str(out.resolve()), "rows": rows})
