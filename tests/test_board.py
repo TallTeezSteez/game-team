@@ -17,7 +17,8 @@ class FakeGitHub:
 
     def __init__(self, *issues):
         self.issues = {n: {"number": n, "title": t, "url": f"https://example.com/issues/{n}", "body": b} for n, t, b in issues}
-        self.pinned, self.comments, self.pulls, self.before_edit = [], [], [], None
+        self.pinned, self.comments, self.pulls, self.before_edit, self.at_edit = [], [], [], None, None
+        self.pages = {n: [b] for n, _, b in issues}
 
     def __call__(self, root, *args, text=None):
         action = args[1]
@@ -31,12 +32,19 @@ class FakeGitHub:
         if action == "view" and self.before_edit:  # another thread gets in first, once
             rival, self.before_edit = self.before_edit, None
             answer = json.dumps(self.issues[int(args[2])])
-            self.issues[int(args[2])]["body"] = rival(self.issues[int(args[2])]["body"])
+            self.write(int(args[2]), rival(self.issues[int(args[2])]["body"]))
             return answer
         if action == "view":
             return json.dumps(self.issues[int(args[2])])
+        if args[0] == "api":
+            number = int(next(a for a in args if a.startswith("number=")).split("=")[1])
+            nodes = [{"diff": page} for page in self.pages[number]]
+            return json.dumps({"data": {"repository": {"issue": {"userContentEdits": {"nodes": nodes}}}}})
         if action == "edit":
-            self.issues[int(args[2])]["body"] = text.rstrip("\n").replace("\n", "\r\n")  # what GitHub may send back
+            if self.at_edit:  # another thread saves between our last look and our save
+                rival, self.at_edit = self.at_edit, None
+                self.write(int(args[2]), rival(board.tidy(self.issues[int(args[2])]["body"])))
+            self.write(int(args[2]), text)
             return ""
         if action == "create":
             self.issues[9] = {"number": 9, "title": args[3], "url": "https://example.com/issues/9", "body": text}
@@ -45,6 +53,10 @@ class FakeGitHub:
             self.pinned.append(int(args[2]))
             return ""
         raise AssertionError(args)
+
+    def write(self, number, text):
+        self.issues[number]["body"] = text.rstrip("\n").replace("\n", "\r\n")  # what GitHub may send back
+        self.pages[number].insert(0, self.issues[number]["body"])
 
 
 class Board(unittest.TestCase):
@@ -55,6 +67,9 @@ class Board(unittest.TestCase):
         self.game = self.base / "game"
         self.game.mkdir()
         self.copy = self.base / "board.md"
+        quick = mock.patch.object(board.time, "sleep")
+        quick.start()
+        self.addCleanup(quick.stop)
         self.use(FakeGitHub((3, "A normal job", "x"), (5, "BOARD | Start here", board.template())))
 
     def use(self, hub):
@@ -85,7 +100,7 @@ class Board(unittest.TestCase):
         board.save(self.game, self.copy, "Cannon thread")
         body = self.hub.issues[5]["body"]
         self.assertIn("Cannons · #7", body)
-        self.assertRegex(body, r"Last updated: \d{4}-\d\d-\d\d \d\d:\d\d [+-]\d{4} by Cannon thread")
+        self.assertRegex(body, r"Last updated: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4} by Cannon thread")
         self.assertEqual(self.hub.issues[3]["body"], "x")
         board.edit(self.game, self.copy)
         self.add_rows(self.copy, ("Sails", "job/sails"))
@@ -118,6 +133,8 @@ class Board(unittest.TestCase):
         self.assertTrue(board.problems(good + "x" * board.LIMIT))
         self.assertTrue(board.problems(good + "ghp_" + "a" * 36))
         self.assertTrue(board.problems(good.replace("| Next step |", "| Later |")))
+        self.assertTrue(board.problems(good.replace(line, "", 1)))
+        self.assertTrue(board.problems(good.replace("|---|---|---|\n\n## Watch", "\n## Watch")))
         self.assertTrue(board.problems(good.replace(line, line + ROW.format("A", "one") + ROW.format("B", "`one`"), 1)))
         self.assertTrue(board.problems(good.replace(line, line + "| A | half a row |\n", 1)))
         self.assertEqual(board.problems(good.replace(line, line + ROW.format("A", "") + ROW.format("B", ""), 1)), [])
@@ -151,7 +168,7 @@ class Board(unittest.TestCase):
         self.do(board.take, "**012** Cannons (#7)", "Cannon chat", "Started", "Model it", "job/cannons")
 
     def test_a_job_goes_from_next_to_done(self):
-        self.hub.issues[5]["body"] = self.body().replace("1. The next job.", "1. **012** Cannons (#7).\n2. **0123** Sails.")
+        self.hub.write(5, self.body().replace("1. The next job.", "1. **012** Cannons (#7).\n2. **0123** Sails."))
         self.started()
         self.assertIn("| **012** Cannons (#7) | Started | Model it | job/cannons | Cannon chat |", self.body())
         self.assertIn("## Next\n\n1. **0123** Sails.\n", self.body())
@@ -175,6 +192,33 @@ class Board(unittest.TestCase):
         self.hub.before_edit = lambda text: board.take(board.tidy(text), "Sails", "B", "Started", "Sew", "job/sails")
         self.started()
         self.assertEqual([board.branch_of(row) for _, row in board.table(self.body(), "Doing now")], ["job/sails", "job/cannons"])
+
+    def test_a_save_that_lands_on_another_keeps_both(self):
+        def sails(text):
+            return board.take(text, "Sails", "B", "Started", "Sew", "job/sails")
+
+        self.hub.at_edit = sails
+        self.started()
+        self.assertEqual({board.branch_of(row) for _, row in board.table(self.body(), "Doing now")}, {"job/sails", "job/cannons"})
+
+    def test_a_whole_page_that_lands_on_another_puts_theirs_back(self):
+        board.edit(self.game, self.copy)
+        self.add_rows(self.copy, ("Cannons", "job/cannons"))
+        self.hub.at_edit = lambda text: board.take(text, "Sails", "B", "Started", "Sew", "job/sails")
+        self.assertIn("job/sails", self.stopped(board.save, self.game, self.copy, "A"))
+        self.assertEqual([board.branch_of(row) for _, row in board.table(self.body(), "Doing now")], ["job/sails"])
+
+    def test_update_keeps_the_owners_name(self):
+        self.started()
+        self.do(board.update, "012", "cannon - chat!", "Further")
+        self.assertIn("| Further | Model it | job/cannons | Cannon chat |", self.body())
+        self.assertFalse(board.same("!", "?"))
+
+    def test_taking_from_next_by_number_or_issue(self):
+        self.hub.write(5, self.body().replace("1. The next job.", "1. **012** Walk (#90). After 011.\n2. **013** Run (#9)."))
+        self.do(board.take, "#90", "A", "Started", "Go", "job/walk")
+        self.assertIn("| **012** Walk (#90) | Started |", self.body())
+        self.assertIn("## Next\n\n1. **013** Run (#9).\n", self.body())
 
     def test_unclear_or_missing_jobs_stop(self):
         self.started()
@@ -206,6 +250,11 @@ class Board(unittest.TestCase):
             board.note(self.game, "012", "Barrel done at abc1234")
         self.assertEqual(self.hub.comments, [(7, "Barrel done at abc1234\n")])
         self.assertEqual(self.body(), before)
+        self.do(board.take, "**011** Shops (#85, #86, PR #93)", "A", "Started", "Go", "job/shops")
+        self.assertIn("2 issue", self.stopped(board.note, self.game, "011", "x"))
+        with mock.patch("builtins.print"):
+            board.note(self.game, "#86", "Page done")
+        self.assertEqual(self.hub.comments[-1], (86, "Page done\n"))
 
     def test_says_what_was_forgotten(self):
         self.started()

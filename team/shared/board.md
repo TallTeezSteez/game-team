@@ -22,7 +22,7 @@ Run `python .team/board.py` with one of these. NAME is your thread's name, JOB i
 - **Taken already?** If its thread is still working, stop and tell Wyatt. If it stopped or he sent you, take it over: read its issue and last commit first.
 - **Stopping unfinished:** push the branch, then use `--update`. Put the details in a comment on the job's issue: latest commit, what passed, what's stuck, the next step.
 - **After `--done`:** look at the goal and Next. Check off what this proved, and tell Wyatt the next job. He decides what the goal is; agents only check off its steps.
-- **Helpers** use `--note`, so the Lead can update the row. Read-only checkers put it in their answer instead.
+- **Helpers** never change a row, even when they're interrupted. They use `--note`, and the Lead updates the row from it. Read-only checkers put it in their answer instead.
 - **"Looks out of date"** at the end of the page means someone forgot. Fix it if it's your job.
 
 `precheck.py` points out a branch that isn't on the board, and `precheck.py --pr` won't pass it.
@@ -38,7 +38,7 @@ Run `python .team/board.py` with one of these. NAME is your thread's name, JOB i
 Don't start another todo, goal or status file. Write plain words, because Wyatt reads it too. A plan isn't done, and "built" isn't "tested". No passwords, keys or server addresses. Keep about five rows in Done.
 
 ## Bigger changes
-For Next, Watch out, or a new goal from Wyatt: `--edit <file outside the game>`, change only what's yours, then `--save <the same file> --by NAME`. If someone else saved in between, it stops and shows their change. Never paste over it.
+For Next, Watch out, or a new goal from Wyatt: `--edit <file outside the game>`, change only what's yours, then `--save <the same file> --by NAME`. If someone else saved in between, it stops and shows their change. Never paste over it. Something missing? On the board's GitHub page, **edited** at the top lists every earlier version.
 
 ## The first one
 `python .team/board.py --new` makes and pins this page. Fill it from the open issues, pull requests, branches and the latest threads, not from memory.

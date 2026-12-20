@@ -23,6 +23,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -105,7 +106,8 @@ def key(name):
 
 def same(one, other):
     """The same thread name, whatever dots and dashes a shell made of it."""
-    return re.findall(r"[^\W_]+", one.casefold()) == re.findall(r"[^\W_]+", other.casefold())
+    words = [re.findall(r"[^\W_]+", name.casefold()) for name in (one, other)]
+    return words[0] == words[1] if any(words) else key(one) == key(other)
 
 
 def job(text, name):
@@ -143,6 +145,13 @@ def problems(text):
     lines, start, end = span(text, "Doing now")
     if next((cells(line) for line in lines[start:end] if line.strip().startswith("|")), None) != COLUMNS:
         found.append(f"The Doing now table needs these columns: {', '.join(COLUMNS)}")
+    for part in ("Doing now", "Done"):
+        lines, start, end = span(text, part)
+        bars = [line.strip() for line in lines[start:end] if line.strip().startswith("|")]
+        if len(bars) < 2 or not re.fullmatch(r"\|(\s*:?-+:?\s*\|)+", bars[1]):
+            found.append(f"The {part} table lost its heading or the |---| line under it")
+    if found:
+        return found
     seen = set()
     for _, row in table(text, "Doing now"):
         branch = branch_of(row)
@@ -167,32 +176,60 @@ def stale(root, text):
 
 # Writing it back
 
-def put(root, before, mine, by):
-    """Save, unless the live board is no longer what 'before' says. Returns the live board's text, or None when saved."""
-    stamp = f"Last updated: {datetime.now().astimezone():%Y-%m-%d %H:%M %z} by {cell(by)}"
+HISTORY = """query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) { issue(number: $number) { userContentEdits(first: 20) { nodes { diff } } } } }"""
+
+
+def page_before(root, number, mine):
+    """The page our save replaced, from GitHub's own history. It shows a save that landed while ours was on its way."""
+    for wait in (0, 1, 2, 4):
+        time.sleep(wait)
+        answer = json.loads(gh(root, "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", f"number={number}",
+                               "-f", f"query={HISTORY}"))
+        pages = [tidy(node["diff"] or "") for node in answer["data"]["repository"]["issue"]["userContentEdits"]["nodes"]]
+        if mine in pages[:-1]:
+            return pages[pages.index(mine) + 1]
+    sys.exit("Saved, but GitHub's history doesn't show it yet. Look at the board to make sure.")
+
+
+def put(root, live, mine, by):
+    """Save over the page called live. Returns (what we saved or None, the page we should have started from or None)."""
+    stamp = f"Last updated: {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z} by {cell(by)}"
     mine = STAMP.sub(lambda _: stamp, tidy(mine), count=1)
     wrong = problems(mine)
     if wrong:
         sys.exit("Not saved:\n" + "\n".join(f"  {line}" for line in wrong))
     board = need(root)
-    if board["body"] != before:
-        return board["body"]
+    if board["body"] != live:
+        return None, board["body"]
     gh(root, "issue", "edit", str(board["number"]), "--body-file", "-", text=mine)
-    if need(root)["body"] != mine:
-        sys.exit("The board doesn't match what was saved. Someone may have saved at the same moment. Look at it again.")
+    replaced = page_before(root, board["number"], mine)
+    if replaced != live:
+        return mine, replaced
     print(f"Saved. {board['url']}")
-    return None
+    return mine, None
+
+
+def compare(old, new_, names):
+    return "\n".join(difflib.unified_diff(old.splitlines(), new_.splitlines(), *names, "", "", 0, ""))
 
 
 def change(root, by, how):
-    """Make one small change to the newest board. Tries again if another thread saved in between."""
-    text = need(root)["body"]
-    for _ in range(4):
-        newer = put(root, text, how(text), by)
+    """Make one small change to the newest page. If another thread saved in between, make it again on top of theirs."""
+    live = text = need(root)["body"]
+    covered = None  # a page of theirs that our save landed on, until it's back
+    for _ in range(5):
+        saved, newer = put(root, live, how(text), by)
         if newer is None:
             return
-        text = newer
-    sys.exit("Not saved: other threads keep changing the board. Try again in a minute.")
+        if saved:
+            live, text, covered = saved, newer, newer
+        elif covered:
+            sys.exit("Three threads saved at once. Look at the board and put back what's missing:\n"
+                     + compare(newer, covered, ("on the board now", "before")))
+        else:
+            live = text = newer
+    sys.exit("Other threads keep changing the board. Look at it, then try again in a minute.")
 
 
 def cell(text):
@@ -208,6 +245,14 @@ def row_text(row):
     return "| " + " | ".join(row) + " |"
 
 
+def names_it(line, name):
+    """Does this line of Next start with the job's number or name, or carry its issue number?"""
+    line, name = key(re.sub(r"^\d+\. ", "", line)), key(name)
+    starts = [name, name.split(" ")[0]] if re.match(r"\d", name) else [name]
+    return any(re.match(rf"{re.escape(start)}(?!\w)", line) for start in starts) or \
+        any(re.search(rf"{number}(?!\d)", line) for number in re.findall(r"#\d+", name))
+
+
 def take(text, name, by, stands=None, following=None, branch=None):
     found = job(text, name)
     if found:
@@ -219,22 +264,21 @@ def take(text, name, by, stands=None, following=None, branch=None):
         return "\n".join(lines)
     if not (stands and following and branch):
         sys.exit(f"'{name}' isn't under Doing now. To add it, also give --stands, --next and --branch.")
-    lines, start, end = span(text, "Doing now")
+    lines, start, end = span(text, "Next")
+    waiting = [i for i in range(start, end) if re.match(r"\d+\. ", lines[i]) and names_it(lines[i], name)]
+    title = cell(name)
+    if len(waiting) == 1:  # it isn't waiting in Next any more
+        if len(key(name).split(" ")) == 1:
+            title = cell(re.split(r"\.(?:\s|$)", re.sub(r"^\d+\. ", "", lines[waiting[0]]), maxsplit=1)[0])
+        del lines[waiting[0]]
+        numbered = [i for i in range(start, end - 1) if re.match(r"\d+\. ", lines[i])]
+        for count, i in enumerate(numbered, 1):
+            lines[i] = re.sub(r"^\d+", str(count), lines[i])
+    lines, start, end = span("\n".join(lines), "Doing now")
     last = max((i for i in range(start, end) if lines[i].strip().startswith("|")), default=None)
     if last is None:
         sys.exit("The Doing now table is missing")
-    lines.insert(last + 1, row_text([cell(name), cell(stands), cell(following), cell(branch), cell(by)]))
-    # It isn't waiting in Next any more.
-    lines, start, end = span("\n".join(lines), "Next")
-    first = key(name).split(" ")[0]
-    waiting = [i for i in range(start, end) if re.match(rf"\d+\. {re.escape(first)}(?!\w)", key(lines[i]))]
-    if len(waiting) == 1:
-        del lines[waiting[0]]
-        count = 0
-        for i in range(start, end - 1):
-            if re.match(r"\d+\. ", lines[i]):
-                count += 1
-                lines[i] = re.sub(r"^\d+", str(count), lines[i])
+    lines.insert(last + 1, row_text([title, cell(stands), cell(following), cell(branch), cell(by)]))
     return "\n".join(lines)
 
 
@@ -244,7 +288,7 @@ def update(text, name, by, stands=None, following=None, branch=None):
     _, row = must_have(text, name)
     if not same(row[4], by):
         sys.exit(f"{row[0]} belongs to the thread '{row[4]}'. Picking it up from them? Use --take first.")
-    return take(text, name, by, stands, following, branch)
+    return take(text, name, row[4], stands, following, branch)
 
 
 def done(text, name, by, where, what=None):
@@ -298,12 +342,13 @@ def goal(text, words):
 
 def note(root, name, what):
     _, row = must_have(need(root)["body"], name)
-    issue = re.search(r"#(\d+)", row[0])
-    if not issue:
-        sys.exit(f"{row[0]} has no issue number on the board. Give your report to the Lead.")
+    issues = re.findall(r"#(\d+)", name) or re.findall(r"(?<!PR )#(\d+)", row[0])
+    if len(issues) != 1:
+        sys.exit(f"{row[0]} has {len(issues) or 'no'} issue numbers. "
+                 + ("Use the right one, like --note \"#12\"." if issues else "Give your report to the Lead."))
     if SECRET.search(what):
         sys.exit("That looks like it holds a key or password")
-    print(gh(root, "issue", "comment", issue.group(1), "--body-file", "-", text=what.strip() + "\n").strip())
+    print(gh(root, "issue", "comment", issues[0], "--body-file", "-", text=what.strip() + "\n").strip())
 
 
 # The whole page at once
@@ -336,11 +381,12 @@ def save(root, path, by):
     if mine == before:
         print("Nothing changed, so nothing was saved.")
         return
-    newer = put(root, before, mine, by)
+    saved, newer = put(root, before, mine, by)
     if newer is not None:
-        theirs = difflib.unified_diff(before.splitlines(), newer.splitlines(), "when you copied it", "now", "", "", 0, "")
+        if saved:  # it landed on top of theirs, so theirs goes back
+            put(root, saved, newer, f"{by}, putting back the save before")
         sys.exit("Not saved: someone changed the board after you copied it. Copy it to a new file with --edit and redo "
-                 "your rows there.\n" + "\n".join(theirs))
+                 "your rows there.\n" + compare(before, newer, ("when you copied it", "now")))
     start_of(path).unlink()
 
 
