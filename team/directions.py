@@ -54,7 +54,7 @@ def said(where):
 def decisions(*texts):
     """{decision to compare: as written}, one for each sentence, or part before a semicolon."""
     pieces = [piece.strip() for text in texts for piece in re.split(r"(?<=[.;!?])\s+", text)]
-    return {board.key(piece).rstrip(".;!? "): piece for piece in pieces if piece.strip("-")}
+    return {" ".join(piece.casefold().split()).rstrip(".;!? "): piece for piece in pieces if piece.strip("-")}
 
 
 def lost(row, want, replaced):

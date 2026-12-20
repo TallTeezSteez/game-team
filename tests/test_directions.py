@@ -63,8 +63,11 @@ class Directions(WithHub):
         self.assertIn("- Keep blue.\n", told)
         self.assertNotIn("- Use wool", told)
         self.assertEqual(self.rows()[0][1], "Keep blue. Use wool.")
-        self.run_it("--set", "Hat", "--by", "A", "--want", "use **wool**; Tall.", "--not", "Felt. Keep blue")
-        self.assertEqual(self.rows()[0][1], "use **wool**; Tall.")
+        self.run_it("--set", "Hat", "--by", "A", "--want", "use  wool; Tall. Parts named `Boot*`.", "--not", "Felt. Keep blue")
+        now = self.rows()[0][1]
+        self.assertIn("- Parts named `Boot*`.\n", self.stopped(self.run_it, "--set", "Hat", "--by", "A", "--want", now.replace("*", ""), "--not", "Felt. Keep blue"))
+        self.run_it("--set", "Hat", "--by", "A", "--want", now + " Small.", "--not", "Felt. Keep blue")
+        self.assertEqual(self.rows()[0][1], now + " Small.")
 
     def test_only_the_exact_part_changes(self):
         self.run_it("--add", "Hat colours", "--by", "A", "--want", "Navy")
