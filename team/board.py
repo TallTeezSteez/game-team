@@ -193,6 +193,13 @@ def problems(text):
         bars = [line.strip() for line in lines[start:end] if line.strip().startswith("|")]
         if len(bars) < 2 or not re.fullmatch(r"\|(\s*:?-+:?\s*\|)+", bars[1]):
             found.append(f"The {part} table lost its heading or the |---| line under it")
+        rows = [i for i in range(start, end) if lines[i].strip().startswith("|")]
+        if rows and rows[-1] - rows[0] >= len(rows):
+            found.append(f"The {part} table has a line in between its rows. GitHub stops the table there. Take it out")
+    lines, start, end = span(text, "Next")
+    for line in lines[start:end]:
+        if line.strip() and not re.match(r"\d+\. \S", line):
+            found.append(f"Every job under Next is one line that starts with a number, like '1. Sails.' This one doesn't: {line.strip()[:60]}")
     if found:
         return found
     seen, names = set(), set()
@@ -390,11 +397,12 @@ def twin(text, name):
         if set(own_issues(name)) & set(own_issues(row[0])) or number and number.group() in names(row[0]):
             sys.exit(f"Doing now already has {row[0]}, by {row[4]}. If that's the job, use its name. "
                      "If it's another job, give yours a name without that number.")
-    if number and number.group() != key(name):
-        mine.discard(number.group())  # a next part may keep the number
+    if number and re.search(r"\bpart \w+", key(name)):
+        mine.discard(number.group())  # a next part keeps the number
     for _, row in table(text, "Done"):
-        if len(row) > 1 and mine & names(row[1]):
-            sys.exit(f"Done already has {row[1]}. If there's more to do on it, say so in the name, like \"Sails, part 2\".")
+        for title in re.split(r"[,;]\s*(?=\*\*\d)", row[1]) if len(row) > 1 else []:  # one row can hold several: **008** Run, **007** Wolf
+            if mine & (names(title) | names(title_of(title))):
+                sys.exit(f"Done already has {title}. If there's more to do on it, say so in the name, like \"Sails, part 2\".")
 
 
 def about_job(text, name):
@@ -445,6 +453,8 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
             sys.exit(f"Is the name of this job only '{title}', or does it go on? Next has: {whole}\n"
                      "Make that clear there first, with --edit and --save: write short words out, like Street. Put the job's own issue in "
                      "brackets before the first full stop, and another job's issue without brackets. Then take it.")
+        if rest:
+            following = f"{following.rstrip('. ')}. Next said: {rest}"
         del lines[queued[0][0]]
         numbered = [i for i in range(start, end - 1) if re.match(r"\d+\. ", lines[i])]
         for count, i in enumerate(numbered, 1):
@@ -485,6 +495,8 @@ def ask(text, question):
         del lines[boxes[0]]
         boxes = []
         end -= 1
+    if any(key(lines[i]) == key(f"- [ ] {cell(question)}") for i in boxes):
+        sys.exit("That question is already under Waiting on Wyatt.")
     lines.insert(boxes[-1] + 1 if boxes else start + 1, f"- [ ] {cell(question)}")
     return "\n".join(lines)
 
@@ -546,6 +558,10 @@ def start_of(path):
 def edit(root, path):
     path = outside(root, path)
     board = need(root)
+    if path.is_file():
+        there, start = tidy(path.read_text(encoding="utf-8-sig", errors="replace")), start_of(path)
+        if start.is_file() and there != tidy(start.read_text(encoding="utf-8")) or not STAMP.search(there):
+            sys.exit(f"{path} has changes that aren't saved yet. Save it with --save, or give --edit a new file name.")
     path.parent.mkdir(parents=True, exist_ok=True)
     for target in (path, start_of(path)):
         target.write_bytes(board["body"].encode("utf-8"))

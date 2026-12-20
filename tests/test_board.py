@@ -273,7 +273,7 @@ class Board(unittest.TestCase):
             self.assertNotIn("job/sails", board.done(page, name, "A", "#9"))
             if name != "job/sails" and name != "#7":
                 waiting = self.body().replace("1. The next job.", "1. **012** Sails (#7). After 011.")
-                self.assertNotIn("After 011", board.take(waiting, name, "A", "a", "b", "job/sails"))
+                self.assertNotIn("1. **012**", board.take(waiting, name, "A", "a", "b", "job/sails"))
                 taken = board.take(waiting, name, "A", "a", "b", "job/sails")
                 self.assertIn("| **012** Sails (#7) | a |", taken)
                 self.assertIn("belongs to", self.stopped(board.take, taken, "**012** Sails (#7)", "B", "a", "b", "job/other"))
@@ -295,6 +295,42 @@ class Board(unittest.TestCase):
         for name in "**014** Music (#92)", "Music", "014", "014 music":
             self.assertIn("Done already has **014** Music (#92)", self.stopped(board.take, over, name, "B", "a", "b", "job/again"))
         self.assertIn("014 Music, part 2", board.take(over, "014 Music, part 2", "B", "a", "b", "job/again"))
+
+    def test_finished_jobs_that_share_a_row_do_not_start_again(self):
+        row = "| Dec 19 | **008** First choice, **007** Storm Wolf, then rest | #44 |\n| Dec 19 | **012** Closer outfits, and speeds. **In the launcher** | #90 |\n"
+        over = self.body().replace("| When | What | Where |\n|---|---|---|\n", "| When | What | Where |\n|---|---|---|\n" + row)
+        for name in "007 Storm Wolf", "007", "008 First choice", "First choice", "012 Closer outfits, and speeds", "Closer outfits, and speeds", "012 Faster":
+            self.assertIn("Done already has", self.stopped(board.take, over, name, "A", "a", "b", "job/x"), name)
+        self.assertIn("| 007 Storm Wolf, part 2 | a |", board.take(over, "007 Storm Wolf, part 2", "A", "a", "b", "job/x"))
+
+    def test_taking_a_job_keeps_what_next_said(self):
+        waiting = self.body().replace("1. The next job.", "1. **014** Music (#92). Starts after 011 merges.")
+        self.assertIn("| **014** Music (#92) | a | Read the issue. Next said: Starts after 011 merges. | job/x | A |",
+                      board.take(waiting, "014", "A", "a", "Read the issue.", "job/x"))
+
+    def test_a_save_cannot_hide_a_job(self):
+        good = self.body().replace("1. The next job.", "1. Sails.\n2. Ropes.")
+        good = good.replace("|---|---|---|---|---|\n", "|---|---|---|---|---|\n" + ROW.format("A", "job/a") + ROW.format("B", "job/b"))
+        self.assertEqual(board.problems(good), [])
+        for bad in "- Ropes.", "* Ropes.", "Ropes.", "   2. Ropes.", "2) Ropes.":
+            self.assertIn("one line that starts with a number", board.problems(good.replace("2. Ropes.", bad))[0])
+        for between in "\n", "words\n":
+            self.assertIn("in between its rows", board.problems(good.replace("| B |", f"{between}| B |"))[0])
+
+    def test_a_draft_with_changes_is_not_copied_over(self):
+        board.edit(self.game, self.copy)
+        board.edit(self.game, self.copy)
+        self.add_rows(self.copy, ("Sails", "job/sails"))
+        draft = self.copy.read_text(encoding="utf-8")
+        self.assertIn("aren't saved yet", self.stopped(board.edit, self.game, self.copy))
+        self.assertEqual(self.copy.read_text(encoding="utf-8"), draft)
+        notes = self.base / "notes.md"
+        notes.write_text("my own notes", encoding="utf-8")
+        self.assertIn("new file name", self.stopped(board.edit, self.game, notes))
+
+    def test_the_same_question_is_asked_once(self):
+        asked = board.ask(self.body(), "Blue or red sails?")
+        self.assertIn("already", self.stopped(board.ask, asked, "Blue or  red sails?"))
 
     def test_a_short_word_does_not_end_the_name(self):
         for title in "**048** Add a Dr. Mira greeting (#99)", "Ms. Bell vs. the storm (#99)", "Version 1.2 (#99)":
@@ -588,6 +624,7 @@ class Board(unittest.TestCase):
             before = self.body()
             self.assertIn("belongs to", self.stopped(board.save, self.game, self.copy, "B"))
             self.assertEqual(self.body(), before)
+            self.copy.unlink()
         board.edit(self.game, self.copy)
         self.copy.write_text(self.copy.read_text(encoding="utf-8").replace("| Started |", "| Finished |"), encoding="utf-8")
         board.save(self.game, self.copy, "Cannon chat")
