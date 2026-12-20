@@ -468,8 +468,9 @@ def main():
     parser.add_argument("--where", metavar="TEXT", help="the issue or pull request that shows it's done")
     parser.add_argument("--what", metavar="TEXT", help="for --done: what changed, in plain words")
     args = parser.parse_args()
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     top = git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
     if not top:
         sys.exit("Run this inside the game's folder.")
