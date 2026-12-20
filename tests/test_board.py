@@ -261,7 +261,7 @@ class Board(unittest.TestCase):
                     self.assertEqual(board.job(both, "#85")[1][0], "Block placement (#85)")
                     waiting = self.body().replace("1. The next job.", f"1. {title}. Soon.")
                     self.assertIn("Next has:", self.stopped(board.take, waiting, "#85", "A", "a", "b", "job/85"))
-        two = board.take(board.take(self.body(), "A part (#85)", "A", "a", "b", "j/1"), "B part (#85)", "B", "a", "b", "j/2")
+        two = board.take(board.take(self.body(), "A part (#85)", "A", "a", "b", "j/1"), "B part", "B", "a", "b", "j/2").replace("B part", "B part (#85)")
         self.assertIn("could mean: A part (#85); B part (#85)", self.stopped(board.job, two, "#85"))
 
     def test_a_name_only_means_the_job_it_belongs_to(self):
@@ -277,6 +277,25 @@ class Board(unittest.TestCase):
                 taken = board.take(waiting, name, "A", "a", "b", "job/sails")
                 self.assertIn("| **012** Sails (#7) | a |", taken)
                 self.assertIn("belongs to", self.stopped(board.take, taken, "**012** Sails (#7)", "B", "a", "b", "job/other"))
+
+    def test_a_job_under_way_or_finished_is_not_started_twice(self):
+        waiting = self.body().replace("1. The next job.", "1. **014** Music (#92). After 011.\n2. **014** Sounds (#92). Later.")
+        page = board.take(waiting, "Music", "A", "a", "b", "job/music")
+        for name in "014 Add a volume control (#92)", "014 Volume", "Volume (#92)", "**014** Volume (#92, PR #93)":
+            told = self.stopped(board.take, page.replace("1. **014** Sounds (#92). Later.", ""), name, "B", "a", "b", "job/volume")
+            self.assertIn("Doing now already has **014** Music (#92), by A", told)
+        both = board.take(page, "Sounds", "B", "a", "b", "job/sounds")  # a second part that was waiting in Next is meant to be there
+        self.assertIn("| **014** Sounds (#92) | a |", both)
+        over = board.done(page.replace("1. **014** Sounds (#92). Later.", ""), "014", "A", "#93")
+        for name in "**014** Music (#92)", "Music", "014", "014 music":
+            self.assertIn("Done already has **014** Music (#92)", self.stopped(board.take, over, name, "B", "a", "b", "job/again"))
+        self.assertIn("014 Music, part 2", board.take(over, "014 Music, part 2", "B", "a", "b", "job/again"))
+
+    def test_a_short_word_does_not_end_the_name(self):
+        for title in "**048** Add a Dr. Mira greeting (#99)", "Ship no. 2 (#99)", "Mt. Bell vs. the storm (#99)", "Version 1.2 (#99)":
+            waiting = self.body().replace("1. The next job.", f"1. {title}. After 011. Then Dr. Mira.")
+            for name in board.names(title):
+                self.assertIn(f"| {title} | a |", board.take(waiting, name, "A", "a", "b", "job/mira"))
 
     def test_rows_cannot_be_hidden(self):
         self.started()

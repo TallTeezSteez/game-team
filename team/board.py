@@ -378,7 +378,23 @@ def alike(line, name):
 
 
 def title_of(line):
-    return re.split(r"\.(?:\s|$)", line, maxsplit=1)[0]
+    """The job's name: everything up to the first full stop. The one in "Dr. Mira" doesn't count."""
+    short = "".join(rf"(?<!\b{word})" for word in ("Dr", "Mr", "Mrs", "Ms", "St", "Mt", "No", "vs"))
+    return re.split(rf"{short}\.(?:\s|$)", line, maxsplit=1, flags=re.I)[0]
+
+
+def twin(text, name):
+    """Stop when a job that isn't in Next looks like one that's already being done, or is finished."""
+    mine, number = names(name), re.match(r"\d+(?= |$)", key(name))
+    for _, row in table(text, "Doing now"):
+        if set(own_issues(name)) & set(own_issues(row[0])) or number and number.group() in names(row[0]):
+            sys.exit(f"Doing now already has {row[0]}, by {row[4]}. If that's the job, use its name. "
+                     "If it's another job, give yours a name without that number.")
+    if number and number.group() != key(name):
+        mine.discard(number.group())  # a next part may keep the number
+    for _, row in table(text, "Done"):
+        if len(row) > 1 and mine & names(row[1]):
+            sys.exit(f"Done already has {row[1]}. If there's more to do on it, say so in the name, like \"Sails, part 2\".")
 
 
 def about_job(text, name):
@@ -411,6 +427,7 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
         if close:
             sys.exit("Next has:\n" + "\n".join(close) + f"\nIf one of these is {name}, use its number or exact name from there. "
                      "If it's another job, give yours a name that doesn't start the same and has none of these numbers.")
+        twin(text, name)
         if re.fullmatch(r"#?\d+", key(name)):
             sys.exit(f"{name} isn't on the board yet. Start it with its name too, like \"Sails ({name})\".")
     title = cell(name)
