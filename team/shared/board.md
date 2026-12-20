@@ -5,7 +5,7 @@ One pinned GitHub issue in the game's repo. It holds the goal, what's being done
 **A job isn't finished until it's checked off here.** Update the board in the same turn as the work, before you answer Wyatt.
 
 ## Every agent, every time
-Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB is its number or name, as the board writes it. Put a job's own issue in brackets in its name, like `Sails (#12)`. A number without brackets only mentions another job.
+Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB is its number, like `012`, or its exact name. Put a job's own issue in brackets in its name, like `Sails (#12)`. A number without brackets only mentions another job.
 
 | When | Add |
 |---|---|

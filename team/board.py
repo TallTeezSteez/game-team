@@ -129,6 +129,7 @@ def same(one, other):
     return words[0] == words[1] if any(words) else key(one) == key(other)
 
 
+ISSUE = re.compile(r"#\d+")
 REFS = r"(?:(?:pr |pull request |pull )?#\d+(?:,? and |, ?| & ?)?)+"
 
 
@@ -140,16 +141,23 @@ def own_issues(title):
     return re.findall(r"(?<!pr )(?<!pull request )(?<!pull )#(\d+)", found.group()) if found else []
 
 
+def names(title):
+    """Everything that means exactly this job: its number, and its name with or without the number and the brackets."""
+    title = key(title)
+    number = re.match(r"\d+(?= |$)", title)
+    plain = title[number.end():].strip() if number else title
+    short = re.sub(rf" ?\({REFS}\)", "", plain)
+    found = {title, plain, short} | ({number.group(), f"{number.group()} {short}".strip()} if number else set())
+    return {name for name in found if name and not ISSUE.fullmatch(name)}
+
+
 def job(text, name):
-    """The one job in Doing now that this name means, as (line number, cells), or None."""
+    """The one job in Doing now that this name means exactly, as (line number, cells), or None."""
     want = key(name)
     if not want:
         sys.exit("Name the job")
-    rows = [(i, row) for i, row in table(text, "Doing now") if len(row) == len(COLUMNS)]
-    hits = [r for r in rows if want == key(r[1][0])] or \
-           [r for r in rows if want in (key(r[1][0]).split(" ")[0], key(branch_of(r[1])))] or \
-           ([r for r in rows if want[1:] in own_issues(r[1][0])] if re.fullmatch(r"#\d+", want) else
-            [r for r in rows if re.search(rf"(?<![\w#]){re.escape(want)}(?!\w)", key(r[1][0]))])
+    hits = [(i, row) for i, row in table(text, "Doing now") if len(row) == len(COLUMNS)
+            and (want[1:] in own_issues(row[0]) if ISSUE.fullmatch(want) else want in names(row[0]) | {key(branch_of(row))})]
     if len(hits) > 1:
         sys.exit(f"'{name}' could mean: {'; '.join(r[1][0] for r in hits)}. Use more of its name.")
     return hits[0] if hits else None
@@ -159,7 +167,7 @@ def must_have(text, name):
     found = job(text, name)
     if not found:
         listed = "; ".join(row[0] for _, row in table(text, "Doing now")) or "nothing"
-        sys.exit(f"'{name}' isn't under Doing now. That has: {listed}")
+        sys.exit(f"'{name}' isn't under Doing now. Use a job's number or its exact name. That has: {listed}")
     return found
 
 
@@ -348,13 +356,6 @@ def row_text(row):
     return "| " + " | ".join(row) + " |"
 
 
-def names_it(line, name):
-    """Does this line of Next start with the job's number or name?"""
-    line, name = key(re.sub(r"^\d+\. ", "", line)), key(name)
-    starts = [name, name.split(" ")[0]] if re.match(r"\d", name) else [name]
-    return any(re.match(rf"{re.escape(start)}(?!\w)", line) for start in starts)
-
-
 def mine_only(row, by):
     if not same(row[4], by):
         sys.exit(f"{row[0]} belongs to the thread '{row[4]}'. If it's still working, leave the job alone and tell Wyatt. "
@@ -362,11 +363,18 @@ def mine_only(row, by):
 
 
 def waiting(text, name):
-    """The lines of Next that are this job, as (line number, line without its count)."""
+    """The lines of Next that are exactly this job, as (line number, line without its count)."""
     lines, start, end = span(text, "Next")
-    hits = [(i, re.sub(r"^\d+\. ", "", lines[i])) for i in range(start, end)
-            if re.match(r"\d+\. ", lines[i]) and names_it(lines[i], name)]
-    return [hit for hit in hits if key(title_of(hit[1])) == key(name)] or hits
+    hits = [(i, re.sub(r"^\d+\. ", "", lines[i])) for i in range(start, end) if re.match(r"\d+\. ", lines[i])]
+    return [hit for hit in hits if key(name) in names(title_of(hit[1]))]
+
+
+def alike(line, name):
+    """Do this line of Next and this name share an issue number or the job's number, or does one start with the other?"""
+    if set(re.findall(r"#\d+", line)) & set(re.findall(r"#\d+", name)):
+        return True
+    ours, theirs = names(name), names(title_of(line))
+    return any(re.match(rf"{re.escape(a)}(?!\w)", b) or re.match(rf"{re.escape(b)}(?!\w)", a) for a in ours for b in theirs)
 
 
 def title_of(line):
@@ -397,13 +405,12 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
     queued = waiting(text, name)
     if len(queued) > 1:
         sys.exit(f"'{name}' could mean: {'; '.join(title_of(line) for _, line in queued)}. Use more of its name.")
-    if not queued:  # a number alone can't tell the job from one that waits for it
+    if not queued:  # it may still be there under another name, and only a reader can tell
         lines, start, end = span(text, "Next")
-        mentions = [line for line in lines[start:end]
-                    if set(re.findall(r"#\d+", name)) & set(re.findall(r"#\d+", line))]
-        if mentions:
-            sys.exit(f"Next mentions {name}:\n" + "\n".join(mentions) + "\nIf one of these is the job, use its number or name "
-                     "from there. If it's another job, leave the issue number out of its name.")
+        close = [line for line in lines[start:end] if re.match(r"\d+\. ", line) and alike(re.sub(r"^\d+\. ", "", line), name)]
+        if close:
+            sys.exit("Next has:\n" + "\n".join(close) + f"\nIf one of these is {name}, use its number or exact name from there. "
+                     "If it's another job, give yours a name that doesn't start the same and has none of these numbers.")
         if re.fullmatch(r"#?\d+", key(name)):
             sys.exit(f"{name} isn't on the board yet. Start it with its name too, like \"Sails ({name})\".")
     title = cell(name)

@@ -219,7 +219,7 @@ class Board(unittest.TestCase):
         start = self.body().replace("1. The next job.", "1. Sails. After 011.\n2. Sails repair.\n3. Ropes one.\n4. Ropes two.")
         taken = board.take(start, "Sails", "A", "a", "b", "job/sails")
         self.assertIn("## Next\n\n1. Sails repair.\n", taken)
-        self.assertIn("Ropes one; Ropes two", self.stopped(board.take, start, "Ropes", "A", "a", "b", "job/ropes"))
+        self.assertIn("3. Ropes one.\n4. Ropes two.", self.stopped(board.take, start, "Ropes", "A", "a", "b", "job/ropes"))
         self.assertIn("nothing to take over", self.stopped(board.take, start, "Sails", "A", "a", "b", "job/sails", "B"))
 
     def test_a_mentioned_issue_is_not_the_job(self):
@@ -233,7 +233,7 @@ class Board(unittest.TestCase):
             self.assertEqual(board.own_issues(title), [], title)
             self.assertIn("isn't under", self.stopped(board.done, page, "#85", "A", "#99"))
         self.hub.write(5, page.replace("Engine PR #85", "Tiles (blocked by #85)"))
-        self.assertIn("no issue", self.stopped(board.note, self.game, "Tiles", "x"))
+        self.assertIn("no issue", self.stopped(board.note, self.game, "Tiles (blocked by #85)", "x"))
         for title in "Block placement (#85)", "Wait animation (#85)", "Waiting for ferry animation (#85)", "Look after the lamps (#85)":
             page = board.take(self.body(), title, "A", "a", "b", "job/block")
             self.assertIn("belongs to", self.stopped(board.take, page, "#85", "B", "a", "b", "job/other"))
@@ -247,6 +247,33 @@ class Board(unittest.TestCase):
             self.assertIn("its name too", self.stopped(board.take, self.body(), number, "A", "a", "b", "job/77"))
         for title in "**011** Shops, pages (#85, #86, PR #93)", "Shops (#85 and #86), after #20":
             self.assertEqual(board.own_issues(title), ["85", "86"], title)
+
+    def test_an_issue_number_only_means_the_job_that_owns_it(self):
+        mentions = ("#85 follow-up", "#85: follow-up", "Follow-up #85", "Follow #85 up", "#85", "**#85** follow-up", "(after #85) Follow-up",
+                    "Follow-up (see #85)", "PR #85 follow-up", "Follow-up (PR #85)", "#85, #84 follow-up", "`#85` follow-up")
+        for mention in mentions:
+            for title in (f"{mention} (#86)", mention):
+                with self.subTest(title):
+                    page = board.take(self.body(), title, "B", "a", "b", "job/mention") if title != "#85" else \
+                        board.take(self.body(), "x", "B", "a", "b", "job/mention").replace("| x |", "| #85 |")
+                    self.assertIsNone(board.job(page, "#85"))
+                    both = board.take(page, "Block placement (#85)", "A", "a", "b", "job/block")
+                    self.assertEqual(board.job(both, "#85")[1][0], "Block placement (#85)")
+                    waiting = self.body().replace("1. The next job.", f"1. {title}. Soon.")
+                    self.assertIn("Next has:", self.stopped(board.take, waiting, "#85", "A", "a", "b", "job/85"))
+        two = board.take(board.take(self.body(), "A part (#85)", "A", "a", "b", "j/1"), "B part (#85)", "B", "a", "b", "j/2")
+        self.assertIn("could mean: A part (#85); B part (#85)", self.stopped(board.job, two, "#85"))
+
+    def test_a_name_only_means_the_job_it_belongs_to(self):
+        for other in "Sails repair", "Rigging after Sails", "Rigging (needs Sails)", "012 Sails repair (#7)", "Sails, part 2 (#7)":
+            page = board.take(self.body(), other, "A", "a", "b", "job/other")
+            self.assertIn("isn't under", self.stopped(board.done, page, "Sails", "A", "#9"))
+        for name in "012", "sails", "**Sails** (#7)", "012 Sails", "**012** Sails (#7)", "#7", "job/sails":
+            page = board.take(self.body(), "**012** Sails (#7)", "A", "a", "b", "job/sails")
+            self.assertNotIn("job/sails", board.done(page, name, "A", "#9"))
+            if name != "job/sails" and name != "#7":
+                waiting = self.body().replace("1. The next job.", "1. **012** Sails (#7). After 011.")
+                self.assertNotIn("After 011", board.take(waiting, name, "A", "a", "b", "job/sails"))
 
     def test_rows_cannot_be_hidden(self):
         self.started()
