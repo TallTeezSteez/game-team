@@ -397,9 +397,14 @@ def twin(text, name):
         if set(own_issues(name)) & set(own_issues(row[0])) or number and number.group() in names(row[0]):
             sys.exit(f"Doing now already has {row[0]}, by {row[4]}. If that's the job, use its name. "
                      "If it's another job, give yours a name without that number.")
-    if number and re.search(r"\bpart \w+", key(name)):
-        mine.discard(number.group())  # a next part keeps the number
+    issues = {f"#{n}" for n in own_issues(name)}
+    if re.search(r"\bpart \w+", key(name)):  # a next part keeps the number and the issue
+        issues = set()
+        if number:
+            mine.discard(number.group())
     for _, row in table(text, "Done"):
+        if len(row) > 2 and issues & set(ISSUE.findall(row[2])):
+            sys.exit(f"Done already has {row[1]} ({row[2]}). If there's more to do on it, say so in the name, like \"Sails, part 2 (#12)\".")
         for title in re.split(r"[,;]\s*(?=\*\*\d)", row[1]) if len(row) > 1 else []:  # one row can hold several: **008** Run, **007** Wolf
             if mine & (names(title) | names(title_of(title))):
                 sys.exit(f"Done already has {title}. If there's more to do on it, say so in the name, like \"Sails, part 2\".")
@@ -560,8 +565,8 @@ def edit(root, path):
     board = need(root)
     if path.is_file():
         there, start = tidy(path.read_text(encoding="utf-8-sig", errors="replace")), start_of(path)
-        if start.is_file() and there != tidy(start.read_text(encoding="utf-8")) or not STAMP.search(there):
-            sys.exit(f"{path} has changes that aren't saved yet. Save it with --save, or give --edit a new file name.")
+        if not start.is_file() or there != tidy(start.read_text(encoding="utf-8")):
+            sys.exit(f"{path} already exists, and may have changes that aren't saved yet. Give --edit a new file name.")
     path.parent.mkdir(parents=True, exist_ok=True)
     for target in (path, start_of(path)):
         target.write_bytes(board["body"].encode("utf-8"))
@@ -588,6 +593,8 @@ def save(root, path, by):
         sys.exit("Not saved: someone changed the board after you copied it. Copy it to a new file with --edit and redo "
                  "your rows there.\n" + compare(before, newer, ("when you copied it", "now")))
     start_of(path).unlink()
+    path.unlink()
+    print("That copy is used up and removed. For another change, make a new one with --edit.")
 
 
 def template():

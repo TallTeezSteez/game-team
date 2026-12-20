@@ -301,6 +301,8 @@ class Board(unittest.TestCase):
         over = self.body().replace("| When | What | Where |\n|---|---|---|\n", "| When | What | Where |\n|---|---|---|\n" + row)
         for name in "007 Storm Wolf", "007", "008 First choice", "First choice", "012 Closer outfits, and speeds", "Closer outfits, and speeds", "012 Faster":
             self.assertIn("Done already has", self.stopped(board.take, over, name, "A", "a", "b", "job/x"), name)
+        self.assertIn("Done already has **012**", self.stopped(board.take, over, "Outfit tweaks (#90)", "A", "a", "b", "job/x"))
+        self.assertIn("| Outfit tweaks, part 2 (#90) | a |", board.take(over, "Outfit tweaks, part 2 (#90)", "A", "a", "b", "job/x"))
         self.assertIn("| 007 Storm Wolf, part 2 | a |", board.take(over, "007 Storm Wolf, part 2", "A", "a", "b", "job/x"))
 
     def test_taking_a_job_keeps_what_next_said(self):
@@ -324,6 +326,10 @@ class Board(unittest.TestCase):
         draft = self.copy.read_text(encoding="utf-8")
         self.assertIn("aren't saved yet", self.stopped(board.edit, self.game, self.copy))
         self.assertEqual(self.copy.read_text(encoding="utf-8"), draft)
+        board.save(self.game, self.copy, "A")
+        self.assertFalse(self.copy.exists())
+        board.edit(self.game, self.copy)
+        self.assertIn("Sails", self.copy.read_text(encoding="utf-8"))
         notes = self.base / "notes.md"
         notes.write_text("my own notes", encoding="utf-8")
         self.assertIn("new file name", self.stopped(board.edit, self.game, notes))
