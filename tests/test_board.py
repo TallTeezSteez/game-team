@@ -9,6 +9,7 @@ import board
 
 board.GUIDE = ROOT / "team/shared/board.md"  # the installer puts it beside the script
 
+board_time = board.datetime(2026, 1, 1).astimezone()
 ROW = "| {} | Started | Test it | {} | Thread |\n"
 
 
@@ -49,6 +50,9 @@ class FakeGitHub:
         if action == "create":
             self.issues[9] = {"number": 9, "title": args[3], "url": "https://example.com/issues/9", "body": text}
             return "https://example.com/issues/9\n"
+        if action == "close":
+            self.issues.pop(int(args[2]))
+            return ""
         if action == "pin":
             self.pinned.append(int(args[2]))
             return ""
@@ -151,6 +155,72 @@ class Board(unittest.TestCase):
         board.new(self.game)
         self.assertEqual(self.hub.pinned, [9])
         self.assertEqual(board.need(self.game)["number"], 9)
+
+    def test_two_new_boards_at_once_leave_one(self):
+        self.use(FakeGitHub((3, "A normal job", "x")))
+
+        def gh(root, *args, text=None):
+            answer = self.hub(root, *args, text=text)
+            if args[1] == "create":
+                self.hub.issues[8] = {"number": 8, "title": "BOARD | theirs", "url": "u", "body": board.template()}
+            return answer
+
+        with mock.patch.object(board, "gh", gh):
+            self.assertIn("#8", self.stopped(board.new, self.game))
+        self.assertEqual(board.need(self.game)["number"], 8)
+
+    def test_new_again_pins_a_board_that_was_never_pinned(self):
+        self.assertIn("already", self.stopped(board.new, self.game))
+        self.assertEqual(self.hub.pinned, [5])
+
+    def test_an_answer_cut_short_still_names_the_rival(self):
+        answers, hub = [], self.hub
+
+        def outer(root, *args, text=None):
+            if getattr(self, "inside", False):
+                return hub(root, *args, text=text)
+            if args[1] == "edit" and not answers:
+                self.inside = True
+                self.do(board.ask, "Rival good save?", by="B")
+                self.inside = False
+                answers.append("rival")
+            elif args[1] == "view" and answers == ["rival"]:
+                answers.append("cut")
+                return ""
+            return hub(root, *args, text=text)
+
+        with mock.patch.object(board, "gh", outer), mock.patch("builtins.print"):
+            self.assertIn("Rival good save?", self.stopped(self.do, board.ask, "Mine?"))
+
+    def test_an_old_version_is_not_mistaken_for_this_save(self):
+        self.started()
+        with mock.patch.object(board, "datetime") as clock, mock.patch("builtins.print") as printed:
+            clock.now.return_value = board_time
+            for stands in ("Ready", "Rigged", "Ready"):
+                self.do(board.update, "012", "Cannon chat", stands)
+            printed.reset_mock()
+
+            def gh(root, *args, text=None):
+                if args[1] == "edit":
+                    raise SystemExit("GitHub didn't answer")
+                return self.hub(root, *args, text=text)
+
+            with mock.patch.object(board, "gh", gh):
+                self.assertIn("may not be saved", self.stopped(self.do, board.update, "012", "Cannon chat", "Rigged"))
+            self.assertFalse(printed.called)
+
+    def test_a_job_leaves_next_or_is_refused(self):
+        start = self.body().replace("1. The next job.", "1. Sails. After 011.\n2. Sails repair.\n3. Ropes one.\n4. Ropes two.")
+        taken = board.take(start, "Sails", "A", "a", "b", "job/sails")
+        self.assertIn("## Next\n\n1. Sails repair.\n", taken)
+        self.assertIn("Ropes one; Ropes two", self.stopped(board.take, start, "Ropes", "A", "a", "b", "job/ropes"))
+        self.assertIn("nothing to take over", self.stopped(board.take, start, "Sails", "A", "a", "b", "job/sails", "B"))
+
+    def test_rows_cannot_be_hidden(self):
+        self.started()
+        page = self.body()
+        for old, new in (("| Job |", "```\n| Job |"), ("| Job |", "<!--\n| Job |"), ("| **012**", "    | **012**")):
+            self.assertIn("would hide rows", " ".join(board.problems(page.replace(old, new, 1))))
 
     def test_two_boards_stop(self):
         self.use(FakeGitHub((5, "BOARD | a", ""), (6, "BOARD | b", "")))
@@ -476,6 +546,9 @@ class Board(unittest.TestCase):
         with mock.patch("builtins.print"):
             board.note(self.game, "#86", "Page done")
         self.assertEqual(self.hub.comments[-1], (86, "Page done\n"))
+        self.assertIn("2 issue", self.stopped(board.note, self.game, "**011** Shops (#85, #86, PR #93)", "x"))
+        self.do(board.take, "Engine PR #94", "A", "Started", "Go", "job/engine")
+        self.assertIn("no issue", self.stopped(board.note, self.game, "Engine PR #94", "x"))
 
     def test_says_what_was_forgotten(self):
         self.started()

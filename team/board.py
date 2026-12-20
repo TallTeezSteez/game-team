@@ -51,19 +51,32 @@ def gh(root, *args, text=None):
     return run.stdout
 
 
+def ask_gh(root, *args):
+    answer = gh(root, *args)
+    try:
+        return json.loads(answer)
+    except ValueError:
+        sys.exit("GitHub's answer was cut short. Try again in a minute.")
+
+
 def tidy(text):
     return text.lstrip("\ufeff").replace("\r\n", "\n").strip() + "\n"
 
 
+def numbers(root):
+    """The open issues that are boards. It should be one."""
+    listed = ask_gh(root, "issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title")
+    return sorted(issue["number"] for issue in listed if issue["title"].startswith(TITLE))
+
+
 def find(root):
     """The open board issue as {number, title, url, body}, or None."""
-    listed = json.loads(gh(root, "issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title"))
-    boards = [issue["number"] for issue in listed if issue["title"].startswith(TITLE)]
+    boards = numbers(root)
     if len(boards) > 1:
         sys.exit(f"There is more than one board: {', '.join(f'#{n}' for n in boards)}. Keep one and close the rest.")
     if not boards:
         return None
-    board = json.loads(gh(root, "issue", "view", str(boards[0]), "--json", "number,title,url,body"))
+    board = ask_gh(root, "issue", "view", str(boards[0]), "--json", "number,title,url,body")
     board["body"] = tidy(board["body"])
     return board
 
@@ -142,6 +155,8 @@ def problems(text):
         found.append(f"It's {size:,} characters, over {LIMIT:,}. Move details to each job's own issue")
     if SECRET.search(text):
         found.append("It looks like it holds a key or password")
+    if re.search(r"^\s*(?:```|~~~)|<!--|^(?: {4}|\t)\s*\|", text, re.M):
+        found.append("Code blocks, hidden comments and indented tables would hide rows on GitHub. Take them out")
     if found:
         return found
     lines, start, end = span(text, "Doing now")
@@ -170,7 +185,7 @@ def problems(text):
 
 def stale(root, text):
     """What the board doesn't say, compared with the real pull requests."""
-    pulls = json.loads(gh(root, "pr", "list", "--state", "all", "--limit", "200", "--json", "number,headRefName,state"))
+    pulls = ask_gh(root, "pr", "list", "--state", "all", "--limit", "200", "--json", "number,headRefName,state")
     open_, merged = ({p["headRefName"]: p["number"] for p in reversed(pulls) if p["state"] == state} for state in ("OPEN", "MERGED"))
     rows = {branch_of(row): row[0] for _, row in table(text, "Doing now")}
     found = [f"{name}: pull request #{merged[branch]} is merged. Finished? Check it off with --done"
@@ -185,10 +200,10 @@ HISTORY = """query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) { issue(number: $number) { userContentEdits(first: 20) { nodes { diff } } } } }"""
 
 
-def page_before(root, number, mine):
+def page_before(root, number, mine, live):
     """The page our save replaced, from GitHub's own history. It shows a save that landed while ours was on its way.
 
-    None if the history can't be read or doesn't have our save."""
+    None if the history can't be read or has no such save since the page called live."""
     for wait in (0, 1, 2, 4):
         time.sleep(wait)
         try:
@@ -197,7 +212,8 @@ def page_before(root, number, mine):
             pages = [tidy(node["diff"] or "") for node in answer["data"]["repository"]["issue"]["userContentEdits"]["nodes"]]
         except (SystemExit, ValueError, KeyError, TypeError):
             continue
-        if mine in pages[:-1]:
+        since = pages[:pages.index(live)] if live in pages else pages[:-1]
+        if mine in since:
             return pages[pages.index(mine) + 1]
     return None
 
@@ -224,12 +240,15 @@ def put(root, live, mine, theirs=None):
         board = need(root)
         if board["body"] != live:
             return None, board["body"]
+        if mine == live:
+            print("The board already says that.")
+            return mine, None
         failed = None
         try:
             gh(root, "issue", "edit", str(board["number"]), "--body-file", "-", text=mine)
         except SystemExit as problem:  # it may have landed all the same
             failed = problem
-        replaced = page_before(root, board["number"], mine)
+        replaced = page_before(root, board["number"], mine, live)
         if replaced is None:
             sys.exit((f"{failed}\nYour change may not be saved" if failed else "Saved, but GitHub's history didn't answer")
                      + f", and another thread's save from the same moment could be missing. Open {board['url']}, click "
@@ -328,8 +347,13 @@ def mine_only(row, by):
 def waiting(text, name):
     """The lines of Next that are this job, as (line number, line without its count)."""
     lines, start, end = span(text, "Next")
-    return [(i, re.sub(r"^\d+\. ", "", lines[i])) for i in range(start, end)
+    hits = [(i, re.sub(r"^\d+\. ", "", lines[i])) for i in range(start, end)
             if re.match(r"\d+\. ", lines[i]) and names_it(lines[i], name)]
+    return [hit for hit in hits if key(title_of(hit[1])) == key(name)] or hits
+
+
+def title_of(line):
+    return re.split(r"\.(?:\s|$)", line, maxsplit=1)[0]
 
 
 def about_job(text, name):
@@ -348,14 +372,18 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
         lines = text.split("\n")
         lines[line] = row_text(row)
         return "\n".join(lines)
+    if giver:
+        sys.exit(f"'{name}' isn't under Doing now, so there's nothing to take over. To start it, leave out --from.")
     if not (stands and following and branch):
         sys.exit(f"'{name}' isn't under Doing now. To add it, also give --stands, --next and --branch.")
     lines, start, end = span(text, "Next")
     queued = waiting(text, name)
+    if len(queued) > 1:
+        sys.exit(f"'{name}' could mean: {'; '.join(title_of(line) for _, line in queued)}. Use more of its name.")
     title = cell(name)
-    if len(queued) == 1:  # it isn't waiting in Next any more
+    if queued:  # it isn't waiting in Next any more
         if len(key(name).split(" ")) == 1:
-            title = cell(re.split(r"\.(?:\s|$)", queued[0][1], maxsplit=1)[0])
+            title = cell(title_of(queued[0][1]))
         del lines[queued[0][0]]
         numbered = [i for i in range(start, end - 1) if re.match(r"\d+\. ", lines[i])]
         for count, i in enumerate(numbered, 1):
@@ -431,7 +459,8 @@ def goal(text, words):
 
 def note(root, name, what):
     _, row = must_have(need(root)["body"], name)
-    issues = re.findall(r"#(\d+)", name) or re.findall(r"(?<!PR )#(\d+)", row[0])
+    issues, named = (re.findall(r"(?<!PR )#(\d+)", words, re.I) for words in (row[0], name))
+    issues = [number for number in issues if number in named] or issues
     if len(issues) != 1:
         sys.exit(f"{row[0]} has {len(issues) or 'no'} issue numbers. "
                  + ("Use the right one, like --note \"#12\"." if issues else "Give your report to the Lead."))
@@ -491,11 +520,16 @@ def template():
 def new(root):
     board = find(root)
     if board:
+        gh(root, "issue", "pin", str(board["number"]))  # in case it was made but never pinned
         sys.exit(f"This game already has a board: {board['url']}")
     url = gh(root, "issue", "create", "--title", f"{TITLE} Start here: goal, doing now, next, done",
              "--body-file", "-", text=template()).strip()
+    mine, first = int(url.rsplit("/", 1)[-1]), min(numbers(root), default=0)
+    if first and first < mine:  # another thread made one at the same moment, so ours goes
+        gh(root, "issue", "close", str(mine))
+        sys.exit(f"Another thread just made the board, #{first}. Use that one. The extra one is closed.")
     print(f"Made {url}")
-    gh(root, "issue", "pin", url.rsplit("/", 1)[-1])
+    gh(root, "issue", "pin", str(mine))
     print("Pinned it. Now fill it in with --edit and --save.")
 
 
