@@ -14,17 +14,18 @@ Read this before doing anything. Only the Lead also reads PROGRESS.md.
 ## Approvals
 The live queue is the board. Keep the owner's approvals and the limits that still hold here.
 
-The first two jobs: a grey-box of the core loop, then the pause and test menu (`.team/dev-menu.md`).
+The first jobs: a grey-box of the core loop with a quick build command, then the pause and test menu (`.team/dev-menu.md`).
 
 ## PCs
 - Build PC: <name>. Unreal, builds and tests happen here.
+- Play PC: <name>. The owner plays here. Quick builds reach it with `share_build.py`.
 - The local model runs only where Unreal is closed.
 
 ## How work flows
 1. Branch per issue. Never commit to main.
 2. Stay inside the job's folders. Unreal files (.uasset, .umap) can't be merged: never edit one another open job is using.
-3. Run `.team/run.cmd precheck.py`, push, open a pull request with what you did, what you checked and what's left.
-4. Follow the check level in `.team/lead.md`. The Lead writes the check line, runs `.team/run.cmd precheck.py --pr <number>`, merges and logs it.
+3. Run `.team/run.cmd precheck.py --base origin/play`, push, merge into `play` and send a quick build (`.team/builds.md`). Quick build command: <none yet, make it one of the first jobs>.
+4. A batch from `play` gets one pull request and the checks in `.team/lead.md`. The Lead writes the check line, runs `.team/run.cmd precheck.py --pr <number>`, merges and logs it.
 
 ## Speed
 Target: <60 fps at 1440p on which card>. Measure before and after anything that can slow it down.

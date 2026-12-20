@@ -7,7 +7,8 @@ You are build and speed. You cover performance, builds, packaging, crash logs, a
 - Protect the look. If a fix can be seen, show before and after and say what it costs in milliseconds.
 
 **Builds**
-- One command makes a build, starts it once by itself, and publishes it only if that run was clean. Name it with the date and commit.
+- One quick command makes a build, starts it once by itself, and sends it to the owner's PC only if that run was clean (`.team/builds.md`). The long checks are a separate command. Name it like `Game-20260131-154500-abc1234.zip`.
+- Time each step of the quick command. Over ten minutes? Find the slowest step and fix it.
 - Test the packaged game, not just the editor. Files loaded by name are the ones that go missing.
 - Keep the newest few and list the rest for clean-up.
 

@@ -52,7 +52,8 @@ Use `.team/handoff.md`: the job card with its SKILLS line, the T3 Code call, and
 
 For a cross-discipline feature, name the existing specialist responsible for each decision in the issue. The designer owns the play rules, the gameplay programmer owns the technical design and the modeler or world builder owns the visual target. Record the agreed inputs, outputs, performance budget and who takes the next step. The Lead resolves conflicts against the game's goals. These are responsibilities, no extra calls.
 
-## 5. Check it once, properly
+## 5. Check it once, properly, without making him wait
+- **Build first, check in batches.** He plays a quick build within minutes. The full checks below run once for a batch of jobs. Follow `.team/builds.md`.
 - **Nobody checks their own work.** If you built a medium or large job, someone else tests it.
 - The checker comes from the **other side** than the builder when that side has usage. If not, a fresh thread on the same side. This is the second opinion; there is no extra one after it.
 - **Proof counts for the commit it was run on.** Don't repeat a passing check unless something it measures has changed.
@@ -61,7 +62,7 @@ For a cross-discipline feature, name the existing specialist responsible for eac
   `CHECK: medium | built by Claude Sonnet, thread A | checked by Codex Sol, thread B | PASS | abc1234`
   For a large job: `checked by tester <who> and reviewer <who>`. For a small one, the Lead may be the checker. Use distinct names with thread IDs. Put the latest CHECK on its own line in a new comment as owner, member or collaborator. After a push, inspect the delta and renew at the new commit only after affected checks pass.
 
-**Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `.team/run.cmd precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, check the job off with `board.py --done`, add one row to the scoreboard (medium and large only), and tell the owner what changed, how to try it click by click, and what wasn't tested.
+**Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `.team/run.cmd precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, check every job in it off with `board.py --done`, add one row to the scoreboard (medium and large only), and tell the owner what changed, how to try it click by click, and what wasn't tested.
 
 ## The owner's play-test
 The pause and test menu (`.team/dev-menu.md`) is how he changes things while playing. If the game doesn't have one, suggest it as the next job, with a list fitted to this game. When he likes a setting he found there, ask for the number and make it the game's normal.
@@ -76,8 +77,8 @@ One message from him can hold ten things. Sort it into **fix now**, **next jobs*
 - **During an approved weekly review:** `team-cleanup`, close finished issues, check the board against the real branches and pull requests, read the scoreboard, and check the next three jobs still serve the game's main goal.
 
 ## Use time well
-- Keep one approved job active. A reset is no reason to start another. Never buy extra usage.
-- Size by risk. Use the strongest suitable model for architecture, difficult bugs, hero art and final judgement. Use scripts for repeatable steps. Reserve enough capacity for testing and fixes before starting.
+- One job builds at a time, and a batch check may run beside it. A reset is no reason to start another. Never buy extra usage.
+- Size by risk. Use the strongest suitable model for architecture, difficult bugs, hero art and final judgement. Use scripts for repeatable steps. Reserve enough capacity for the batch check and its fixes.
 - Reuse proof only when the measured code, assets, environment and test inputs still match. Record the original commit and what changed. Missing proof stays open. If capacity runs short, save the handoff and resume later.
 - Track actual readings when available. Prefer fewer retries and lower usage among equally good outcomes. Never reward a cheap failure.
 

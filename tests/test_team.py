@@ -277,6 +277,16 @@ class Precheck(GameCase):
         for word in ("Leftover", "conflict", "key or password"):
             self.assertIn(word, text)
 
+    def test_proof_films_stay_on_the_pc(self):
+        self.put("docs/captures/walk.mp4", "x" * 3_000_000)
+        self.put("docs/captures/run.mp4", "y" * 3_000_000)
+        self.put("ArtSource/reference.png", "z" * 4_900_000)
+        git(self.game, "add", ".")
+        git(self.game, "commit", "-m", "films")
+        found = [text for kind, text in precheck.check(self.game, "main")[0] if kind == "FAIL"]
+        self.assertEqual(len(found), 1)
+        self.assertIn("docs/captures/", found[0])
+
     def test_big_file_outside_lfs_fails(self):
         self.put("Content/big.bin", "z" * 5_000_001)
         self.save("work")

@@ -8,6 +8,7 @@ Only the groups in REMOVABLE can be removed here, and never a file Git is tracki
 """
 import argparse
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -123,6 +124,13 @@ def main_branch(root):
                          if git(root, "rev-parse", "--verify", "--quiet", b)), "")
 
 
+def github_big_files(root):
+    """Bytes this game holds in GitHub's big-file storage: every version on every branch this PC knows."""
+    units = {"B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9}
+    found = re.findall(r"^([0-9a-f]{64}) .* \(([\d.]+) ([KMG]?B)\)$", git(root, "lfs", "ls-files", "--all", "--long", "--size"), re.M)
+    return sum(float(number) * units[unit] for number, unit in {name: (n, u) for name, n, u in found}.values())
+
+
 def work_copies(root):
     main, found = main_branch(root), []
     for number, part in enumerate(git(root, "worktree", "list", "--porcelain").strip().split("\n\n")):
@@ -177,6 +185,7 @@ def report(root):
     if common:
         lfs = size((root / common) / "lfs")
         print(f"  {nice(lfs):>8}  older big-file versions kept on this PC ('git lfs prune' clears ones already on GitHub)")
+    print(f"  {nice(github_big_files(root)):>8}  big files on GitHub, every version. A free account holds 10 GB for all games together")
     print(f"  {nice(shutil.disk_usage(root).free):>8}  free on this drive")
 
 

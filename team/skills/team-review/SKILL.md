@@ -5,7 +5,7 @@ description: Get finished game work checked by someone who didn't build it, from
 
 # Check finished work
 
-1. Run `.team/run.cmd precheck.py`. Fix what it finds first.
+1. Check a whole batch at once, the way `.team/builds.md` says, not each job. Run `.team/run.cmd precheck.py`. Fix what it finds first.
 2. Pick the checker: `tester` for medium jobs, then `reviewer` as well for large ones. Use the other side than the builder if it has usage, otherwise a fresh thread on the same side.
 3. Send a short card with `delegate_task`, the way `.team/handoff.md` says: the goal, the "Done when" checks, where the proof is, the branch and its base, the reference, the skills the job needed, and "Follow `.team/roles/<tester or reviewer>.md`. Change nothing."
 4. Check each must-fix against the real files. The checker can be wrong; say which ones you turned down and why.

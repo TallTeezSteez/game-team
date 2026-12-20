@@ -37,6 +37,7 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | `/team-new-game` | Takes a new idea to a first playable test |
 | `/team-slice` | Plans one playable section with a meaningful choice, a reason to return and a test before expanding |
 | `/team-netplay` | Plans who hosts, who decides shared outcomes, and tests for lag, reconnects and fair rewards |
+| "Check it" | The full checks run on everything since the last batch, while I keep going |
 | `/team-review` | The other AI checks finished work |
 | `/team-cleanup` | A list of junk on the PC. Nothing is deleted until I pick |
 
@@ -65,11 +66,13 @@ My idea -> Brief -> I say go -> Lead sizes it and picks Claude, Codex or local
                                               |
                               one specialist builds it  <---- send back ----+
                                               |                             |
-                              free script check, no AI                      |
+                 quick build, I play it, and I ask for the next thing       |
+                                              |                             |
+                    later, the whole batch: free script checks              |
                                               |                             |
         small: Lead reads it    medium: tester    large: tester, then reviewer
                                               |
-                              Lead signs off -> I play it -> scoreboard
+                              Lead signs off -> main version -> scoreboard
 ```
 
 ## Claude, Codex or local?
@@ -85,7 +88,8 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 - **One board per game.** A pinned issue in the game's own repo, so every chat knows what's taken, what's waiting and what's finished.
 - **My newest direction wins.** One pinned page per game says what I want now and what it replaced, so no chat goes back to an old model or idea.
 - **Approved models have a page** in `docs/models/`: why it works, what I turned down, how it was made, and its measurements. A variation has to match them.
-- **One job at a time** by default.
+- **I never wait for tests.** Changes reach my gaming PC in a quick build over the home network. The full checks run later, for a whole batch at once.
+- **One thing is built at a time** by default.
 - **Every game gets a pause and test menu** early: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest of the menu is fitted to the kind of game.
 
 ## What changed in 1.7
