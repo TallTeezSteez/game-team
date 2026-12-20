@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
 """Read and update the game's board: one pinned GitHub issue that says where the game is right now.
 
-    python .team/board.py                              show it
-    python .team/board.py --edit C:/temp/board.md      copy it to a file outside the game, then change your rows
-    python .team/board.py --save C:/temp/board.md --by "Spells thread"
-    python .team/board.py --new                        make and pin it, once per game
+    python .team/board.py                  show it, with a list of anything that looks out of date
 
-Saving stops if someone else changed the board after you copied it, so nobody's update is lost.
-How to keep the board is in .team/board.md.
+One line each, safe while other threads update too. NAME is your thread's name:
+    --take JOB --by NAME                   start a job, or pick up one another chat left
+    --update JOB --by NAME --stands "..." --next "..."
+    --done JOB --by NAME --where "#12"     check it off: moves it from Doing now to Done
+    --ask "question" --by NAME             something only Wyatt can answer
+    --answered "words from it" --by NAME   check that question off
+    --goal "words from it" --by NAME       check off a step of the goal
+    --note JOB "what you finished"         helpers: report on the job's own issue
+
+A job that isn't on the board yet also needs --branch, --stands and --next with --take.
+For anything else: --edit FILE copies the board to a file outside the game, --save FILE --by NAME puts it back.
+Saving stops if someone else changed the board after you copied it. --new makes the board, once per game.
+How to keep it is in .team/board.md.
 """
 import argparse
 import difflib
@@ -24,7 +32,9 @@ from precheck import SECRET  # noqa: E402
 
 TITLE = "BOARD |"
 PARTS = ("Goal", "Waiting on Wyatt", "Doing now", "Next", "Done", "Watch out")
+COLUMNS = ["Job", "Where it stands", "Next step", "Branch", "Thread"]
 LIMIT = 12_000
+LONGEST = 400
 STAMP = re.compile(r"^Last updated:.*$", re.M)
 GUIDE = Path(__file__).resolve().with_name("board.md")
 
@@ -61,9 +71,62 @@ def need(root):
     return find(root) or sys.exit("This game has no board yet. Make one with: python .team/board.py --new")
 
 
-def section(text, name):
-    match = re.search(rf"^## {re.escape(name)}[ \t]*\n(.*?)(?=^## |^---[ \t]*$|\Z)", text, re.M | re.S)
-    return match.group(1) if match else ""
+# Reading the page
+
+def span(text, name):
+    """Where a part's lines start and end in text.split('\\n')."""
+    lines = text.split("\n")
+    heads = [i for i, line in enumerate(lines) if line.rstrip() == f"## {name}"]
+    if not heads:
+        sys.exit(f"The board has no '## {name}' part")
+    start = heads[0] + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ") or lines[i].rstrip() == "---"), len(lines))
+    return lines, start, end
+
+
+def cells(line):
+    return [cell.strip() for cell in re.split(r"(?<!\\)\|", re.sub(r"^\||(?<!\\)\|$", "", line.strip()))]
+
+
+def table(text, name):
+    """(line number, cells) for each row of a part's table, without its heading."""
+    lines, start, end = span(text, name)
+    rows = [(i, cells(lines[i])) for i in range(start, end) if lines[i].strip().startswith("|")]
+    return rows[2:] if len(rows) >= 2 else []
+
+
+def branch_of(row):
+    return row[3].strip("`") if len(row) == len(COLUMNS) else ""
+
+
+def key(name):
+    return " ".join(name.replace("*", "").replace("`", "").casefold().split())
+
+
+def same(one, other):
+    """The same thread name, whatever dots and dashes a shell made of it."""
+    return re.findall(r"[^\W_]+", one.casefold()) == re.findall(r"[^\W_]+", other.casefold())
+
+
+def job(text, name):
+    """The one job in Doing now that this name means, as (line number, cells), or None."""
+    want = key(name)
+    if not want:
+        sys.exit("Name the job")
+    rows = [(i, row) for i, row in table(text, "Doing now") if len(row) == len(COLUMNS)]
+    hits = [r for r in rows if want in (key(r[1][0]), key(r[1][0]).split(" ")[0], key(branch_of(r[1])))] or \
+           [r for r in rows if re.search(rf"(?<![\w#]){re.escape(want)}(?!\w)", key(r[1][0]))]
+    if len(hits) > 1:
+        sys.exit(f"'{name}' could mean: {'; '.join(r[1][0] for r in hits)}. Use more of its name.")
+    return hits[0] if hits else None
+
+
+def must_have(text, name):
+    found = job(text, name)
+    if not found:
+        listed = "; ".join(row[0] for _, row in table(text, "Doing now")) or "nothing"
+        sys.exit(f"'{name}' isn't under Doing now. That has: {listed}")
+    return found
 
 
 def problems(text):
@@ -75,19 +138,175 @@ def problems(text):
         found.append(f"It's {len(text):,} characters, over {LIMIT:,}. Move details to each job's own issue")
     if SECRET.search(text):
         found.append("It looks like it holds a key or password")
-    rows = [[cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-            for line in section(text, "Doing now").splitlines() if line.strip().startswith("|")]
-    if rows and "Branch" in rows[0]:
-        column, seen = rows[0].index("Branch"), set()
-        for row in rows[2:]:
-            branch = row[column].strip("`") if len(row) == len(rows[0]) else None
-            if branch is None:
-                found.append(f"This row doesn't have {len(rows[0])} cells: {' | '.join(row)[:60]}")
-            elif branch and branch in seen:
-                found.append(f"Two jobs are on the branch {branch}. One job, one branch")
-            seen.add(branch)
+    if found:
+        return found
+    lines, start, end = span(text, "Doing now")
+    if next((cells(line) for line in lines[start:end] if line.strip().startswith("|")), None) != COLUMNS:
+        found.append(f"The Doing now table needs these columns: {', '.join(COLUMNS)}")
+    seen = set()
+    for _, row in table(text, "Doing now"):
+        branch = branch_of(row)
+        if len(row) != len(COLUMNS):
+            found.append(f"This row doesn't have {len(COLUMNS)} cells: {' | '.join(row)[:60]}")
+        elif branch and branch in seen:
+            found.append(f"Two jobs are on the branch {branch}. One job, one branch")
+        seen.add(branch)
     return found
 
+
+def stale(root, text):
+    """What the board doesn't say, compared with the real pull requests."""
+    pulls = json.loads(gh(root, "pr", "list", "--state", "all", "--limit", "200", "--json", "number,headRefName,state"))
+    open_, merged = ({p["headRefName"]: p["number"] for p in reversed(pulls) if p["state"] == state} for state in ("OPEN", "MERGED"))
+    rows = {branch_of(row): row[0] for _, row in table(text, "Doing now")}
+    found = [f"{name}: pull request #{merged[branch]} is merged. Finished? Check it off with --done"
+             for branch, name in rows.items() if branch in merged and branch not in open_]
+    return found + [f"Pull request #{number} on {branch} isn't under Doing now. Add it with --take"
+                    for branch, number in open_.items() if branch not in rows]
+
+
+# Writing it back
+
+def put(root, before, mine, by):
+    """Save, unless the live board is no longer what 'before' says. Returns the live board's text, or None when saved."""
+    stamp = f"Last updated: {datetime.now().astimezone():%Y-%m-%d %H:%M %z} by {cell(by)}"
+    mine = STAMP.sub(lambda _: stamp, tidy(mine), count=1)
+    wrong = problems(mine)
+    if wrong:
+        sys.exit("Not saved:\n" + "\n".join(f"  {line}" for line in wrong))
+    board = need(root)
+    if board["body"] != before:
+        return board["body"]
+    gh(root, "issue", "edit", str(board["number"]), "--body-file", "-", text=mine)
+    if need(root)["body"] != mine:
+        sys.exit("The board doesn't match what was saved. Someone may have saved at the same moment. Look at it again.")
+    print(f"Saved. {board['url']}")
+    return None
+
+
+def change(root, by, how):
+    """Make one small change to the newest board. Tries again if another thread saved in between."""
+    text = need(root)["body"]
+    for _ in range(4):
+        newer = put(root, text, how(text), by)
+        if newer is None:
+            return
+        text = newer
+    sys.exit("Not saved: other threads keep changing the board. Try again in a minute.")
+
+
+def cell(text):
+    text = " ".join(text.split()).replace("|", "/")
+    if not text:
+        sys.exit("That can't be empty")
+    if len(text) > LONGEST:
+        sys.exit(f"Keep each part under {LONGEST} characters. Put the details on the job's own issue.")
+    return text
+
+
+def row_text(row):
+    return "| " + " | ".join(row) + " |"
+
+
+def take(text, name, by, stands=None, following=None, branch=None):
+    found = job(text, name)
+    if found:
+        line, row = found
+        row = [row[0], cell(stands) if stands else row[1], cell(following) if following else row[2],
+               cell(branch) if branch else row[3], cell(by)]
+        lines = text.split("\n")
+        lines[line] = row_text(row)
+        return "\n".join(lines)
+    if not (stands and following and branch):
+        sys.exit(f"'{name}' isn't under Doing now. To add it, also give --stands, --next and --branch.")
+    lines, start, end = span(text, "Doing now")
+    last = max((i for i in range(start, end) if lines[i].strip().startswith("|")), default=None)
+    if last is None:
+        sys.exit("The Doing now table is missing")
+    lines.insert(last + 1, row_text([cell(name), cell(stands), cell(following), cell(branch), cell(by)]))
+    # It isn't waiting in Next any more.
+    lines, start, end = span("\n".join(lines), "Next")
+    first = key(name).split(" ")[0]
+    waiting = [i for i in range(start, end) if re.match(rf"\d+\. {re.escape(first)}(?!\w)", key(lines[i]))]
+    if len(waiting) == 1:
+        del lines[waiting[0]]
+        count = 0
+        for i in range(start, end - 1):
+            if re.match(r"\d+\. ", lines[i]):
+                count += 1
+                lines[i] = re.sub(r"^\d+", str(count), lines[i])
+    return "\n".join(lines)
+
+
+def update(text, name, by, stands=None, following=None, branch=None):
+    if not (stands or following or branch):
+        sys.exit("Say what changed with --stands, --next or --branch")
+    _, row = must_have(text, name)
+    if not same(row[4], by):
+        sys.exit(f"{row[0]} belongs to the thread '{row[4]}'. Picking it up from them? Use --take first.")
+    return take(text, name, by, stands, following, branch)
+
+
+def done(text, name, by, where, what=None):
+    line, row = must_have(text, name)
+    if not same(row[4], by):
+        sys.exit(f"{row[0]} belongs to the thread '{row[4]}'. Picking it up from them? Use --take first.")
+    lines = text.split("\n")
+    del lines[line]
+    lines, start, end = span("\n".join(lines), "Done")
+    top = [i for i in range(start, end) if lines[i].strip().startswith("|")]
+    if len(top) < 2:
+        sys.exit("The Done table is missing")
+    lines.insert(top[1] + 1, row_text([f"{datetime.now():%Y-%m-%d}", cell(what) if what else row[0], cell(where)]))
+    return "\n".join(lines)
+
+
+def ask(text, question):
+    lines, start, end = span(text, "Waiting on Wyatt")
+    boxes = [i for i in range(start, end) if lines[i].startswith("- [")]
+    if len(boxes) == 1 and key(lines[boxes[0]]) == "- [ ] nothing yet.":
+        del lines[boxes[0]]
+        boxes = []
+        end -= 1
+    lines.insert(boxes[-1] + 1 if boxes else start + 1, f"- [ ] {cell(question)}")
+    return "\n".join(lines)
+
+
+def box(text, part, words):
+    """The one unchecked line in this part that has these words."""
+    lines, start, end = span(text, part)
+    hits = [i for i in range(start, end) if lines[i].startswith("- [ ]") and key(words) and key(words) in key(lines[i])]
+    if len(hits) != 1:
+        sys.exit(f"{len(hits)} unchecked lines under {part} have '{words}'. It has to be exactly one.")
+    return lines, hits[0]
+
+
+def answered(text, words):
+    lines, line = box(text, "Waiting on Wyatt", words)
+    del lines[line]
+    _, start, end = span("\n".join(lines), "Waiting on Wyatt")
+    if not any(entry.startswith("- [") for entry in lines[start:end]):
+        lines.insert(line, "- [ ] Nothing yet.")
+    return "\n".join(lines)
+
+
+def goal(text, words):
+    lines, line = box(text, "Goal", words)
+    lines[line] = lines[line].replace("- [ ]", "- [x]", 1)
+    return "\n".join(lines)
+
+
+def note(root, name, what):
+    _, row = must_have(need(root)["body"], name)
+    issue = re.search(r"#(\d+)", row[0])
+    if not issue:
+        sys.exit(f"{row[0]} has no issue number on the board. Give your report to the Lead.")
+    if SECRET.search(what):
+        sys.exit("That looks like it holds a key or password")
+    print(gh(root, "issue", "comment", issue.group(1), "--body-file", "-", text=what.strip() + "\n").strip())
+
+
+# The whole page at once
 
 def outside(root, path):
     path = path.resolve()
@@ -104,8 +323,8 @@ def edit(root, path):
     path = outside(root, path)
     board = need(root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(board["body"], encoding="utf-8", newline="\n")
-    start_of(path).write_text(board["body"], encoding="utf-8", newline="\n")
+    for target in (path, start_of(path)):
+        target.write_bytes(board["body"].encode("utf-8"))
     print(f"Copied board #{board['number']} to {path}. Change only your own rows, then use --save.")
 
 
@@ -117,21 +336,12 @@ def save(root, path, by):
     if mine == before:
         print("Nothing changed, so nothing was saved.")
         return
-    stamp = f"Last updated: {datetime.now().astimezone():%Y-%m-%d %H:%M %z} by {' '.join(by.split())}"
-    mine = STAMP.sub(lambda _: stamp, mine, count=1)
-    wrong = problems(mine)
-    if wrong:
-        sys.exit("Not saved:\n" + "\n".join(f"  {line}" for line in wrong))
-    board = need(root)
-    if board["body"] != before:
-        theirs = difflib.unified_diff(before.splitlines(), board["body"].splitlines(), "when you copied it", "now", "", "", 0, "")
-        sys.exit("Not saved: someone changed the board after you copied it. Copy it again with --edit and redo your rows.\n"
-                 + "\n".join(theirs))
-    gh(root, "issue", "edit", str(board["number"]), "--body-file", "-", text=mine)
-    if need(root)["body"] != mine:
-        sys.exit("The board doesn't match what you saved. Someone may have saved at the same moment. Look at it again.")
-    start_of(path).write_text(mine, encoding="utf-8", newline="\n")
-    print(f"Saved. {board['url']}")
+    newer = put(root, before, mine, by)
+    if newer is not None:
+        theirs = difflib.unified_diff(before.splitlines(), newer.splitlines(), "when you copied it", "now", "", "", 0, "")
+        sys.exit("Not saved: someone changed the board after you copied it. Copy it to a new file with --edit and redo "
+                 "your rows there.\n" + "\n".join(theirs))
+    start_of(path).unlink()
 
 
 def template():
@@ -149,31 +359,67 @@ def new(root):
     print("Pinned it. Now fill it in with --edit and --save.")
 
 
+def show(root):
+    board = need(root)
+    print(f"{board['title']}\n{board['url']}\n\n{board['body']}")
+    old = stale(root, board["body"])
+    if old:
+        print("LOOKS OUT OF DATE. Fix what belongs to your job, and tell Wyatt about the rest:")
+        print("\n".join(f"  {line}" for line in old))
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Read and update the game's board.")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     what = parser.add_mutually_exclusive_group()
-    what.add_argument("--edit", type=Path, metavar="FILE", help="copy the board to this file")
-    what.add_argument("--save", type=Path, metavar="FILE", help="put the changed file back")
-    what.add_argument("--new", action="store_true", help="make and pin the board")
-    parser.add_argument("--by", help="who is saving: the thread's name")
+    for flag in ("take", "update", "done"):
+        what.add_argument(f"--{flag}", metavar="JOB")
+    what.add_argument("--ask", metavar="QUESTION")
+    what.add_argument("--answered", metavar="WORDS")
+    what.add_argument("--goal", metavar="WORDS")
+    what.add_argument("--note", nargs=2, metavar=("JOB", "TEXT"))
+    what.add_argument("--edit", type=Path, metavar="FILE")
+    what.add_argument("--save", type=Path, metavar="FILE")
+    what.add_argument("--new", action="store_true")
+    parser.add_argument("--by", metavar="NAME", help="your thread's name")
+    parser.add_argument("--stands", metavar="TEXT", help="where the job stands now")
+    parser.add_argument("--next", metavar="TEXT", help="the next step")
+    parser.add_argument("--branch", metavar="NAME")
+    parser.add_argument("--where", metavar="TEXT", help="the issue or pull request that shows it's done")
+    parser.add_argument("--what", metavar="TEXT", help="for --done: what changed, in plain words")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     top = git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
     if not top:
         sys.exit("Run this inside the game's folder.")
-    root = Path(top)
-    if args.save:
-        if not args.by or not args.by.strip():
-            parser.error("--save needs --by with the thread's name")
-        save(root, args.save, args.by)
+    root, by = Path(top), (args.by or "").strip()
+    writes = any(value is not None for value in (args.take, args.update, args.done, args.ask, args.answered, args.goal, args.save))
+    if writes and not by:
+        parser.error("add --by with your thread's name")
+    if args.take is not None:
+        change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch))
+    elif args.update is not None:
+        change(root, by, lambda text: update(text, args.update, by, args.stands, args.next, args.branch))
+    elif args.done is not None:
+        if not args.where:
+            parser.error("--done needs --where, like \"#12\", so anyone can see the proof")
+        change(root, by, lambda text: done(text, args.done, by, args.where, args.what))
+    elif args.ask is not None:
+        change(root, by, lambda text: ask(text, args.ask))
+    elif args.answered is not None:
+        change(root, by, lambda text: answered(text, args.answered))
+    elif args.goal is not None:
+        change(root, by, lambda text: goal(text, args.goal))
+    elif args.note:
+        note(root, *args.note)
+    elif args.save:
+        save(root, args.save, by)
     elif args.edit:
         edit(root, args.edit)
     elif args.new:
         new(root)
     else:
-        board = need(root)
-        print(f"{board['title']}\n{board['url']}\n\n{board['body']}")
+        show(root)
 
 
 if __name__ == "__main__":

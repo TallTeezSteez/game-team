@@ -135,7 +135,7 @@ class Review(unittest.TestCase):
         outsider = {"body": precheck.EXAMPLE, "author_association": "NONE"}
         responses = [mock.Mock(returncode=0, stdout=json.dumps(v)) for v in (first, [first] * 100, [reject, outsider])]
         with mock.patch.object(subprocess, "run", side_effect=responses):
-            self.assertIn("SEND BACK", precheck.signed_off(*precheck.pull_request(ROOT, 1))[0][1])
+            self.assertIn("SEND BACK", precheck.signed_off(*precheck.pull_request(ROOT, 1)[:2])[0][1])
 
     def test_usage_prefers_measured_time(self):
         def sample(time, used):

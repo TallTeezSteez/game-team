@@ -3,7 +3,7 @@
 
     python .team/precheck.py                         check this branch against the main version
     python .team/precheck.py --allow Source docs     also check it stayed inside these folders
-    python .team/precheck.py --pr 108                before merging: was it checked by someone else?
+    python .team/precheck.py --pr 108                before merging: was it checked by someone else, and is it on the board?
 
 FAIL has to be fixed. LOOK needs a person or the Lead to decide. Exit code 1 means at least one FAIL.
 """
@@ -150,7 +150,19 @@ def pull_request(root, number):
         if len(comments) < 100:
             break
         page += 1
-    return "\n".join(bodies), pull["head"]["sha"]
+    return "\n".join(bodies), pull["head"]["sha"], pull["head"].get("ref", "")
+
+
+def on_board(root, branch, gate=False):
+    """Is this branch under Doing now on the game's board? Before a merge (gate), it has to be."""
+    import board  # it needs this file first
+    try:
+        page = board.find(root)
+        if page and branch not in [board.branch_of(row) for _, row in board.table(page["body"], "Doing now")]:
+            return [("FAIL" if gate else "LOOK", f"{branch} isn't on the board. Add it: python .team/board.py --take JOB ...")]
+    except SystemExit as problem:
+        return [("FAIL" if gate else "LOOK", f"Couldn't check the board. {problem}")]
+    return [] if page else [("LOOK", "This game has no board yet. Make one with .team/board.md")]
 
 
 def main():
@@ -159,20 +171,24 @@ def main():
     parser = argparse.ArgumentParser(description="Catch cheap mistakes before anyone reviews a branch.")
     parser.add_argument("--allow", nargs="+", default=[], metavar="FOLDER", help="folders or files this job may change")
     parser.add_argument("--base", help="what to compare with (default: the main version)")
-    parser.add_argument("--pr", type=int, metavar="NUMBER", help="only check that this pull request was signed off")
+    parser.add_argument("--pr", type=int, metavar="NUMBER", help="only check that this pull request was signed off and is on the board")
     args = parser.parse_args()
     top = git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
     if not top:
         sys.exit("This isn't inside a Git project.")
     root = Path(top).resolve()
     if args.pr:
-        found = signed_off(*pull_request(root, args.pr))
+        text, head, branch = pull_request(root, args.pr)
+        found = signed_off(text, head) + on_board(root, branch, gate=True)
         for kind, text in found:
             print(f"{kind}  {text}")
         failed = any(kind == "FAIL" for kind, _ in found)
         print(f"{'FAIL' if failed else 'PASS'}  pull request {args.pr}")
         sys.exit(1 if failed else 0)
     found, changed = check(root, args.base or main_branch(root), args.allow)
+    branch = git(root, "branch", "--show-current").strip()
+    if branch and branch not in ("main", "master"):
+        found += on_board(root, branch)
     for kind, text in sorted(found):
         print(f"{kind}  {text}")
     failed = any(kind == "FAIL" for kind, _ in found)

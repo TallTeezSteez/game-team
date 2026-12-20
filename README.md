@@ -86,7 +86,7 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 
 ## What changed in 1.6
 
-Each game gets one [shared board](team/shared/board.md) for its goal, work in progress, next jobs, questions for me and finished work. Every thread reads it first. A small script stops two threads from overwriting each other's updates.
+Each game gets one [shared board](team/shared/board.md) for its goal, work in progress, next jobs, questions for me and finished work. Every chat reads it first, takes a job before starting, and checks it off when it's done. A chat that picks up someone else's job puts its own name on it. The branch check points out work that isn't on the board and blocks a merge that skipped it. Finished jobs nobody checked off show up as out of date, and two chats can't overwrite each other.
 
 ## What changed in 1.5
 

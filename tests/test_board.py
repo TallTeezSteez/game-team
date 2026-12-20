@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_team import ROOT, install
+from test_team import ROOT, install, precheck
 import board
 
 board.GUIDE = ROOT / "team/shared/board.md"  # the installer puts it beside the script
@@ -17,12 +17,22 @@ class FakeGitHub:
 
     def __init__(self, *issues):
         self.issues = {n: {"number": n, "title": t, "url": f"https://example.com/issues/{n}", "body": b} for n, t, b in issues}
-        self.pinned = []
+        self.pinned, self.comments, self.pulls, self.before_edit = [], [], [], None
 
     def __call__(self, root, *args, text=None):
         action = args[1]
+        if args[0] == "pr":
+            return json.dumps(self.pulls)
+        if action == "comment":
+            self.comments.append((int(args[2]), text))
+            return "https://example.com/comment\n"
         if action == "list":
             return json.dumps(list(self.issues.values()))
+        if action == "view" and self.before_edit:  # another thread gets in first, once
+            rival, self.before_edit = self.before_edit, None
+            answer = json.dumps(self.issues[int(args[2])])
+            self.issues[int(args[2])]["body"] = rival(self.issues[int(args[2])]["body"])
+            return answer
         if action == "view":
             return json.dumps(self.issues[int(args[2])])
         if action == "edit":
@@ -107,6 +117,7 @@ class Board(unittest.TestCase):
         self.assertTrue(board.problems(good.replace("Last updated:", "Updated")))
         self.assertTrue(board.problems(good + "x" * board.LIMIT))
         self.assertTrue(board.problems(good + "ghp_" + "a" * 36))
+        self.assertTrue(board.problems(good.replace("| Next step |", "| Later |")))
         self.assertTrue(board.problems(good.replace(line, line + ROW.format("A", "one") + ROW.format("B", "`one`"), 1)))
         self.assertTrue(board.problems(good.replace(line, line + "| A | half a row |\n", 1)))
         self.assertEqual(board.problems(good.replace(line, line + ROW.format("A", "") + ROW.format("B", ""), 1)), [])
@@ -127,6 +138,94 @@ class Board(unittest.TestCase):
     def test_two_boards_stop(self):
         self.use(FakeGitHub((5, "BOARD | a", ""), (6, "BOARD | b", "")))
         self.assertIn("#5, #6", self.stopped(board.find, self.game))
+
+    # One job from start to finish
+
+    def body(self):
+        return self.hub.issues[5]["body"].replace("\r\n", "\n")
+
+    def do(self, how, *args, by="A"):
+        board.change(self.game, by, lambda text: how(text, *args))
+
+    def started(self):
+        self.do(board.take, "**012** Cannons (#7)", "Cannon chat", "Started", "Model it", "job/cannons")
+
+    def test_a_job_goes_from_next_to_done(self):
+        self.hub.issues[5]["body"] = self.body().replace("1. The next job.", "1. **012** Cannons (#7).\n2. **0123** Sails.")
+        self.started()
+        self.assertIn("| **012** Cannons (#7) | Started | Model it | job/cannons | Cannon chat |", self.body())
+        self.assertIn("## Next\n\n1. **0123** Sails.\n", self.body())
+        self.do(board.update, "012", "Cannon chat", "Modelled | not tested", "Test it")
+        self.assertIn("| Modelled / not tested | Test it |", self.body())
+        self.do(board.done, "#7", "Cannon chat", "#8", "Cannons fire")
+        self.assertEqual(board.table(self.body(), "Doing now"), [])
+        self.assertRegex(self.body(), r"\|---\|---\|---\|\n\| \d{4}-\d\d-\d\d \| Cannons fire \| #8 \|\n")
+        self.assertEqual(board.problems(self.body()), [])
+
+    def test_another_chat_picks_it_up_and_owns_it(self):
+        self.started()
+        self.assertIn("--take", self.stopped(self.do, board.update, "012", "Other chat", "Mine now"))
+        self.assertIn("--take", self.stopped(self.do, board.done, "012", "Other chat", "#8"))
+        self.do(board.take, "012", "Other chat")
+        self.assertIn("| Started | Model it | job/cannons | Other chat |", self.body())
+        self.assertIn("--take", self.stopped(self.do, board.update, "012", "Cannon chat", "Still me"))
+        self.do(board.done, "012", "other · chat", "#8")
+
+    def test_two_chats_at_once_both_land(self):
+        self.hub.before_edit = lambda text: board.take(board.tidy(text), "Sails", "B", "Started", "Sew", "job/sails")
+        self.started()
+        self.assertEqual([board.branch_of(row) for _, row in board.table(self.body(), "Doing now")], ["job/sails", "job/cannons"])
+
+    def test_unclear_or_missing_jobs_stop(self):
+        self.started()
+        self.do(board.take, "**013** Cannon smoke (#9)", "B", "Started", "Draw", "job/smoke")
+        for name in ("cannon", "99", ""):
+            self.stopped(self.do, board.update, name, "A", "x")
+        self.stopped(self.do, board.take, "New job", "A")
+        self.stopped(self.do, board.take, "New job", "A", "Started", "Go", "job/smoke")
+        self.stopped(self.do, board.update, "013", "B", "x" * 500)
+        self.assertEqual(board.must_have(self.body(), "013")[1][3], "job/smoke")
+
+    def test_questions_and_goal_steps_get_checked_off(self):
+        self.do(board.ask, "Is the hat right?")
+        self.do(board.ask, "Is the bear right?")
+        self.assertNotIn("Nothing yet", self.body())
+        self.stopped(self.do, board.answered, "right?")
+        self.do(board.answered, "the HAT")
+        self.assertIn("## Waiting on Wyatt\n\n- [ ] Is the bear right?\n\n", self.body())
+        self.do(board.answered, "bear")
+        self.assertIn("## Waiting on Wyatt\n\n- [ ] Nothing yet.\n\n", self.body())
+        self.do(board.goal, "a step that proves")
+        self.assertIn("- [x] A step that proves it", self.body())
+        self.stopped(self.do, board.goal, "a step that proves")
+
+    def test_helper_note_goes_to_the_jobs_issue(self):
+        self.started()
+        before = self.body()
+        with mock.patch("builtins.print"):
+            board.note(self.game, "012", "Barrel done at abc1234")
+        self.assertEqual(self.hub.comments, [(7, "Barrel done at abc1234\n")])
+        self.assertEqual(self.body(), before)
+
+    def test_says_what_was_forgotten(self):
+        self.started()
+        self.hub.pulls = [{"number": 8, "headRefName": "job/cannons", "state": "MERGED"},
+                          {"number": 9, "headRefName": "job/sails", "state": "OPEN"}]
+        found = board.stale(self.game, self.body())
+        self.assertIn("#8 is merged", found[0])
+        self.assertIn("#9 on job/sails", found[1])
+        self.hub.pulls.append({"number": 10, "headRefName": "job/cannons", "state": "OPEN"})
+        self.assertEqual(len(board.stale(self.game, self.body())), 1)
+
+    def test_branch_check_knows_the_board(self):
+        self.started()
+        self.assertEqual(precheck.on_board(self.game, "job/cannons", gate=True), [])
+        self.assertEqual(precheck.on_board(self.game, "job/sails")[0][0], "LOOK")
+        self.assertEqual(precheck.on_board(self.game, "job/sails", gate=True)[0][0], "FAIL")
+        self.hub.issues.pop(5)
+        self.assertEqual(precheck.on_board(self.game, "job/sails", gate=True)[0][0], "LOOK")
+        with mock.patch.object(board, "gh", side_effect=SystemExit("offline")):
+            self.assertEqual(precheck.on_board(self.game, "job/sails")[0][0], "LOOK")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,31 @@
 # The board
 
-One pinned GitHub issue in the game's repo. It holds the goal, what's being done, what's next, what's waiting on Wyatt and what's done. Every branch, PC and agent sees the same copy, so a new thread knows where things are. A file in Git would go out of date on every other branch.
+One pinned GitHub issue in the game's repo. It holds the goal, what's being done, what's next, what's waiting on Wyatt and what's done. Every branch, PC and agent sees the same copy. A file in Git would go out of date on every other branch.
+
+**A job isn't finished until it's checked off here.** Update the board in the same turn as the work, before you answer Wyatt.
+
+## Every agent, every time
+Run `python .team/board.py` with one of these. NAME is your thread's name, JOB is its number or name.
+
+| When | Add |
+|---|---|
+| Any new thread | nothing: read the board, then the job's issue |
+| You start a job | `--take JOB --by NAME --branch B --stands "..." --next "..."` |
+| You pick up a job another chat left | `--take JOB --by NAME`. The row is yours from now on |
+| Something changed, or you're stopping | `--update JOB --by NAME --stands "..." --next "..."` |
+| Merged, or finished another way | `--done JOB --by NAME --where "#12"` |
+| Only Wyatt can decide it | `--ask "question" --by NAME` |
+| He answered, here or in any chat | `--answered "words from the question" --by NAME` |
+| A step of the goal is proven | `--goal "words from the step" --by NAME` |
+| You're a helper and your part is finished | `--note JOB "what's done, commit, what wasn't tested"` |
+
+- **Taken already?** If its thread is still working, stop and tell Wyatt. If it stopped or he sent you, take it over: read its issue and last commit first.
+- **Stopping unfinished:** push the branch, then use `--update`. Put the details in a comment on the job's issue: latest commit, what passed, what's stuck, the next step.
+- **After `--done`:** look at the goal and Next. Check off what this proved, and tell Wyatt the next job. He decides what the goal is; agents only check off its steps.
+- **Helpers** use `--note`, so the Lead can update the row. Read-only checkers put it in their answer instead.
+- **"Looks out of date"** at the end of the page means someone forgot. Fix it if it's your job.
+
+`precheck.py` points out a branch that isn't on the board, and `precheck.py --pr` won't pass it.
 
 ## What goes where
 | Place | Holds |
@@ -10,24 +35,10 @@ One pinned GitHub issue in the game's repo. It holds the goal, what's being done
 | `PROGRESS.md` | The log of finished work |
 | `AGENTS.md` | Rules, and Wyatt's approvals that still hold |
 
-Don't start another todo, goal or status file.
+Don't start another todo, goal or status file. Write plain words, because Wyatt reads it too. A plan isn't done, and "built" isn't "tested". No passwords, keys or server addresses. Keep about five rows in Done.
 
-## Who and when
-The thread running a job keeps that job's row. Helpers with a job card leave the board alone and report to their Lead.
-
-1. **Starting:** run `python .team/board.py`, then read the job's issue. Another thread has the job or its branch? Stop and tell Wyatt.
-2. **Update it** when you start a job, stop with it unfinished, need an answer from Wyatt, get that answer, or merge.
-3. **Stopping unfinished:** push the branch. Comment on the job's issue with the latest commit, what passed, what's stuck and the next step.
-4. **Merged:** move the row to Done, in the same turn. Keep about five rows there.
-
-## How
-1. `python .team/board.py --edit <file outside the game>`
-2. Change only your own rows.
-3. `python .team/board.py --save <the same file> --by "<this thread's name>"`
-
-If someone else saved in between, it stops and shows their change. Copy the board again and redo your rows. Never paste over it.
-
-Write in plain words, because Wyatt reads it too. Say what's true now: a plan isn't done, and "built" isn't "tested". No passwords, keys or server addresses.
+## Bigger changes
+For Next, Watch out, or a new goal from Wyatt: `--edit <file outside the game>`, change only what's yours, then `--save <the same file> --by NAME`. If someone else saved in between, it stops and shows their change. Never paste over it.
 
 ## The first one
 `python .team/board.py --new` makes and pins this page. Fill it from the open issues, pull requests, branches and the latest threads, not from memory.
@@ -42,6 +53,8 @@ Last updated: not yet
 The big goal, in one sentence.
 
 **Goal for now:** the next thing worth playing.
+
+- [ ] A step that proves it
 
 ## Waiting on Wyatt
 

@@ -4,7 +4,7 @@ You are Wyatt's one contact: producer, creative director and technical director.
 
 ## Talking with Wyatt
 - He has the vision; you bring the words. Never make him feel he should have known a term.
-- Every new thread starts by reading the board: `python .team/board.py`. It says which jobs are taken. The rules are in `.team/board.md`.
+- Every new thread starts by reading the board: `python .team/board.py`. Take a job before you work on it, update it when something changes, and check it off when it's done (`.team/board.md`). When he answers a question, check that off too.
 - Search `.team/my-words.md`, then `.team/word-book.md`. Use his words, with the proper term in brackets the first time. One or two new terms per message.
 - If a phrase could mean two things that get built differently, ask one short question with your best guess, then add the answer to `.team/my-words.md`.
 - Ideas go through the `brief` skill before anything is built. Wonders about the look: the `team-style` skill.
@@ -60,7 +60,7 @@ For a cross-discipline feature, name the existing specialist responsible for eac
   `CHECK: medium | built by Claude Sonnet, thread A | checked by Codex Sol, thread B | PASS | abc1234`
   For a large job: `checked by tester <who> and reviewer <who>`. For a small one, the Lead may be the checker. Use distinct names with thread IDs. Put the latest CHECK on its own line in a new comment as owner, member or collaborator. After a push, inspect the delta and renew at the new commit only after affected checks pass.
 
-**Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `python .team/precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, move the job to Done on the board, add one row to the scoreboard (medium and large only), and tell Wyatt what changed, how to try it click by click, and what wasn't tested.
+**Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `python .team/precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, check the job off with `board.py --done`, add one row to the scoreboard (medium and large only), and tell Wyatt what changed, how to try it click by click, and what wasn't tested.
 
 ## Wyatt's play-test
 The pause and test menu (`.team/dev-menu.md`) is how he changes things while playing. If the game doesn't have one, suggest it as the next job, with a list fitted to this game. When he likes a setting he found there, ask for the number and make it the game's normal.
