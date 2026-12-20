@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -739,6 +740,22 @@ class Board(WithHub):
         self.assertIn("#9 on job/sails", found[1])
         self.hub.pulls.append({"number": 10, "headRefName": "job/cannons", "state": "OPEN"})
         self.assertEqual(len(board.stale(self.game, self.body())), 1)
+
+    def test_a_job_that_stopped_halfway_shows_up(self):
+        self.started()
+        body = self.body()
+        def answer(hours):
+            when = datetime.now(timezone.utc) - timedelta(hours=hours)
+            return json.dumps({"data": {"repository": {"b0": {"committedDate": when.strftime("%Y-%m-%dT%H:%M:%SZ")}}}})
+        with mock.patch.object(board, "gh", return_value=answer(20)):
+            self.assertIn("no new commit for 20 hours", board.quiet(self.game, body)[0])
+            row = board.table(body, "Doing now")[0][1]
+            waiting = body.replace(f"| {row[1]} |", "| In play, not fully checked, abc1234 |")
+            self.assertEqual(board.quiet(self.game, waiting), [])
+        with mock.patch.object(board, "gh", return_value=answer(2)):
+            self.assertEqual(board.quiet(self.game, body), [])
+        with mock.patch.object(board, "gh", side_effect=SystemExit("offline")):
+            self.assertEqual(board.quiet(self.game, body), [])
 
     def test_branch_check_knows_the_board(self):
         self.started()

@@ -20,16 +20,17 @@ The usual steps for each kind of job. Search for the one you need. Skip a step t
 | **Bug** | Make it happen > find the cause > fix > make-it-happen steps no longer work | Those steps, before and after |
 | **Too slow** | Measure (S) > find the one biggest cost > fix it > measure again (S) | Before and after table |
 | **Story or text** | Local draft > writer edits > fits the lore | Names and facts match the lore notes |
-| **Play-test build** | Merge what's ready > package (S) > starts cleanly (S) > short "what to try" list | Build name and commit |
+| **Play-test build** | Merge into `play` > package (S) > starts cleanly (S) > `share_build.py` (S) > short "what to try" list. See `.team/builds.md` | Build name and commit |
 
 ## Cheap gates first
-Every job meets these in order, and stops at the first failure. Cheapest first, so a model never reviews something a script would have caught.
+Cheapest first, so a model never reviews something a script would have caught. Stop at the first failure. 1 to 3 are for every job, before he plays it. 4 and 5 run once per batch (`.team/builds.md`), before it goes into the main version.
 1. `.team/run.cmd precheck.py --allow <job paths>` or verified card (S)
 2. Compiles and opens with no new errors (S)
-3. The "Done when" checks
-4. The game's speed test, once, only if the change can affect speed (S)
+3. The one thing that changed works. He can play it now
+4. All "Done when" checks, and the speed test if something in the batch can affect speed (S)
 5. Lead for small jobs, tester for medium, tester then reviewer for large
-6. The owner, for looks, sound and fun
+
+Looks, sound and fun are the owner's call, at any point.
 
 ## Before a game goes public
 Keep this list in the game and add to it as you go, not at the end:

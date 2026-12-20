@@ -24,6 +24,7 @@ Put details in the pull request, not in the answer. Don't paste logs or code.
 - Search files; don't read whole ones. Numbers before pictures.
 - Long log? `.team/run.cmd ask_local.py` can shorten it for free when Unreal is closed. Otherwise search it for errors.
 - Don't run a check again if nothing it measures has changed since.
+- Proof pictures and films stay in `Saved/`. Commit three small JPGs at most, never a film. GitHub's big-file storage is small and every version counts.
 - Stop after two failed tries at the same thing. Say what you tried.
 
 ## Original work

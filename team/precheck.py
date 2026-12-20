@@ -15,10 +15,12 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from cleanup import git, main_branch, nice  # noqa: E402
+from cleanup import git, main_branch, nice, real_size  # noqa: E402
 
 BIG = 5_000_000
 UNREAL = (".uasset", ".umap")
+PROOF = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".mp4", ".mov", ".webm", ".avi"}  # fine in the game and its art sources
+ART = ("Content/", "ArtSource/", "Source/", "Plugins/")
 TEXT = {".md", ".txt", ".py", ".cpp", ".h", ".cs", ".ini", ".json", ".toml", ".yml", ".yaml",
         ".uproject", ".uplugin", ".cmd", ".ps1", ".cjs", ".js", ".ts", ".sh"}
 LEFTOVER = re.compile(r"(^|/)TMP_|(^|[/_.-])wip\d*([/_.-]|$)|final_?v\d|\.blend[12]$|\.orig$| - Copy|(^|/)__pycache__/", re.I)
@@ -82,6 +84,11 @@ def check(root, base, allow=()):
                 found.append(("FAIL", f"{name} still has merge conflict marks"))
             if SECRET.search(text):
                 found.append(("FAIL", f"{name} looks like it holds a key or password. Don't push it."))
+
+    proof = [(real_size(root / n), n) for n in alive if Path(n).suffix.lower() in PROOF and not n.startswith(ART)]
+    if sum(number for number, _ in proof) > BIG:
+        found.append(("FAIL", f"{nice(sum(number for number, _ in proof))} of proof pictures and films, like {max(proof)[1]}. Keep them in "
+                              "Saved/ and show them in the thread. GitHub's big-file storage is small"))
 
     # Two branches can't both change the same Unreal file: one side's work would be lost.
     mine = {n for n in changed if n.endswith(UNREAL)}

@@ -51,6 +51,7 @@ BOARD = Page("BOARD |", "Start here: goal, doing now, next, done", "board.py",
 PAGE = BOARD  # directions.py puts its own page here
 LIMIT = 12_000
 LONGEST = 400
+QUIET = 12  # hours without a commit before a job gets a second look
 STAMP = re.compile(r"^Last updated:.*$", re.M)
 GUIDE = Path(__file__).resolve().with_name("board.md")
 
@@ -255,6 +256,31 @@ def stale(root, text):
              for branch, name in rows.items() if branch in merged and branch not in open_]
     return found + [f"Pull request #{number} on {branch} isn't under Doing now. Add it with --take"
                     for branch, number in open_.items() if branch not in rows]
+
+
+def quiet(root, text):
+    """Jobs whose branch has had no new commit for a while: someone may have stopped halfway."""
+    rows = [(branch_of(row), row) for _, row in table(text, "Doing now")]
+    rows = [(branch, row) for branch, row in rows if re.fullmatch(r"[\w./-]+", branch) and not row[1].casefold().startswith("in play")]
+    if not rows:
+        return []
+    asked = " ".join(f'b{i}: object(expression: {json.dumps(branch)}) {{ ... on Commit {{ committedDate }} }}'
+                     for i, (branch, _) in enumerate(rows))
+    query = f"query($owner: String!, $repo: String!) {{ repository(owner: $owner, name: $repo) {{ {asked} }} }}"
+    try:
+        answer = json.loads(gh(root, "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f", f"query={query}"))
+        dates = answer["data"]["repository"]
+        found = []
+        for i, (_, row) in enumerate(rows):
+            if dates[f"b{i}"]:
+                when = datetime.fromisoformat(dates[f"b{i}"]["committedDate"].replace("Z", "+00:00"))
+                hours = (datetime.now().astimezone() - when).total_seconds() / 3600
+                if hours >= QUIET:
+                    found.append(f"{row[0]}: no new commit for {hours:.0f} hours, by {row[4]}. If it isn't waiting for anything, "
+                                 f"look up that thread. Stopped? Finish the job: --take it, with --from \"{row[4]}\"")
+        return found
+    except (SystemExit, ValueError, KeyError, TypeError):  # only a hint, so the board still shows without it
+        return []
 
 
 # Writing it back
@@ -653,7 +679,7 @@ def new(root):
 def show(root):
     board = need(root)
     print(f"{board['title']}\n{board['url']}\n\n{board['body']}")
-    old = stale(root, board["body"])
+    old = stale(root, board["body"]) + (quiet(root, board["body"]) if PAGE is BOARD else [])
     if old:
         print("LOOKS OUT OF DATE. Fix what belongs to your job, and tell the owner about the rest:")
         print("\n".join(f"  {line}" for line in old))
