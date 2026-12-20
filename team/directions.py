@@ -51,11 +51,16 @@ def said(where):
     return f"{datetime.now():%Y-%m-%d}" + (f", {board.cell(where)}" if where else "")
 
 
+def decisions(*texts):
+    """{decision to compare: as written}, one for each sentence, or part before a semicolon."""
+    pieces = [piece.strip() for text in texts for piece in re.split(r"(?<=[.;!?])\s+", text)]
+    return {board.key(piece).rstrip(".;!? "): piece for piece in pieces if piece.strip("-")}
+
+
 def lost(row, want, replaced):
-    """Every sentence of the old row that is in neither of the new texts."""
-    now = board.key(f"{board.cell(want)} {board.cell(replaced)}")
-    old = [piece.strip() for text in row[1:3] for piece in re.split(r"(?<=[.;!?])\s+", text)]
-    return [piece for piece in old if piece.strip("-") and board.key(piece).rstrip(".;!? ") not in now]
+    """Every decision of the old row that isn't there, whole, in the new texts. "Keep blue" isn't in "Keep blueberry dye off"."""
+    now = decisions(board.cell(want), board.cell(replaced))
+    return [piece for known, piece in decisions(row[1], row[2]).items() if known not in now]
 
 
 def set_(text, name, want, replaced, where=None, drop=False):

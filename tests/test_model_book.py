@@ -88,6 +88,12 @@ class ModelBook(test_team.unittest.TestCase):
             self.assertEqual(len(model_book.compare(self.root, self.page, new, ["Hat=HatWinter", "Pin"])), 1)
             self.assertIn("no part called Boots", self.stopped(model_book.compare, self.root, self.page, new, ["Boots"]))
 
+    def test_measure_takes_a_pattern_too(self):
+        with mock.patch.object(model_book, "blender", return_value=[{"BootLeft": HAT, "BootRight": HAT, "Hat": HAT}]):
+            self.assertEqual(list(model_book.measure(self.art, ["Boot*"])), ["BootLeft", "BootRight"])
+            self.assertEqual(list(model_book.measure(self.art, ["Hat", "Boot*"])), ["Hat", "BootLeft", "BootRight"])
+            self.assertIn("no part called Glove*", self.stopped(model_book.measure, self.art, ["Glove*"]))
+
     def test_compare_stops_without_the_real_original(self):
         new = self.root / "new.blend"
         new.write_bytes(b"x")

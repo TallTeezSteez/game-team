@@ -6,7 +6,7 @@ description: Make a variation of a model Wyatt already approved, or a new model 
 # A variation as good as the original
 
 1. **Read what he wants now:** `.team/run.cmd directions.py <part>`. Then open the original's page in `docs/models/` and look at its pictures. No page yet? Make it first with `.team/model-book.md`, from the approved files.
-2. **Check the original:** `.team/run.cmd model_book.py`. FIX for this model stops the job: the approved file was changed or lost. LOOK because files aren't here? Get them first, from where the line says. LOOK because they're only on this PC is fine to go on with.
+2. **Check the original:** `.team/run.cmd model_book.py`. FIX for this model stops the job: the approved file was changed or lost. LOOK because files aren't here? Get the ones this job needs from where the line says. A clothes job doesn't need the body, for example. The page's own `model` file always has to be here. LOOK because they're only on this PC is fine to go on with.
 3. **Say what changes.** Two short lists for Wyatt: what stays, what changes. Skip anything under "Turned down". He said exactly what he wants? Then don't ask again.
 4. **Start from the approved recipe,** in a new named folder. Import the original's script and give it new settings; don't copy the whole script and drift. Add a setting where it has none. Never save over an approved file.
 5. **Make it, then look at it.** One sample first, then the rest. Keep the same construction: thickness, layers, seams, edges that catch light, wear.

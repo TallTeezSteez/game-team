@@ -126,10 +126,11 @@ def measure(path, parts=None):
         sys.exit(f"{path} isn't there")
     found = blender({"do": "measure", "file": str(path.resolve())})[0]
     if parts:
-        gone = [name for name in parts if name not in found]
+        chosen = {name: [name] if name in found else fnmatch.filter(found, name) for name in parts}
+        gone = [name for name, hits in chosen.items() if not hits]
         if gone:
             sys.exit(f"{path.name} has no part called {', '.join(gone)}. It has: {', '.join(sorted(found))}")
-        found = {name: found[name] for name in parts}
+        found = {hit: found[hit] for hits in chosen.values() for hit in hits}
     return found
 
 

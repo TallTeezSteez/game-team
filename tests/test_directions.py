@@ -56,6 +56,16 @@ class Directions(WithHub):
         self.run_it(*new, "--drop")
         self.assertEqual(self.rows()[0][2], "The plain one")
 
+    def test_a_decision_is_not_kept_by_a_longer_one_that_contains_it(self):
+        self.run_it("--add", "Hat", "--by", "A", "--want", "Keep blue. Use wool.")
+        new = ["--set", "Hat", "--by", "A", "--want", "Use wool. Keep blueberry dye off the hat.", "--not", "Felt"]
+        told = self.stopped(self.run_it, *new)
+        self.assertIn("- Keep blue.\n", told)
+        self.assertNotIn("- Use wool", told)
+        self.assertEqual(self.rows()[0][1], "Keep blue. Use wool.")
+        self.run_it("--set", "Hat", "--by", "A", "--want", "use **wool**; Tall.", "--not", "Felt. Keep blue")
+        self.assertEqual(self.rows()[0][1], "use **wool**; Tall.")
+
     def test_only_the_exact_part_changes(self):
         self.run_it("--add", "Hat colours", "--by", "A", "--want", "Navy")
         told = self.stopped(self.run_it, "--set", "Hat", "--by", "A", "--want", "Red", "--not", "Navy")
