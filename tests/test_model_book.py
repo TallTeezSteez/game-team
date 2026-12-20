@@ -91,11 +91,13 @@ class ModelBook(test_team.unittest.TestCase):
         with mock.patch.object(model_book, "blender") as blender:
             model_book.sheet(self.root, out, self.page, new)
             self.assertEqual([row["parts"] for row in blender.call_args[0][0]["rows"]], [["Hat", "Pin"]] * 2)
+            model_book.sheet(self.root, out, self.page, wanted=["P*"])
+            self.assertEqual([row["parts"] for row in blender.call_args[0][0]["rows"]], [["Pin"]])
             out.write_bytes(b"old picture")
             self.assertIn("already exists", self.stopped(model_book.sheet, self.root, out, self.page, new))
             self.art.write_bytes(b"saved over")
             self.assertIn("was changed", self.stopped(model_book.sheet, self.root, self.root / "b.png", self.page, new))
-            self.assertEqual(blender.call_count, 1)
+            self.assertEqual(blender.call_count, 2)
 
 
 if __name__ == "__main__":

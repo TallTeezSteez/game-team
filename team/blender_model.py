@@ -90,7 +90,7 @@ def emission(name, colour):
 
 
 def sheet(order):
-    """Both models in one picture: same camera, same light, seen from four sides."""
+    """The models in one picture: same camera, same light, seen from four sides."""
     scene, groups = bpy.context.scene, []
     for row in order["rows"]:
         items = [item for item in load(row["file"]) if part_name(item) in row["parts"]]

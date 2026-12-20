@@ -5,12 +5,15 @@
     .team/run.cmd model_book.py --measure FILE               print a model's numbers, to fill in a new page
     .team/run.cmd model_book.py --compare PAGE FILE          is this variation at least as detailed as the original?
     .team/run.cmd model_book.py --sheet OUT.png PAGE FILE    both models, same camera, same light, four sides
+    .team/run.cmd model_book.py --sheet OUT.png PAGE         only the original, for its page
 
-PAGE is a folder in docs/models. FILE is a .blend, .fbx or .glb. --part GaleHat looks at one part only. Was the part
-renamed? Use --part GaleHat=GaleHatWinter. --resized allows another size, when Wyatt asked for one.
+PAGE is a folder in docs/models. FILE is a .blend, .fbx or .glb. --part GaleHat looks at one part only, --part "Gale*"
+at every part that starts with it. Was the part renamed? Use --part GaleHat=GaleHatWinter. --resized allows another
+size, when Wyatt asked for one.
 The last three open Blender in the background. How the book works is in .team/model-book.md.
 """
 import argparse
+import fnmatch
 import hashlib
 import json
 import subprocess
@@ -119,7 +122,10 @@ def weaker(name, old, new, resized=False):
 
 def pairs(data, wanted):
     """{original part: variation part} from --part, or every part of the page."""
-    chosen = dict((text.partition("=")[0], text.partition("=")[2] or text) for text in wanted) or {name: name for name in data["parts"]}
+    chosen = {}
+    for text in wanted or ["*"]:
+        old, _, new = text.partition("=")
+        chosen |= {old: new} if new else {name: name for name in fnmatch.filter(data["parts"], old) or [old]}
     unknown = [name for name in chosen if name not in data["parts"]]
     if unknown:
         sys.exit(f"The page has no part called {', '.join(unknown)}. It has: {', '.join(data['parts'])}")
@@ -133,7 +139,7 @@ def compare(root, folder, path, wanted=(), resized=False):
     return [line for old, new in chosen.items() for line in weaker(old, data["parts"][old], found[new], resized)]
 
 
-def sheet(root, out, folder, path, wanted=()):
+def sheet(root, out, folder, path=None, wanted=()):
     data = read(folder)
     chosen = pairs(data, wanted)
     original = root / data["model"]
@@ -143,9 +149,10 @@ def sheet(root, out, folder, path, wanted=()):
         sys.exit("The approved file was changed. Restore it first.")
     if out.exists():
         sys.exit(f"{out} already exists. Give a new name.")
-    blender({"do": "sheet", "out": str(out.resolve()), "rows": [
-        {"label": f"Approved: {data['name']}", "file": str(original.resolve()), "parts": list(chosen)},
-        {"label": f"Variation: {path.stem}", "file": str(path.resolve()), "parts": list(chosen.values())}]})
+    rows = [{"label": f"Approved: {data['name']}", "file": str(original.resolve()), "parts": list(chosen)}]
+    if path:
+        rows.append({"label": f"Variation: {path.stem}", "file": str(path.resolve()), "parts": list(chosen.values())})
+    blender({"do": "sheet", "out": str(out.resolve()), "rows": rows})
 
 
 def main():
@@ -153,10 +160,12 @@ def main():
     what = parser.add_mutually_exclusive_group()
     what.add_argument("--measure", type=Path, metavar="FILE")
     what.add_argument("--compare", type=Path, nargs=2, metavar=("PAGE", "FILE"))
-    what.add_argument("--sheet", type=Path, nargs=3, metavar=("OUT", "PAGE", "FILE"))
+    what.add_argument("--sheet", type=Path, nargs="+", metavar=("OUT PAGE", "FILE"))
     parser.add_argument("--part", action="append", default=[], metavar="NAME[=NEW]")
     parser.add_argument("--resized", action="store_true")
     args = parser.parse_args()
+    if args.sheet and len(args.sheet) not in (2, 3):
+        parser.error("--sheet needs a new picture's name and a page, then the variation's file if there is one")
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -172,7 +181,7 @@ def main():
         print("Numbers can't judge looks. Make the --sheet, look at it, then show Wyatt.")
         sys.exit(1 if worse else 0)
     elif args.sheet:
-        sheet(root, *args.sheet, args.part)
+        sheet(root, *args.sheet, wanted=args.part)
         print(f"Saved {args.sheet[0]}")
     else:
         results = list(check(root))
