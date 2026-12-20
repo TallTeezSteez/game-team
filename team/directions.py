@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""What Wyatt wants now, and what not to use any more: one pinned GitHub issue, one row per part of the game.
+
+    .team/run.cmd directions.py                     show all of it
+    .team/run.cmd directions.py spells creatures    show only the parts with these words
+
+He gave a new direction? Put it here in the same turn, before you build it. NAME is your thread's name:
+    --set PART --by NAME --want "what he wants now" --not "what it replaces" --where "#90"
+    --add PART --by NAME --want "..."               a part that has no row yet. --not and --where are optional
+--new makes the page, once per game. How to use it is in .team/directions.md.
+"""
+import argparse
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import board  # noqa: E402
+from cleanup import git  # noqa: E402
+
+PART = "What Wyatt wants now"
+COLUMNS = ["Part", "What Wyatt wants now", "Don't use any more", "Said"]
+PAGE = board.Page("DIRECTIONS |", "What Wyatt wants now, and what it replaced", "directions.py", (PART,), {PART: COLUMNS},
+                  "--add, one part at a time")
+
+
+def rows(text):
+    return [(i, row) for i, row in board.table(text, PART) if len(row) == len(COLUMNS)]
+
+
+def part(text, name):
+    """The one row this name means, as (line number, cells), or None. The full name wins over a part of it."""
+    want = board.key(name)
+    if not want:
+        sys.exit("Name the part of the game")
+    found = [r for r in rows(text) if board.key(r[1][0]) == want] or [r for r in rows(text) if want in board.key(r[1][0])]
+    if len(found) > 1:
+        sys.exit(f"'{name}' could mean: {'; '.join(r[1][0] for r in found)}. Use more of its name.")
+    return found[0] if found else None
+
+
+def about(text, name):
+    found = part(text, name)
+    return board.row_text(found[1]) if found else ""
+
+
+def said(where):
+    return f"{datetime.now():%Y-%m-%d}" + (f", {board.cell(where)}" if where else "")
+
+
+def set_(text, name, want, replaced, where=None):
+    """A new direction for a part that has one. What it replaces has to be named, so nobody goes back to it."""
+    found = part(text, name)
+    if not found:
+        sys.exit(f"There is no row for '{name}'. The parts are: {'; '.join(row[0] for _, row in rows(text)) or 'none yet'}. "
+                 "If it's really a new part, use --add.")
+    line, row = found
+    if not replaced:
+        sys.exit(f"Say what not to use any more with --not. Keep what still holds from these.\nUntil now: {row[1]}\n"
+                 f"Already dropped: {row[2]}")
+    lines = text.split("\n")
+    lines[line] = board.row_text([row[0], board.cell(want), board.cell(replaced), said(where)])
+    return "\n".join(lines)
+
+
+def add(text, name, want, replaced=None, where=None):
+    found = part(text, name)
+    if found:
+        sys.exit(f"{found[1][0]} already has a row. Use --set to change it.\nNow: {found[1][1]}")
+    lines, start, end = board.span(text, PART)
+    last = max(i for i in range(start, end) if lines[i].strip().startswith("|"))
+    lines.insert(last + 1, board.row_text([board.cell(name), board.cell(want), board.cell(replaced) if replaced else "-", said(where)]))
+    return "\n".join(lines)
+
+
+def show(root, words):
+    page = board.need(root)
+    if not words:
+        print(f"{page['title']}\n{page['url']}\n\n{page['body']}")
+        return
+    hits = [row for _, row in rows(page["body"]) if any(board.key(word) in board.key(" ".join(row)) for word in words)]
+    if not hits:
+        sys.exit(f"Nothing about {' or '.join(words)}. The parts are: {'; '.join(row[0] for _, row in rows(page['body']))}")
+    for row in hits:
+        print(f"{row[0]}\n  Wants now: {row[1]}\n  Don't use: {row[2]}\n  Said: {row[3]}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("words", nargs="*", help="show only the parts with these words")
+    what = parser.add_mutually_exclusive_group()
+    what.add_argument("--set", metavar="PART")
+    what.add_argument("--add", metavar="PART")
+    what.add_argument("--new", action="store_true")
+    parser.add_argument("--by", metavar="NAME", default="", help="your thread's name")
+    parser.add_argument("--want", metavar="TEXT", help="what Wyatt wants now, close to his own words")
+    parser.add_argument("--not", dest="replaced", metavar="TEXT", help="what not to use any more")
+    parser.add_argument("--where", metavar="TEXT", help="the issue or page with the details")
+    args = parser.parse_args()
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    top = git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
+    if not top:
+        sys.exit("Run this inside the game's folder.")
+    root, by, name = Path(top), args.by.strip(), args.set if args.set is not None else args.add
+    if name is not None and (not 0 < len(by) <= 100 or not args.want):
+        parser.error("add --want, and --by with your thread's name")
+    board.PAGE = PAGE
+    if name is not None:
+        how = set_ if args.set is not None else add
+        board.change(root, by, lambda text: how(text, name, args.want, args.replaced, args.where), lambda text: about(text, name))
+    elif args.new:
+        board.new(root)
+    else:
+        show(root, args.words)
+
+
+if __name__ == "__main__":
+    main()
