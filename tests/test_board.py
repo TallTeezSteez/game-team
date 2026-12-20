@@ -162,7 +162,8 @@ class Board(unittest.TestCase):
         return self.hub.issues[5]["body"].replace("\r\n", "\n")
 
     def do(self, how, *args, by="A"):
-        board.change(self.game, by, lambda text: how(text, *args))
+        name = args[0] if how in (board.take, board.update, board.done) else None
+        board.change(self.game, by, lambda text: how(text, *args), name)
 
     def started(self):
         self.do(board.take, "**012** Cannons (#7)", "Cannon chat", "Started", "Model it", "job/cannons")
@@ -213,7 +214,8 @@ class Board(unittest.TestCase):
     def test_no_update_is_ever_lost_silently(self):
         """Rival saves land before every call to GitHub that each kind of save makes, alone and in pairs.
 
-        Every save that reported success has to be on the page at the end, or be named in a warning."""
+        Every save that reported success has to be on the page at the end, or be named in a warning. The one
+        exception is newer news about the same job from someone who had already read the older news."""
         start = board.take(self.body(), "**012** Walk (#90)", "Lead", "Started", "Go", "job/walk")
 
         def whole_page():
@@ -231,6 +233,9 @@ class Board(unittest.TestCase):
         ours = {
             "update": (lambda: self.do(board.update, "#90", "Lead", "Further", by="Lead"), has("Walk", 1, "Further"), "Further"),
             "take": (lambda: self.do(board.take, "Mine", "Lead", "a", "b", "job/mine", by="Lead"), has("Mine"), "job/mine"),
+            "pick up": (lambda: self.do(board.take, "#90", "New", "Taking over", None, None, "Lead", by="New"), has("Walk", 1, "Taking over"),
+                        "Taking over"),
+            "long name": (lambda: self.do(board.take, "Mine", "Lead", "a", "b", "job/mine", by="L" * 400), has("Mine"), "job/mine"),
             "done": (lambda: self.do(board.done, "012", "Lead", "#91", by="Lead"), lambda page: "#91" in page and not has("Walk")(page), "#91"),
             "save": (whole_page, has("Mine"), "job/mine"),
         }
@@ -240,12 +245,16 @@ class Board(unittest.TestCase):
             "same branch": (lambda: self.do(board.take, "Ropes", "D", "a", "b", "job/mine", by="D"), has("Ropes"), "| Ropes |"),
             "same job": (lambda: self.do(board.take, "Mine", "E", "c", "d", "job/other", by="E"), has("Mine", 4, "E"), "job/other"),
             "fills the page": (lambda: self.do(filler, by="F"), lambda page: "zzzz" in page, "zzzz"),
+            "owner's news": (lambda: self.do(board.update, "#90", "Lead", "Rigged", by="Lead"), has("Walk", 1, "Rigged"), "Rigged"),
             "question": (lambda: self.do(board.ask, "Is it good?", by="C"), lambda page: "Is it good?" in page, "Is it good?"),
         }
+
+        FIRST_READ = 2  # list the boards, then read the page
 
         def run(our, plan):
             """plan: {call number: rival}. Returns how many calls ours made, and whether anyone was warned."""
             self.hub, calls, busy, finished, warnings = FakeGitHub((5, "BOARD | Start here", start)), 0, False, [], []
+            replaced = set()  # words of older news that was read first
 
             def attempt(action, there, words):
                 try:
@@ -257,19 +266,25 @@ class Board(unittest.TestCase):
 
             def gh(root, *args, text=None):
                 nonlocal calls, busy
+                _, ours_there, our_words = ours[our]
                 if not busy:
                     calls += 1
                     if calls in plan:
-                        busy = True
+                        busy, read_ours, before = True, ours_there(self.body()), len(finished)
                         attempt(*rivals[plan[calls]])
                         busy = False
+                        if plan[calls] == "owner's news" and len(finished) > before:
+                            if calls <= FIRST_READ and our != "save":
+                                replaced.add("Rigged")
+                            if read_ours and our == "update":
+                                replaced.add(our_words)
                 return self.hub(root, *args, text=text)
 
             with mock.patch.object(board, "gh", gh), mock.patch("builtins.print"):
                 attempt(*ours[our])
             page, told = self.body(), " ".join(warnings)
             for there, words in finished:
-                self.assertTrue(there(page) or words in told, f"{our} with {plan} lost '{words}'\n{told}\n{page}")
+                self.assertTrue(there(page) or words in told or words in replaced, f"{our} with {plan} lost '{words}'\n{told}\n{page}")
             self.assertEqual(board.problems(page), [], (our, plan))
             return calls, bool(told)
 
@@ -282,6 +297,19 @@ class Board(unittest.TestCase):
                         for two in rivals:
                             if two != one:
                                 run(our, {first: one, second: two})
+
+    def test_whole_page_cannot_change_another_threads_job(self):
+        self.started()
+        for old, new in (("| Started |", "| Finished |"), ("| Cannon chat |", "| B |"), ("| **012** Cannons (#7) | Started | Model it | job/cannons | Cannon chat |\n", "")):
+            board.edit(self.game, self.copy)
+            self.copy.write_text(self.copy.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+            before = self.body()
+            self.assertIn("belongs to", self.stopped(board.save, self.game, self.copy, "B"))
+            self.assertEqual(self.body(), before)
+        board.edit(self.game, self.copy)
+        self.copy.write_text(self.copy.read_text(encoding="utf-8").replace("| Started |", "| Finished |"), encoding="utf-8")
+        board.save(self.game, self.copy, "Cannon chat")
+        self.assertIn("| Finished |", self.body())
 
     def test_update_keeps_the_owners_name(self):
         self.started()

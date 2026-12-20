@@ -194,7 +194,7 @@ def page_before(root, number, mine):
 
 
 def signed(text, by):
-    stamp = f"Last updated: {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z} by {cell(by)}"
+    stamp = f"Last updated: {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z} by {' '.join(by.split())}"
     return STAMP.sub(lambda _: stamp, tidy(text), count=1)
 
 
@@ -237,12 +237,18 @@ def give_back(root, base, live, theirs, by):
         clash((base, theirs), (live, newer))
 
 
-def change(root, by, how):
-    """Make one small change to the newest page. If another thread saved in between, make it again on top of theirs."""
+def change(root, by, how, name=None):
+    """Make one small change to the newest page. If another thread saved in between, make it again on top of theirs.
+
+    If theirs changed the same job (name), stop instead, so nobody writes over news they haven't read."""
     base = live = text = need(root)["body"]
+    seen = job(text, name) if name else None
     covered = False  # our save landed on theirs, which is now in text
     for _ in range(5):
         try:
+            now = job(text, name) if name else None
+            if seen and now and now[1] != seen[1]:
+                sys.exit(f"Not saved: {now[1][0]} changed while you were saving. Read its row, then try again.\n{row_text(now[1])}")
             page = ready(how(text), by)
         except SystemExit:  # every refusal comes from here, before anything is written
             if covered:  # theirs rules ours out, like a job or branch they just took
@@ -415,7 +421,12 @@ def save(root, path, by):
     if mine == before:
         print("Nothing changed, so nothing was saved.")
         return
-    saved, newer = put(root, before, ready(mine, by))
+    mine = ready(mine, by)
+    kept = [row for _, row in table(mine, "Doing now")]
+    for _, row in table(before, "Doing now"):
+        if len(row) == len(COLUMNS) and not same(row[4], by) and row not in kept:
+            mine_only(row, by)
+    saved, newer = put(root, before, mine)
     if newer is not None:
         if saved:  # it landed on top of theirs, so theirs goes back
             give_back(root, before, saved, newer, by)
@@ -478,14 +489,16 @@ def main():
     writes = any(value is not None for value in (args.take, args.update, args.done, args.ask, args.answered, args.goal, args.save))
     if writes and not by:
         parser.error("add --by with your thread's name")
+    if len(by) > 100:
+        parser.error("keep --by under 100 characters")
     if args.take is not None:
-        change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch, args.giver))
+        change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch, args.giver), args.take)
     elif args.update is not None:
-        change(root, by, lambda text: update(text, args.update, by, args.stands, args.next, args.branch))
+        change(root, by, lambda text: update(text, args.update, by, args.stands, args.next, args.branch), args.update)
     elif args.done is not None:
         if not args.where:
             parser.error("--done needs --where, like \"#12\", so anyone can see the proof")
-        change(root, by, lambda text: done(text, args.done, by, args.where, args.what))
+        change(root, by, lambda text: done(text, args.done, by, args.where, args.what), args.done)
     elif args.ask is not None:
         change(root, by, lambda text: ask(text, args.ask))
     elif args.answered is not None:

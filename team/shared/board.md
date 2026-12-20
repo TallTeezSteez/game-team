@@ -38,7 +38,7 @@ Run `python .team/board.py` with one of these. NAME is your thread's name, JOB i
 Don't start another todo, goal or status file. Write plain words, because Wyatt reads it too. A plan isn't done, and "built" isn't "tested". No passwords, keys or server addresses. Keep about five rows in Done.
 
 ## Bigger changes
-For Next, Watch out, or a new goal from Wyatt: `--edit <file outside the game>`, change only what's yours, then `--save <the same file> --by NAME`. If someone else saved in between, it stops and shows their change. Never paste over it. Something missing? On the board's GitHub page, **edited** at the top lists every earlier version.
+For Next, Watch out, or a new goal from Wyatt: `--edit <file outside the game>`, change only what's yours, then `--save <the same file> --by NAME`. It refuses a change to another thread's job. If someone else saved in between, it stops and shows their change. Never paste over it. Something missing? On the board's GitHub page, **edited** at the top lists every earlier version.
 
 ## The first one
 `python .team/board.py --new` makes and pins this page. Fill it from the open issues, pull requests, branches and the latest threads, not from memory.
