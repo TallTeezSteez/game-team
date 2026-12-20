@@ -20,7 +20,7 @@ The owner keeps building while testing happens beside it. He never waits for a c
 Several small changes in one message? One build for all of them. Text, plans and 3D work can go on while a build runs.
 
 ## Check lane
-1. Open one pull request from `play` to the main version. Put it on the board: `--take "Batch check DATE" --branch play`. Freeze one build and test that, not the checkout, so building can go on.
+1. Open one pull request from `play` to the main version. Put it on the board: `--take "Batch check DATE" --branch play`. Freeze one build and test that, not the checkout, so building can go on. Put a `keep.txt` in its folder until the batch is merged.
 2. Scripts first, shortest first. Then one tester for the whole batch. A reviewer only if it holds a large job, and only for that job.
 3. **His next request comes first.** Both need the build PC? Stop after the check that's running, write down in the pull request what passed at which commit, and go on later.
 4. A problem goes to Doing now as a job for `play`. After the fix, run only what failed and what the fix could have broken.
@@ -33,3 +33,6 @@ Code, approved art and the board. Pushing those is free. What runs out is the bi
 - **Play builds** go over the home network. Use a GitHub release only for someone outside the home.
 - **Proof pictures and films** stay in `Saved/` on the build PC. Show them in the thread. A pull request gets three small JPGs at most, and never a film.
 - **Big art files** are committed once per finished step, not per try.
+
+## Old builds clean themselves up
+Every build leaves gigabytes behind, and quick builds come many times a day. So the quick command marks its own build folders, keeps the newest three and removes its older ones after a build is sent. It never touches a checked build, one with a `keep.txt`, or a folder it didn't mark. The home folder keeps five, the launcher one older build. Everything else that piles up is on the `team-cleanup` list, which the weekly tidy shows the owner.

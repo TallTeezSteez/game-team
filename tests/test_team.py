@@ -223,6 +223,15 @@ class Cleanup(GameCase):
         git(self.game, "add", ".")
         self.assertEqual(cleanup.duplicates(self.game)[0][1], ["a.bin", "b.bin"])
 
+    def test_names_big_folders_in_saved(self):
+        self.put("Saved/Flight/Builds/a.zip", "z" * 500)
+        self.put("Saved/Flight/small.txt")
+        self.put("Saved/Photos/loose.png", "z" * 400)
+        self.put("Saved/SaveGames/me.sav", "z" * 900)
+        with mock.patch.object(cleanup, "PILE", 300):
+            found = {text.split(":")[0]: number for number, text in cleanup.saved_piles(self.game)}
+        self.assertEqual(found, {"Saved/Flight/Builds": 500, "Saved/Photos": 400})
+
     def test_report_changes_nothing(self):
         self.put("Saved/Logs/old.log", days_old=30)
         self.put("one.txt")
