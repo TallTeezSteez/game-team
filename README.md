@@ -30,6 +30,7 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | "Show me the board" | The goal, what's being done, what's next, what's waiting on me and what's done |
 | "Show me my directions" | What I want now for each part of the game, and what not to use any more |
 | "Make another version of this model" | A variation that starts from the approved one, with both side by side |
+| "I need a new character, a blacksmith" | Eight numbered faces in our style that nobody in the game has yet. I pick a number, and it gets built at full quality |
 | "Find us a better way to do sails" | The tool scout brings back one pick, with cost and licence |
 | `/team-style` | Helps me pick an art style, mood and game type, and shows a test scene first |
 | "How much usage is left?" | Codex's numbers right away. For Claude, I type `/usage-limits` |
@@ -91,6 +92,14 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 - **I never wait for tests.** Changes reach my gaming PC in a quick build over the home network. The full checks run later, for a whole batch at once.
 - **One thing is built at a time** by default.
 - **Every game gets a pause and test menu** early: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest of the menu is fitted to the kind of game.
+
+## What changed in 1.9
+
+**[Our people](team/shared/people.md):** each game has one page that remembers what I like and don't like in its characters, who is already in the cast, and which faces I picked. A new person shares the look and gets different bones, skin, age and hair. The `team-person` skill shows eight faces at once, and I pick by number.
+
+**[MetaHuman by script](team/shared/metahuman.md):** the steps for a full-quality person with real skin, real eyes and a moving face, instead of a copy of the preview.
+
+**[Tools for models](team/shared/original-art.md):** MetaHuman, Blender and Unreal each do what they're best at, in the background or through MCP, to save usage. No new subscriptions.
 
 ## What changed in 1.7
 

@@ -13,7 +13,7 @@ The usual steps for each kind of job. Search for the one you need. Skip a step t
 | **Rocks, plants, sets** | One script that makes many (S) > 5 to 8 versions > placement script (S) > speed (S) | No repeats seen, speed table |
 | **Place or scene** | Big shapes > light > medium shapes > ground and plants > small props | Same camera before and after, speed table |
 | **Water, weather, sky** | Test map > cheap version > full version near the camera > main level | Calm, storm, noon, sunset, night; speed table |
-| **Character** | Face and body base > outfit > fit > movement > cloth | Walk, run, slope, turn; 1 picture |
+| **New person** | `team-person` > sheet of 8 faces (S) > he picks a number > full MetaHuman build (S) > outfit in Blender (S) > fit > movement > cloth | Good enough up close (`.team/people.md`); walk, run, slope, turn; 1 picture beside an approved person; speed table |
 | **Animation** | Timing in rough > Lead okays it > polish > hook up events | Seen in Play at normal speed |
 | **Effect or sound** | List the events > simplest version > layers > mix or limits | Triggers every time; the owner listens or looks |
 | **Menu or HUD** | List what must be shown > sketch > okay > build | 1440p and 1080p, long text, empty list |
