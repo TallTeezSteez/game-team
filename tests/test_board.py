@@ -232,6 +232,7 @@ class Board(unittest.TestCase):
         page = self.body()
         for old, new in (("| Job |", "```\n| Job |"), ("| Job |", "<!--\n| Job |"), ("| Job |", "<Details>\n\n| Job |"), ("| **012**", "    | **012**")):
             self.assertIn("would hide rows", " ".join(board.problems(page.replace(old, new, 1))))
+        self.assertEqual(board.problems(page + "\nUse `gh issue edit 5 --body-file <file>` at <60 fps.\n"), [])
 
     def test_two_boards_stop(self):
         self.use(FakeGitHub((5, "BOARD | a", ""), (6, "BOARD | b", "")))

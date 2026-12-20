@@ -161,7 +161,7 @@ def problems(text):
         found.append(f"It's {size:,} characters, over {LIMIT:,}. Move details to each job's own issue")
     if SECRET.search(text):
         found.append("It looks like it holds a key or password")
-    if re.search(r"^\s*(?:```|~~~)|<[a-z/!]|^(?: {4}|\t)\s*\|", text, re.M | re.I):
+    if re.search(r"^\s*(?:```|~~~)|<[a-z/!]|^(?: {4}|\t)\s*\|", re.sub(r"(?<!`)`[^`\n]+`(?!`)", "", text), re.M | re.I):
         found.append("Code blocks, HTML tags and indented tables would hide rows on GitHub. Take them out")
     if found:
         return found
