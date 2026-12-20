@@ -39,6 +39,7 @@ The scripts in order with the exact commands, the settings that matter, the tool
  "parts": {"Hat": {"triangles": 0, "detail": 0, "materials": 0, "texture": 0, "uv": true, "size_cm": [0, 0, 0]}}}
 ```
 
+- **Model:** the file that opens with its colours. Make one `--sheet` and look: an `.fbx`, or a `.blend` saved for export, can come back plain white.
 - **Files:** everything needed to open and change the model: the editable file, its exports, textures and measurements. Keep them in a versioned folder under `ArtSource`, with Git LFS. Files that can't go in Git are listed too, with where they and their second copy are.
 - **`.team/run.cmd model_book.py`** checks every page: are the files there, and unchanged? FIX means an approved file changed or is gone. Restore it; never approve by overwriting.
 - The row in `.team/run.cmd directions.py` names the version to use now. The book can hold older approved models too.

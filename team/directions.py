@@ -29,13 +29,13 @@ def rows(text):
 
 
 def part(text, name):
-    """The one row this name means, as (line number, cells), or None. The full name wins over a part of it."""
+    """The row with exactly this name, as (line number, cells), or None. Close is not enough: it could change the wrong one."""
     want = board.key(name)
     if not want:
         sys.exit("Name the part of the game")
-    found = [r for r in rows(text) if board.key(r[1][0]) == want] or [r for r in rows(text) if want in board.key(r[1][0])]
+    found = [row for row in rows(text) if board.key(row[1][0]) == want]
     if len(found) > 1:
-        sys.exit(f"'{name}' could mean: {'; '.join(r[1][0] for r in found)}. Use more of its name.")
+        sys.exit(f"Two rows are called {found[0][1][0]}. Put them together on the page first.")
     return found[0] if found else None
 
 
@@ -52,7 +52,7 @@ def set_(text, name, want, replaced, where=None):
     """A new direction for a part that has one. What it replaces has to be named, so nobody goes back to it."""
     found = part(text, name)
     if not found:
-        sys.exit(f"There is no row for '{name}'. The parts are: {'; '.join(row[0] for _, row in rows(text)) or 'none yet'}. "
+        sys.exit(f"There is no row called '{name}'. The parts are: {'; '.join(row[0] for _, row in rows(text)) or 'none yet'}. "
                  "If it's really a new part, use --add.")
     line, row = found
     if not replaced:

@@ -1,0 +1,74 @@
+import io
+import sys
+from contextlib import redirect_stdout
+from unittest import mock
+
+from test_board import FakeGitHub, WithHub, board
+from test_team import install
+import directions
+
+
+class Directions(WithHub):
+    """Same fake GitHub as the board, with the directions page beside it."""
+
+    def setUp(self):
+        super().setUp()
+        page = mock.patch.object(board, "PAGE", directions.PAGE)
+        page.start()
+        self.addCleanup(page.stop)
+        self.use(FakeGitHub((5, "BOARD | Start here", "the board"), (6, "DIRECTIONS | What Wyatt wants now", board.template())))
+
+    def run_it(self, *words):
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["directions.py", *words]), mock.patch.object(directions, "git", return_value=str(self.game)), \
+                redirect_stdout(out):
+            directions.main()
+        return out.getvalue()
+
+    def rows(self):
+        return [row for _, row in directions.rows(self.hub.issues[6]["body"])]
+
+    def test_the_guide_and_script_are_installed_and_the_page_is_good(self):
+        self.assertTrue({".team/directions.py", ".team/directions.md"} <= set(install.build()))
+        self.assertEqual(board.problems(board.template()), [])
+
+    def test_a_new_direction_replaces_the_old_one_and_names_it(self):
+        self.run_it("--add", "Hat", "--by", "A", "--want", "Tall and pointed")
+        self.assertEqual(self.rows()[0][:3], ["Hat", "Tall and pointed", "-"])
+        told = self.stopped(self.run_it, "--set", "hat", "--by", "A", "--want", "Crystal plume")
+        self.assertIn("Until now: Tall and pointed", told)
+        self.run_it("--set", "hat", "--by", "A", "--want", "Crystal plume", "--not", "The plain tall one", "--where", "#9")
+        self.assertEqual(len(self.rows()), 1)
+        self.assertEqual(self.rows()[0][:3], ["Hat", "Crystal plume", "The plain tall one"])
+        self.assertRegex(self.rows()[0][3], r"^\d{4}-\d\d-\d\d, #9$")
+        self.assertEqual(self.hub.issues[5]["body"], "the board")
+
+    def test_only_the_exact_part_changes(self):
+        self.run_it("--add", "Hat colours", "--by", "A", "--want", "Navy")
+        told = self.stopped(self.run_it, "--set", "Hat", "--by", "A", "--want", "Red", "--not", "Navy")
+        self.assertIn("The parts are: Hat colours", told)
+        self.run_it("--add", "Hat", "--by", "A", "--want", "Tall")
+        self.assertIn("already has a row", self.stopped(self.run_it, "--add", "**hat**", "--by", "A", "--want", "Short"))
+        self.assertEqual([row[1] for row in self.rows()], ["Navy", "Tall"])
+
+    def test_looking_finds_every_part_with_the_word(self):
+        self.run_it("--add", "Hat", "--by", "A", "--want", "Tall")
+        self.run_it("--add", "Shop", "--by", "A", "--want", "Sells hats", "--not", "Flat props")
+        both = self.run_it("hat")
+        self.assertIn("Tall", both)
+        self.assertIn("Don't use: Flat props", both)
+        self.assertIn("The parts are: Hat; Shop", self.stopped(self.run_it, "boats"))
+        self.assertIn("Sells hats", self.run_it())
+
+    def test_two_threads_at_once_both_keep_their_direction(self):
+        self.hub.before_edit = lambda text: directions.add(board.tidy(text), "Boat", "Blue sails")
+        self.run_it("--add", "Hat", "--by", "A", "--want", "Tall")
+        self.assertEqual({row[0] for row in self.rows()}, {"Boat", "Hat"})
+
+    def test_new_makes_one_page_and_no_second(self):
+        self.assertIn("already has one", self.stopped(self.run_it, "--new"))
+        self.use(FakeGitHub((5, "BOARD | Start here", "the board")))
+        self.assertIn("directions.py --new", self.stopped(self.run_it))
+        self.assertIn("--add, one part at a time", self.run_it("--new"))
+        self.assertTrue(self.hub.issues[9]["title"].startswith("DIRECTIONS |"))
+        self.assertEqual(self.hub.pinned, [9])

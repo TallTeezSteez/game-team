@@ -63,7 +63,7 @@ class FakeGitHub:
         self.pages[number].insert(0, self.issues[number]["body"])
 
 
-class Board(unittest.TestCase):
+class WithHub(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -82,15 +82,17 @@ class Board(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def add_rows(self, path, *rows):
-        line = "|---|---|---|---|---|\n"
-        text = path.read_text(encoding="utf-8")
-        path.write_text(text.replace(line, line + "".join(ROW.format(*row) for row in rows), 1), encoding="utf-8")
-
     def stopped(self, what, *args):
         with self.assertRaises(SystemExit) as stop:
             what(*args)
         return str(stop.exception)
+
+
+class Board(WithHub):
+    def add_rows(self, path, *rows):
+        line = "|---|---|---|---|---|\n"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace(line, line + "".join(ROW.format(*row) for row in rows), 1), encoding="utf-8")
 
     def test_installer_puts_the_guide_beside_the_script(self):
         self.assertTrue({".team/board.py", ".team/board.md"} <= set(install.build()))
