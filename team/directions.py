@@ -128,6 +128,8 @@ def main():
     if name is not None and (not 0 < len(by) <= 100 or not args.want):
         parser.error("add --want, and --by with your thread's name")
     board.PAGE = PAGE
+    if any("|" in text for text in (name, args.want, args.replaced, args.where) if text):
+        sys.exit("The page is a table, so it can't hold a |. Say it in words. Nothing is saved.")
     if name is not None:
         given = (name, args.want, args.replaced, args.where)
         board.change(root, by, lambda text: set_(text, *given, args.drop) if args.set is not None else add(text, *given),

@@ -69,6 +69,13 @@ class Directions(WithHub):
         self.run_it("--set", "Hat", "--by", "A", "--want", now + " Small.", "--not", "Felt. Keep blue")
         self.assertEqual(self.rows()[0][1], now + " Small.")
 
+    def test_a_text_the_table_cannot_hold_is_refused_not_changed(self):
+        self.run_it("--add", "Hat", "--by", "A", "--want", "Wool/felt")
+        for words in ("--want", "Wool|felt", "--not", "Silk"), ("--want", "Wool/felt", "--not", "Silk|tin"):
+            self.assertIn("can't hold a |", self.stopped(self.run_it, "--set", "Hat", "--by", "A", *words))
+        self.assertIn("can't hold a |", self.stopped(self.run_it, "--add", "Cap|hood", "--by", "A", "--want", "Wool"))
+        self.assertEqual([row[:3] for row in self.rows()], [["Hat", "Wool/felt", "-"]])
+
     def test_only_the_exact_part_changes(self):
         self.run_it("--add", "Hat colours", "--by", "A", "--want", "Navy")
         told = self.stopped(self.run_it, "--set", "Hat", "--by", "A", "--want", "Red", "--not", "Navy")
