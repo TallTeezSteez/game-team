@@ -8,7 +8,7 @@ For every agent, on every side. The game's own `AGENTS.md` wins where it differs
 - Work on the card's branch, inside its folders. Commit finished steps. Check the branch before pushing.
 - Finished your part? `python .team/board.py --note JOB "what's done, commit, what wasn't tested"`, with JOB from your card. The Lead updates the board from it. Read-only roles put it in their answer.
 - Builders finish with `python .team/precheck.py --allow <your folders>` and fix what it finds.
-- On Windows run these scripts as `.team\run.cmd precheck.py ...`. It finds a Python when `python` isn't there. Need Blender, Unreal or another program? `check_setup.py` prints where each one is. Can't reach something your card needs? Say so in your answer; don't install it or work around it.
+- On Windows run these scripts as `.team/run.cmd precheck.py ...`. It finds a Python when `python` isn't there. Need Blender, Unreal or another program? `check_setup.py` prints where each one is. Can't reach something your card needs? Say so in your answer; don't install it or work around it.
 
 ## Your answer, 150 words at most
 - **Result:** done, partly done, or stuck
