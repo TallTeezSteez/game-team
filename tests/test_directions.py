@@ -57,7 +57,9 @@ class Directions(WithHub):
         both = self.run_it("hat")
         self.assertIn("Tall", both)
         self.assertIn("Don't use: Flat props", both)
-        self.assertIn("The parts are: Hat; Shop", self.stopped(self.run_it, "boats"))
+        self.run_it("--add", "Boots", "--by", "A", "--want", "Ones that fit")
+        self.assertNotIn("Boots", self.run_it("hat"))
+        self.assertIn("The parts are: Hat; Shop; Boots", self.stopped(self.run_it, "boats"))
         self.assertIn("Sells hats", self.run_it())
 
     def test_two_threads_at_once_both_keep_their_direction(self):

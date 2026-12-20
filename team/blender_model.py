@@ -11,12 +11,14 @@ TURNS = (0, 45, 90, 180)
 
 
 def load(path):
-    """The mesh objects of a model file, brought into this empty scene."""
-    before = set(bpy.data.objects)
+    """The mesh objects of a model file, brought into this empty scene, and the size of its units in metres."""
+    before, unit = set(bpy.data.objects), 1.0
     kind = Path(path).suffix.lower()
     if kind == ".blend":
         with bpy.data.libraries.load(path, link=False) as (there, here):
-            here.objects = there.objects
+            here.objects, here.scenes = there.objects, there.scenes[:1]
+        if here.scenes:  # some files count in centimetres
+            unit = here.scenes[0].unit_settings.scale_length
         for item in here.objects:
             if item and item.name not in bpy.context.scene.collection.objects:
                 bpy.context.scene.collection.objects.link(item)
@@ -31,7 +33,7 @@ def load(path):
         item.hide_viewport = item.hide_render = False
         item.hide_set(False)
     bpy.context.view_layer.update()
-    return meshes
+    return meshes, unit
 
 
 def part_name(item):
@@ -58,9 +60,10 @@ def box(items):
 
 
 def measure(path):
-    unit = bpy.context.scene.unit_settings.scale_length * 100  # to centimetres
+    meshes, unit = load(path)
+    unit *= 100  # to centimetres
     graph, found = bpy.context.evaluated_depsgraph_get(), {}
-    for item in load(path):
+    for item in meshes:
         graph.update()
         ready = item.evaluated_get(graph)
         mesh = ready.to_mesh()
@@ -93,7 +96,8 @@ def sheet(order):
     """The models in one picture: same camera, same light, seen from four sides."""
     scene, groups = bpy.context.scene, []
     for row in order["rows"]:
-        items = [item for item in load(row["file"]) if part_name(item) in row["parts"]]
+        meshes, unit = load(row["file"])
+        items = [item for item in meshes if part_name(item) in row["parts"]]
         if len({part_name(item) for item in items}) != len(set(row["parts"])):
             raise SystemExit(f"{row['file']} doesn't have all of: {', '.join(row['parts'])}")
         low, high = box(items)
@@ -101,17 +105,17 @@ def sheet(order):
         for item in items:
             group.objects.link(item)
         group.instance_offset = [(a + b) / 2 for a, b in zip(low, high)]
-        groups.append((row["label"], group, [b - a for a, b in zip(low, high)]))
+        groups.append((row["label"], group, [(b - a) * unit for a, b in zip(low, high)], unit))
     for item in list(scene.collection.objects):
         scene.collection.objects.unlink(item)
-    reach = max(math.hypot(size[0], size[1]) for _, _, size in groups) * 1.15
-    tall = max(size[2] for _, _, size in groups) * 1.35
+    reach = max(math.hypot(size[0], size[1]) for _, _, size, _ in groups) * 1.15
+    tall = max(size[2] for _, _, size, _ in groups) * 1.35
     white = emission("Label", (1, 1, 1, 1))
-    for line, (label, group, _) in enumerate(groups):
+    for line, (label, group, _, unit) in enumerate(groups):
         for place, turn in enumerate(TURNS):
             stand = bpy.data.objects.new(label, None)
             stand.instance_type, stand.instance_collection = "COLLECTION", group
-            stand.matrix_world = Matrix.Translation((place * reach, 0, -line * tall)) @ Matrix.Rotation(math.radians(turn), 4, "Z")
+            stand.matrix_world = Matrix.Translation((place * reach, 0, -line * tall)) @ Matrix.Rotation(math.radians(turn), 4, "Z") @ Matrix.Scale(unit, 4)
             scene.collection.objects.link(stand)
         words = bpy.data.curves.new(label, "FONT")
         words.body, words.size = label, tall * 0.08

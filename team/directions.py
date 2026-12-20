@@ -10,6 +10,7 @@ He gave a new direction? Put it here in the same turn, before you build it. NAME
 --new makes the page, once per game. How to use it is in .team/directions.md.
 """
 import argparse
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -78,7 +79,8 @@ def show(root, words):
     if not words:
         print(f"{page['title']}\n{page['url']}\n\n{page['body']}")
         return
-    hits = [row for _, row in rows(page["body"]) if any(board.key(word) in board.key(" ".join(row)) for word in words)]
+    wanted = re.compile("|".join(rf"\b{re.escape(board.key(word))}" for word in words))  # "hat" finds hats, not "that"
+    hits = [row for _, row in rows(page["body"]) if wanted.search(board.key(" ".join(row)))]
     if not hits:
         sys.exit(f"Nothing about {' or '.join(words)}. The parts are: {'; '.join(row[0] for _, row in rows(page['body']))}")
     for row in hits:
