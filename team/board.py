@@ -130,7 +130,7 @@ def same(one, other):
 
 
 REFS = r"(?:(?:pr |pull request |pull )?#\d+(?:,? and |, ?| & ?)?)+"
-OTHERS = re.compile(r"\b(?:after|block\w*|depend\w*|until|wait\w*)\b")
+OTHERS = re.compile(r"\b(?:blocked by|depends on|waits for|waiting for)\b|[,;:(] ?(?:after|until)\b")
 
 
 def own_issues(title):
@@ -406,6 +406,8 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
         if mentions:
             sys.exit(f"Next mentions {name}:\n" + "\n".join(mentions) + "\nIf one of these is the job, use its number or name "
                      "from there. If it's another job, leave the issue number out of its name.")
+        if re.fullmatch(r"#?\d+", key(name)):
+            sys.exit(f"{name} isn't on the board yet. Start it with its name too, like \"Sails ({name})\".")
     title = cell(name)
     if queued:  # it isn't waiting in Next any more
         if len(key(name).split(" ")) == 1:

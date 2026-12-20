@@ -234,6 +234,17 @@ class Board(unittest.TestCase):
             self.assertIn("isn't under", self.stopped(board.done, page, "#85", "A", "#99"))
         self.hub.write(5, page.replace("Engine PR #85", "Tiles (blocked by #85)"))
         self.assertIn("no issue", self.stopped(board.note, self.game, "Tiles", "x"))
+        for title in "Block placement (#85)", "Wait animation (#85)", "Dependable ropes (#85)", "Look after the lamps (#85)":
+            page = board.take(self.body(), title, "A", "a", "b", "job/block")
+            self.assertIn("belongs to", self.stopped(board.take, page, "#85", "B", "a", "b", "job/other"))
+            self.assertNotIn("job/block", board.done(page, "#85", "A", "#99"))
+            self.hub.write(5, page)
+            with mock.patch("builtins.print"):
+                board.note(self.game, title, "x")
+            self.assertEqual(self.hub.comments[-1][0], 85)
+            self.use(FakeGitHub((5, "BOARD | Start here", board.template())))
+        for number in "#77", "77":
+            self.assertIn("its name too", self.stopped(board.take, self.body(), number, "A", "a", "b", "job/77"))
         for title in "**011** Shops, pages (#85, #86, PR #93)", "#85 and #86 Shops", "Shops #85, #86":
             self.assertEqual(board.own_issues(title), ["85", "86"], title)
 
