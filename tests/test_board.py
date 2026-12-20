@@ -274,6 +274,9 @@ class Board(unittest.TestCase):
             if name != "job/sails" and name != "#7":
                 waiting = self.body().replace("1. The next job.", "1. **012** Sails (#7). After 011.")
                 self.assertNotIn("After 011", board.take(waiting, name, "A", "a", "b", "job/sails"))
+                taken = board.take(waiting, name, "A", "a", "b", "job/sails")
+                self.assertIn("| **012** Sails (#7) | a |", taken)
+                self.assertIn("belongs to", self.stopped(board.take, taken, "**012** Sails (#7)", "B", "a", "b", "job/other"))
 
     def test_rows_cannot_be_hidden(self):
         self.started()

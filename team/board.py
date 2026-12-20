@@ -414,9 +414,8 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
         if re.fullmatch(r"#?\d+", key(name)):
             sys.exit(f"{name} isn't on the board yet. Start it with its name too, like \"Sails ({name})\".")
     title = cell(name)
-    if queued:  # it isn't waiting in Next any more
-        if len(key(name).split(" ")) == 1:
-            title = cell(title_of(queued[0][1]))
+    if queued:  # it isn't waiting in Next any more, and keeps its whole name with the number and the issue
+        title = cell(title_of(queued[0][1]))
         del lines[queued[0][0]]
         numbered = [i for i in range(start, end - 1) if re.match(r"\d+\. ", lines[i])]
         for count, i in enumerate(numbered, 1):
