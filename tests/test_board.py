@@ -228,13 +228,13 @@ class Board(unittest.TestCase):
             told = self.stopped(board.take, start, name, "A", "a", "b", "job/85")
             self.assertIn("2. Lamps (#85). After #20.", told)
         self.assertIn("| Lamps (#85) |", board.take(start, "Lamps", "A", "a", "b", "job/85"))
-        for title in "Tiles (blocked by #85)", "Tiles, after Lamps (#85)", "Tiles waiting for #85", "Engine PR #85":
+        for title in "Tiles (blocked by #85)", "Bridge blocked on #85", "Lantern polish after #85", "Sails #85", "Engine PR #85":
             page = board.take(self.body(), title, "A", "a", "b", "job/tiles")
             self.assertEqual(board.own_issues(title), [], title)
             self.assertIn("isn't under", self.stopped(board.done, page, "#85", "A", "#99"))
         self.hub.write(5, page.replace("Engine PR #85", "Tiles (blocked by #85)"))
         self.assertIn("no issue", self.stopped(board.note, self.game, "Tiles", "x"))
-        for title in "Block placement (#85)", "Wait animation (#85)", "Dependable ropes (#85)", "Look after the lamps (#85)":
+        for title in "Block placement (#85)", "Wait animation (#85)", "Waiting for ferry animation (#85)", "Look after the lamps (#85)":
             page = board.take(self.body(), title, "A", "a", "b", "job/block")
             self.assertIn("belongs to", self.stopped(board.take, page, "#85", "B", "a", "b", "job/other"))
             self.assertNotIn("job/block", board.done(page, "#85", "A", "#99"))
@@ -245,7 +245,7 @@ class Board(unittest.TestCase):
             self.use(FakeGitHub((5, "BOARD | Start here", board.template())))
         for number in "#77", "77":
             self.assertIn("its name too", self.stopped(board.take, self.body(), number, "A", "a", "b", "job/77"))
-        for title in "**011** Shops, pages (#85, #86, PR #93)", "#85 and #86 Shops", "Shops #85, #86":
+        for title in "**011** Shops, pages (#85, #86, PR #93)", "Shops (#85 and #86), after #20":
             self.assertEqual(board.own_issues(title), ["85", "86"], title)
 
     def test_rows_cannot_be_hidden(self):

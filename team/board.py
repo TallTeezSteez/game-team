@@ -130,16 +130,14 @@ def same(one, other):
 
 
 REFS = r"(?:(?:pr |pull request |pull )?#\d+(?:,? and |, ?| & ?)?)+"
-OTHERS = re.compile(r"\b(?:blocked by|depends on|waits for|waiting for)\b|[,;:(] ?(?:after|until)\b")
 
 
 def own_issues(title):
-    """The job's own issue numbers: at the start, in brackets or at the end. Not pull requests, or issues it waits for."""
-    title = key(title)
-    found = re.search(rf"^{REFS}|\({REFS}\)|{REFS}$", title)
-    if not found or OTHERS.search(title[:found.start()]):
-        return []
-    return re.findall(r"(?<!pr )(?<!pull request )(?<!pull )#(\d+)", found.group())
+    """The job's own issue numbers: the ones in brackets with nothing else, like (#12) or (#12, PR #15), without the PRs.
+
+    Any other number is only mentioned. The wording around it is never used to guess."""
+    found = re.search(rf"\({REFS}\)", key(title))
+    return re.findall(r"(?<!pr )(?<!pull request )(?<!pull )#(\d+)", found.group()) if found else []
 
 
 def job(text, name):
@@ -488,9 +486,9 @@ def goal(text, words):
 def note(root, name, what):
     _, row = must_have(need(root)["body"], name)
     issues = own_issues(row[0])
-    issues = [number for number in issues if number in own_issues(name)] or issues
+    issues = [number for number in issues if key(name) == f"#{number}"] or issues
     if len(issues) != 1:
-        sys.exit(f"{row[0]} has {len(issues) or 'no'} issue numbers. "
+        sys.exit(f"{row[0]} has {len(issues) or 'no'} issue numbers in brackets. "
                  + ("Use the right one, like --note \"#12\"." if issues else "Give your report to the Lead."))
     if SECRET.search(what):
         sys.exit("That looks like it holds a key or password")
