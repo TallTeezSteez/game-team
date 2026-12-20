@@ -108,18 +108,19 @@ def need(root):
 
 # Reading the page
 
-def named(words):
-    """A pattern for a heading. Where ours says "the owner", a game's page may use the owner's name instead."""
-    return re.escape(words).replace(re.escape("the owner"), r"(?:the owner|[^\W\d_]+)")
+def heads(text, name):
+    """(line number, heading) for each time this part starts. Where ours says "the owner", a page may use a name instead."""
+    pattern = re.escape(f"## {name}").replace(re.escape("the owner"), r"(?:the owner|[^\W\d_]+)")
+    return [(i, line.rstrip()[3:]) for i, line in enumerate(text.split("\n")) if re.fullmatch(pattern, line.rstrip())]
 
 
 def span(text, name):
     """Where a part's lines start and end in text.split('\\n')."""
     lines = text.split("\n")
-    heads = [i for i, line in enumerate(lines) if re.fullmatch(f"## {named(name)}", line.rstrip())]
-    if not heads:
-        sys.exit(f"The board has no '## {name}' part")
-    start = heads[0] + 1
+    found = heads(text, name)
+    if len(found) != 1:
+        sys.exit(f"The page needs one '## {name}' part, and has {len(found) or 'none'}")
+    start = found[0][0] + 1
     end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ") or lines[i].rstrip() == "---"), len(lines))
     return lines, start, end
 
@@ -193,7 +194,8 @@ def must_have(text, name):
 
 def problems(text):
     """Why this text can't be the board. An empty list means it's fine."""
-    found = [f"The part called '## {part}' is missing" for part in PAGE.parts if not re.search(rf"^## {named(part)}[ \t]*$", text, re.M)]
+    found = [f"The part called '## {part}' is missing" for part in PAGE.parts if not heads(text, part)]
+    found += [f"The part called '## {part}' is there more than once. Put them together" for part in PAGE.parts if len(heads(text, part)) > 1]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
     size = len(STAMP.sub("", text))
@@ -208,7 +210,8 @@ def problems(text):
     for part, columns in PAGE.tables.items():
         lines, start, end = span(text, part)
         bars = [line.strip() for line in lines[start:end] if line.strip().startswith("|")]
-        if columns and (not bars or not re.fullmatch(named(row_text(columns)), row_text(cells(bars[0])))):
+        columns = columns and [heads(text, part)[0][1] if column == part else column for column in columns]  # with the same name
+        if columns and (not bars or cells(bars[0]) != columns):
             found.append(f"The {part} table needs these columns: {', '.join(columns)}")
         if len(bars) < 2 or not re.fullmatch(r"\|(\s*:?-+:?\s*\|)+", bars[1]):
             found.append(f"The {part} table lost its heading or the |---| line under it")

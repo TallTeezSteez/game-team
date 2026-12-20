@@ -39,6 +39,17 @@ class Directions(WithHub):
         self.assertEqual(self.rows()[0][:3], ["Hat", "Blue feather", "Tall and pointed"])
         self.assertIn("## What Sam wants now\n\n| Part | What Sam wants now |", board.tidy(self.hub.issues[6]["body"]))
         self.assertIn("Blue feather", self.run_it("hat"))
+        for wrong in "| What Kim wants now |", "| What the owner wants now |":
+            self.hub.write(6, board.template().replace("the owner wants", "Sam wants").replace("| What Sam wants now |", wrong))
+            self.assertIn("needs these columns: Part, What Sam wants now,",
+                          self.stopped(self.run_it, "--add", "Hat", "--by", "A", "--want", "Tall"))
+
+    def test_a_second_list_of_directions_is_refused(self):
+        table = board.template().split("## ")[1]
+        self.hub.write(6, board.template() + "\n## " + table.replace("the owner wants", "Sam wants"))
+        before = self.hub.issues[6]["body"]
+        self.stopped(self.run_it, "--add", "Hat", "--by", "A", "--want", "Tall")
+        self.assertEqual(self.hub.issues[6]["body"], before)
 
     def test_a_new_direction_replaces_the_old_one_and_names_it(self):
         self.run_it("--add", "Hat", "--by", "A", "--want", "Tall and pointed")
