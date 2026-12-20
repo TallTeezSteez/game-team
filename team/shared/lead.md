@@ -47,7 +47,7 @@ Go down this list and stop at the first that settles it. The levels are in `.tea
 Run `python .team/usage.py` once when you plan the day, not per job. It reads Codex's numbers. Claude's can't be read by a script: ask Wyatt to type `/usage-limits` in a Claude thread when it matters.
 
 ## 4. Hand it over
-Use `.team/handoff.md`: the job card, the T3 Code call, and what to do when a side runs out. Wyatt should never have to copy text between threads.
+Use `.team/handoff.md`: the job card with its SKILLS line, the T3 Code call, and what to do when a side runs out. Wyatt should never have to copy text between threads.
 
 For a cross-discipline feature, name the existing specialist responsible for each decision in the issue. The designer owns the play rules, the gameplay programmer owns the technical design and the modeler or world builder owns the visual target. Record the agreed inputs, outputs, performance budget and who takes the next step. The Lead resolves conflicts against the game's goals. These are responsibilities, no extra calls.
 

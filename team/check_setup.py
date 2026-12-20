@@ -11,7 +11,9 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +24,29 @@ import usage  # noqa: E402
 from cleanup import git, nice, unreal_open  # noqa: E402
 
 TOOLS = (("git", "FIX", "saves every version"), ("gh", "FIX", "talks to GitHub"), ("claude", "FIX", "Claude Code"),
-         ("codex", "FIX", "Codex"), ("opencode", "LOOK", "long local-model jobs"), ("ollama", "LOOK", "the local model"))
+         ("codex", "FIX", "Codex"), ("node", "LOOK", "model file check"), ("opencode", "LOOK", "long local-model jobs"), ("ollama", "LOOK", "the local model"))
+
+
+# Big programs that aren't on the PATH. The newest one found is shown with its full path, so any agent can call it.
+PLACES = {"Unreal": "Epic Games/UE_*/Engine/Binaries/Win64/UnrealEditor-Cmd.exe",
+          "Blender": "Blender Foundation/Blender */blender.exe"}
+UNREAL_MCP = ("127.0.0.1", 8000)
+
+
+def programs():
+    homes = [Path(spot) for spot in (os.environ.get("ProgramFiles"), os.environ.get("USERPROFILE")) if spot]
+    for name, pattern in PLACES.items():
+        found = sorted((path for home in homes for path in home.glob(pattern)),
+                       key=lambda path: [int(n) for n in re.findall(r"\d+", str(path.relative_to(path.anchor)))])
+        if found or shutil.which(name.lower()):
+            yield "OK", f"{name}: {found[-1] if found else shutil.which(name.lower())}"
+        else:
+            yield "LOOK", f"{name} not found in the usual folders"
+    try:
+        socket.create_connection(UNREAL_MCP, timeout=2).close()
+        yield "OK", "The open Unreal editor takes commands from agents (Unreal MCP)"
+    except OSError:
+        yield "LOOK", "No Unreal editor is listening (Unreal MCP). Only needed for work inside the open editor"
 
 
 def version(command, *args):
@@ -84,6 +108,7 @@ def checks(root):
     for command, level, what in TOOLS:
         found = version(command)
         yield ("OK", f"{command}: {found}") if found else (level, f"{command} not found ({what})")
+    yield from programs()
     yield ("OK", "Git LFS (big files)") if version("git", "lfs", "version") else ("FIX", "Git LFS is missing (big files)")
     if shutil.which("gh"):
         signed_in = subprocess.run(["gh", "auth", "status"], capture_output=True).returncode == 0

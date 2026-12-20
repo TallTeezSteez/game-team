@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import unittest
 from unittest import mock
@@ -73,6 +74,22 @@ class Upgrade(GameCase):
             self.assertEqual(files[".agents/" + path], files[".claude/" + path])
 
 
+    def test_every_skill_is_installed_well_and_gets_used(self):
+        files = install.build()
+        names = {path.parent.name for path in (ROOT / "team/skills").glob("*/SKILL.md")}
+        block = (ROOT / "team/shared/agents-block.md").read_text(encoding="utf-8")
+        for name in names:
+            text = files[f".claude/skills/{name}/SKILL.md"]
+            self.assertEqual(text, files[f".agents/skills/{name}/SKILL.md"])
+            self.assertRegex(text, rf"\A---\nname: {name}\ndescription: .{{40,}}\n---\n")
+            if name != "team":  # the Lead's own start, which lead.md already covers
+                self.assertIn(f"`{name}`", block)
+        for rel, text in files.items():  # no page points to a skill that isn't there
+            if rel.endswith((".md", ".toml")) and isinstance(text, str):
+                self.assertLessEqual(set(re.findall(r"`(team-[\w-]+)`", text)), names, rel)
+                self.assertNotIn("ue-*", text, rel)
+
+
 class Handoff(GameCase):
     def setUp(self):
         super().setUp()
@@ -96,8 +113,13 @@ class Handoff(GameCase):
 
     def test_card_and_evidence(self):
         self.assertIn("3. Retry", card.render(self.data))
+        self.assertIn("SKILLS: none", card.render(self.data))
+        self.assertIn("\nJOB: #12\n", card.render(dict(self.data, job="#12")))
+        self.assertIn("SKILLS: team-netplay\n", card.render(dict(self.data, skills=["team-netplay"])))
+        old = {key: value for key, value in self.data.items() if key not in ("job", "skills")}
+        self.assertIn("SKILLS: none", card.render(old))
         self.assertEqual([], card.verify(self.game, self.data))
-        for change in ({"role": "ghost"}, {"folders": ["../bad"]}, {"checks": []},
+        for change in ({"role": "ghost"}, {"skills": ["ghost"]}, {"skills": "brief"}, {"folders": ["../bad"]}, {"checks": []},
                        {"goal": "word " * 260}, {"base": "main"}):
             with self.assertRaises(ValueError):
                 card.render(dict(self.data, **change))

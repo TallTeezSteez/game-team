@@ -4,15 +4,16 @@ For every agent, on every side. The game's own `AGENTS.md` wins where it differs
 
 ## Your job
 - Wyatt talks to the Lead. Specialists report to the Lead and don't hand work to others.
-- Your job card is the whole job. Read it, your role file, and only the files or sections it names. If something's missing, ask the Lead one question; don't go exploring.
+- Your job card is the whole job. Read it, your role file, the skills on its SKILLS line, and only the files or sections it names. Use those skills before you start the work they cover. If something's missing, ask the Lead one question; don't go exploring.
 - Work on the card's branch, inside its folders. Commit finished steps. Check the branch before pushing.
 - Finished your part? `python .team/board.py --note JOB "what's done, commit, what wasn't tested"`, with JOB from your card. The Lead updates the board from it. Read-only roles put it in their answer.
 - Builders finish with `python .team/precheck.py --allow <your folders>` and fix what it finds.
-- `python` not found on this PC? `.team/run.cmd precheck.py ...` runs any of these scripts with the Python it can find.
+- `python` not found on this PC? `.team/run.cmd precheck.py ...` runs any of these scripts with the Python it can find. Need Blender, Unreal or another program? `check_setup.py` prints where each one is. Can't reach something your card needs? Say so in your answer; don't install it or work around it.
 
 ## Your answer, 150 words at most
 - **Result:** done, partly done, or stuck
 - **Branch and commit**
+- **Skills used:** the ones from your card, or why not
 - **Checks:** each "Done when" with PASS, FAIL or NOT TESTED, and where the proof is
 - **Not sure about**, and the **one next step**
 
