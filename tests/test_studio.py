@@ -67,6 +67,17 @@ class Upgrade(GameCase):
         run = subprocess.run([str(ROOT / "team/run.cmd"), "../install.py"], capture_output=True)
         self.assertEqual(run.returncode, 2)
 
+    def test_setup_check_shows_where_the_big_programs_are(self):
+        for folder in ("Blender Foundation/Blender 5.3", "Blender Foundation/Blender 5.10"):
+            self.put(f"{folder}/blender.exe")
+        homes = {"ProgramFiles": str(self.game), "USERPROFILE": str(self.game / "nobody")}
+        with mock.patch.dict(os.environ, homes), mock.patch.object(check_setup.shutil, "which", return_value=None), \
+                mock.patch.object(check_setup.socket, "create_connection", side_effect=OSError):
+            found = dict((text.split(":")[0].split(" ")[0], (kind, text)) for kind, text in check_setup.programs())
+        self.assertEqual(found["Blender"][0], "OK")
+        self.assertIn("Blender 5.10", found["Blender"][1])  # the newest, not the last in the alphabet
+        self.assertEqual((found["Unreal"][0], found["No"][0]), ("LOOK", "LOOK"))
+
     def test_skills_match_both_providers(self):
         files = install.build()
         for name in ("team-slice", "team-netplay"):
