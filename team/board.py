@@ -129,6 +129,19 @@ def same(one, other):
     return words[0] == words[1] if any(words) else key(one) == key(other)
 
 
+REFS = r"(?:(?:pr |pull request |pull )?#\d+(?:,? and |, ?| & ?)?)+"
+OTHERS = re.compile(r"\b(?:after|block\w*|depend\w*|until|wait\w*)\b")
+
+
+def own_issues(title):
+    """The job's own issue numbers: at the start, in brackets or at the end. Not pull requests, or issues it waits for."""
+    title = key(title)
+    found = re.search(rf"^{REFS}|\({REFS}\)|{REFS}$", title)
+    if not found or OTHERS.search(title[:found.start()]):
+        return []
+    return re.findall(r"(?<!pr )(?<!pull request )(?<!pull )#(\d+)", found.group())
+
+
 def job(text, name):
     """The one job in Doing now that this name means, as (line number, cells), or None."""
     want = key(name)
@@ -137,7 +150,8 @@ def job(text, name):
     rows = [(i, row) for i, row in table(text, "Doing now") if len(row) == len(COLUMNS)]
     hits = [r for r in rows if want == key(r[1][0])] or \
            [r for r in rows if want in (key(r[1][0]).split(" ")[0], key(branch_of(r[1])))] or \
-           [r for r in rows if re.search(rf"(?<![\w#]){re.escape(want)}(?!\w)", key(r[1][0]))]
+           ([r for r in rows if want[1:] in own_issues(r[1][0])] if re.fullmatch(r"#\d+", want) else
+            [r for r in rows if re.search(rf"(?<![\w#]){re.escape(want)}(?!\w)", key(r[1][0]))])
     if len(hits) > 1:
         sys.exit(f"'{name}' could mean: {'; '.join(r[1][0] for r in hits)}. Use more of its name.")
     return hits[0] if hits else None
@@ -337,11 +351,10 @@ def row_text(row):
 
 
 def names_it(line, name):
-    """Does this line of Next start with the job's number or name, or have its issue number in its first brackets?"""
+    """Does this line of Next start with the job's number or name?"""
     line, name = key(re.sub(r"^\d+\. ", "", line)), key(name)
     starts = [name, name.split(" ")[0]] if re.match(r"\d", name) else [name]
-    return any(re.match(rf"{re.escape(start)}(?!\w)", line) for start in starts) or \
-        bool(set(re.findall(r"#\d+", name)) & set(re.findall(r"#\d+", (re.findall(r"\([^)]*#[^)]*\)", line) or [""])[0])))
+    return any(re.match(rf"{re.escape(start)}(?!\w)", line) for start in starts)
 
 
 def mine_only(row, by):
@@ -386,6 +399,13 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
     queued = waiting(text, name)
     if len(queued) > 1:
         sys.exit(f"'{name}' could mean: {'; '.join(title_of(line) for _, line in queued)}. Use more of its name.")
+    if not queued:  # a number alone can't tell the job from one that waits for it
+        lines, start, end = span(text, "Next")
+        mentions = [line for line in lines[start:end]
+                    if set(re.findall(r"#\d+", name)) & set(re.findall(r"#\d+", line))]
+        if mentions:
+            sys.exit(f"Next mentions {name}:\n" + "\n".join(mentions) + "\nIf one of these is the job, use its number or name "
+                     "from there. If it's another job, leave the issue number out of its name.")
     title = cell(name)
     if queued:  # it isn't waiting in Next any more
         if len(key(name).split(" ")) == 1:
@@ -465,8 +485,8 @@ def goal(text, words):
 
 def note(root, name, what):
     _, row = must_have(need(root)["body"], name)
-    issues, named = (re.findall(r"(?<!pr )(?<!pull request )(?<!pull )#(\d+)", key(words)) for words in (row[0], name))
-    issues = [number for number in issues if number in named] or issues
+    issues = own_issues(row[0])
+    issues = [number for number in issues if number in own_issues(name)] or issues
     if len(issues) != 1:
         sys.exit(f"{row[0]} has {len(issues) or 'no'} issue numbers. "
                  + ("Use the right one, like --note \"#12\"." if issues else "Give your report to the Lead."))

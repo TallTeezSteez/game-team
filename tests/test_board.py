@@ -224,8 +224,18 @@ class Board(unittest.TestCase):
 
     def test_a_mentioned_issue_is_not_the_job(self):
         start = self.body().replace("1. The next job.", "1. Replace tiles (#20), blocked by #85.\n2. Lamps (#85). After #20.")
-        self.assertIn("1. Replace tiles (#20), blocked by #85.\n", board.take(start, "#85", "A", "a", "b", "job/85"))
-        self.assertIn("| Lamps (#85) |", board.take(start, "#85", "A", "a", "b", "job/85"))
+        for name in "#85", "Lights (#85)":
+            told = self.stopped(board.take, start, name, "A", "a", "b", "job/85")
+            self.assertIn("2. Lamps (#85). After #20.", told)
+        self.assertIn("| Lamps (#85) |", board.take(start, "Lamps", "A", "a", "b", "job/85"))
+        for title in "Tiles (blocked by #85)", "Tiles, after Lamps (#85)", "Tiles waiting for #85", "Engine PR #85":
+            page = board.take(self.body(), title, "A", "a", "b", "job/tiles")
+            self.assertEqual(board.own_issues(title), [], title)
+            self.assertIn("isn't under", self.stopped(board.done, page, "#85", "A", "#99"))
+        self.hub.write(5, page.replace("Engine PR #85", "Tiles (blocked by #85)"))
+        self.assertIn("no issue", self.stopped(board.note, self.game, "Tiles", "x"))
+        for title in "**011** Shops, pages (#85, #86, PR #93)", "#85 and #86 Shops", "Shops #85, #86":
+            self.assertEqual(board.own_issues(title), ["85", "86"], title)
 
     def test_rows_cannot_be_hidden(self):
         self.started()
@@ -517,9 +527,9 @@ class Board(unittest.TestCase):
         self.assertIn("| Further | Model it | job/cannons | Cannon chat |", self.body())
         self.assertFalse(board.same("!", "?"))
 
-    def test_taking_from_next_by_number_or_issue(self):
+    def test_taking_from_next_by_number(self):
         self.hub.write(5, self.body().replace("1. The next job.", "1. **012** Walk (#90). After 011.\n2. **013** Run (#9)."))
-        self.do(board.take, "#90", "A", "Started", "Go", "job/walk")
+        self.do(board.take, "012", "A", "Started", "Go", "job/walk")
         self.assertIn("| **012** Walk (#90) | Started |", self.body())
         self.assertIn("## Next\n\n1. **013** Run (#9).\n", self.body())
 
