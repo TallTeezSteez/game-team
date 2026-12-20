@@ -174,6 +174,12 @@ class Board(unittest.TestCase):
         self.assertEqual(self.hub.pinned, [5])
 
     def test_an_answer_cut_short_still_names_the_rival(self):
+        for cut in "", "{}", "[]", "null", '{"number": 5}':
+            with self.subTest(cut):
+                self.use(FakeGitHub((5, "BOARD | Start here", board.template())))
+                self.cut_short(cut)
+
+    def cut_short(self, cut):
         answers, hub = [], self.hub
 
         def outer(root, *args, text=None):
@@ -186,7 +192,7 @@ class Board(unittest.TestCase):
                 answers.append("rival")
             elif args[1] == "view" and answers == ["rival"]:
                 answers.append("cut")
-                return ""
+                return cut
             return hub(root, *args, text=text)
 
         with mock.patch.object(board, "gh", outer), mock.patch("builtins.print"):
@@ -216,10 +222,15 @@ class Board(unittest.TestCase):
         self.assertIn("Ropes one; Ropes two", self.stopped(board.take, start, "Ropes", "A", "a", "b", "job/ropes"))
         self.assertIn("nothing to take over", self.stopped(board.take, start, "Sails", "A", "a", "b", "job/sails", "B"))
 
+    def test_a_mentioned_issue_is_not_the_job(self):
+        start = self.body().replace("1. The next job.", "1. Replace tiles (#20), blocked by #85.\n2. Lamps (#85). After #20.")
+        self.assertIn("1. Replace tiles (#20), blocked by #85.\n", board.take(start, "#85", "A", "a", "b", "job/85"))
+        self.assertIn("| Lamps (#85) |", board.take(start, "#85", "A", "a", "b", "job/85"))
+
     def test_rows_cannot_be_hidden(self):
         self.started()
         page = self.body()
-        for old, new in (("| Job |", "```\n| Job |"), ("| Job |", "<!--\n| Job |"), ("| **012**", "    | **012**")):
+        for old, new in (("| Job |", "```\n| Job |"), ("| Job |", "<!--\n| Job |"), ("| Job |", "<Details>\n\n| Job |"), ("| **012**", "    | **012**")):
             self.assertIn("would hide rows", " ".join(board.problems(page.replace(old, new, 1))))
 
     def test_two_boards_stop(self):
@@ -548,7 +559,9 @@ class Board(unittest.TestCase):
         self.assertEqual(self.hub.comments[-1], (86, "Page done\n"))
         self.assertIn("2 issue", self.stopped(board.note, self.game, "**011** Shops (#85, #86, PR #93)", "x"))
         self.do(board.take, "Engine PR #94", "A", "Started", "Go", "job/engine")
-        self.assertIn("no issue", self.stopped(board.note, self.game, "Engine PR #94", "x"))
+        self.do(board.take, "Engine pull request #94", "A", "Started", "Go", "job/engine-2")
+        for name in "Engine PR #94", "Engine PR **#94**", "Engine pull request #94":
+            self.assertIn("no issue", self.stopped(board.note, self.game, name, "x"))
 
     def test_says_what_was_forgotten(self):
         self.started()

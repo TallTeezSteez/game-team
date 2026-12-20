@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read and update the game's board: one pinned GitHub issue that says where the game is right now.
 
-    python .team/board.py                  show it, with a list of anything that looks out of date
+    .team/run.cmd board.py                  show it, with a list of anything that looks out of date
 
 One line each, safe while other threads update too. NAME is your thread's name:
     --take JOB --by NAME                   start a job. It also needs --branch, --stands and --next
@@ -52,10 +52,16 @@ def gh(root, *args, text=None):
 
 
 def ask_gh(root, *args):
-    answer = gh(root, *args)
+    """GitHub's answer to a call that ends with the fields it asks for. Stops if any of them is missing."""
+    answer, fields = gh(root, *args), args[-1].split(",")
     try:
-        return json.loads(answer)
-    except ValueError:
+        data = json.loads(answer)
+        if not isinstance(data, list if "list" in args else dict):
+            raise TypeError
+        for item in data if isinstance(data, list) else [data]:
+            [item[field] for field in fields]
+        return data
+    except (ValueError, TypeError, KeyError):
         sys.exit("GitHub's answer was cut short. Try again in a minute.")
 
 
@@ -82,7 +88,7 @@ def find(root):
 
 
 def need(root):
-    return find(root) or sys.exit("This game has no board yet. Make one with: python .team/board.py --new")
+    return find(root) or sys.exit("This game has no board yet. Make one with: .team/run.cmd board.py --new")
 
 
 # Reading the page
@@ -155,8 +161,8 @@ def problems(text):
         found.append(f"It's {size:,} characters, over {LIMIT:,}. Move details to each job's own issue")
     if SECRET.search(text):
         found.append("It looks like it holds a key or password")
-    if re.search(r"^\s*(?:```|~~~)|<!--|^(?: {4}|\t)\s*\|", text, re.M):
-        found.append("Code blocks, hidden comments and indented tables would hide rows on GitHub. Take them out")
+    if re.search(r"^\s*(?:```|~~~)|<[a-z/!]|^(?: {4}|\t)\s*\|", text, re.M | re.I):
+        found.append("Code blocks, HTML tags and indented tables would hide rows on GitHub. Take them out")
     if found:
         return found
     lines, start, end = span(text, "Doing now")
@@ -331,11 +337,11 @@ def row_text(row):
 
 
 def names_it(line, name):
-    """Does this line of Next start with the job's number or name, or carry its issue number?"""
+    """Does this line of Next start with the job's number or name, or have its issue number in its first brackets?"""
     line, name = key(re.sub(r"^\d+\. ", "", line)), key(name)
     starts = [name, name.split(" ")[0]] if re.match(r"\d", name) else [name]
     return any(re.match(rf"{re.escape(start)}(?!\w)", line) for start in starts) or \
-        any(re.search(rf"{number}(?!\d)", line) for number in re.findall(r"#\d+", name))
+        bool(set(re.findall(r"#\d+", name)) & set(re.findall(r"#\d+", (re.findall(r"\([^)]*#[^)]*\)", line) or [""])[0])))
 
 
 def mine_only(row, by):
@@ -459,7 +465,7 @@ def goal(text, words):
 
 def note(root, name, what):
     _, row = must_have(need(root)["body"], name)
-    issues, named = (re.findall(r"(?<!PR )#(\d+)", words, re.I) for words in (row[0], name))
+    issues, named = (re.findall(r"(?<!pr )(?<!pull request )(?<!pull )#(\d+)", key(words)) for words in (row[0], name))
     issues = [number for number in issues if number in named] or issues
     if len(issues) != 1:
         sys.exit(f"{row[0]} has {len(issues) or 'no'} issue numbers. "

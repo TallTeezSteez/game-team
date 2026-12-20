@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Ask the local model (Ollama) something. Free: it uses no Claude or Codex usage.
 
-    python .team/ask_local.py "List the errors, shortest first" --file Saved/Logs/PirateGame.log
-    python .team/ask_local.py "20 names for a small cove, late 1700s Caribbean"
+    .team/run.cmd ask_local.py "List the errors, shortest first" --file Saved/Logs/PirateGame.log
+    .team/run.cmd ask_local.py "20 names for a small cove, late 1700s Caribbean"
 
 Text in, text out. It can't change files. It won't run while Unreal is open on this PC, because both
 need the graphics card, and it frees the card when it's done. It only talks to a model on this PC

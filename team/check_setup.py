@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check that this PC and this game are ready for the team. Looks only, and uses no AI usage.
 
-    python .team/check_setup.py
-    python .team/check_setup.py --practice C:/Unreal/team-practice
+    .team/run.cmd check_setup.py
+    .team/run.cmd check_setup.py --practice C:/Unreal/team-practice
 
 OK is fine, LOOK is worth a look, FIX has to be fixed. --practice also makes a tiny throwaway project
 with planted mistakes, to see if a hand-off and a check really work. It needs a folder that isn't there yet.
@@ -44,7 +44,7 @@ def programs():
             yield "LOOK", f"{name} not found in the usual folders"
     try:
         socket.create_connection(UNREAL_MCP, timeout=2).close()
-        yield "OK", "The open Unreal editor takes commands from agents (Unreal MCP)"
+        yield "OK", "Something answers on the open editor's port, most likely Unreal MCP"
     except OSError:
         yield "LOOK", "No Unreal editor is listening (Unreal MCP). Only needed for work inside the open editor"
 

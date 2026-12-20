@@ -5,7 +5,7 @@ One pinned GitHub issue in the game's repo. It holds the goal, what's being done
 **A job isn't finished until it's checked off here.** Update the board in the same turn as the work, before you answer Wyatt.
 
 ## Every agent, every time
-Run `python .team/board.py` with one of these. NAME is your thread's name, JOB is its number or name.
+Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB is its number or name.
 
 | When | Add |
 |---|---|
@@ -43,7 +43,7 @@ For Next, Watch out, or a new goal from Wyatt: `--edit <file outside the game>`,
 GitHub can't lock a page. When two threads save at the same moment, the script puts both changes on it. When three or more do, or GitHub doesn't answer, it can only warn you: read the warning and put back what it names in the same turn. Something missing? On the board's GitHub page, **edited** at the top lists every earlier version.
 
 ## The first one
-`python .team/board.py --new` makes and pins this page. Fill it from the open issues, pull requests, branches and the latest threads, not from memory.
+`.team/run.cmd board.py --new` makes and pins this page. Fill it from the open issues, pull requests, branches and the latest threads, not from memory.
 
 ```markdown
 **One page that says where this game is right now.** New chat? Read this, then the issue for your job. How to keep it is in `.team/board.md`.

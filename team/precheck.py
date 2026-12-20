@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Catch cheap mistakes before any model spends usage checking a branch. Changes nothing.
 
-    python .team/precheck.py                         check this branch against the main version
-    python .team/precheck.py --allow Source docs     also check it stayed inside these folders
-    python .team/precheck.py --pr 108                before merging: was it checked by someone else, and is it on the board?
+    .team/run.cmd precheck.py                         check this branch against the main version
+    .team/run.cmd precheck.py --allow Source docs     also check it stayed inside these folders
+    .team/run.cmd precheck.py --pr 108                before merging: was it checked by someone else, and is it on the board?
 
 FAIL has to be fixed. LOOK needs a person or the Lead to decide. Exit code 1 means at least one FAIL.
 """
@@ -159,7 +159,7 @@ def on_board(root, branch, gate=False):
     try:
         page = board.find(root)
         if page and branch not in [board.branch_of(row) for _, row in board.table(page["body"], "Doing now")]:
-            return [("FAIL" if gate else "LOOK", f"{branch} isn't on the board. Add it: python .team/board.py --take JOB ...")]
+            return [("FAIL" if gate else "LOOK", f"{branch} isn't on the board. Add it: .team/run.cmd board.py --take JOB ...")]
     except SystemExit as problem:
         return [("FAIL" if gate else "LOOK", f"Couldn't check the board. {problem}")]
     return [] if page else [("LOOK", "This game has no board yet. Make one with .team/board.md")]

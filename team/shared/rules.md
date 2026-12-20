@@ -6,8 +6,8 @@ For every agent, on every side. The game's own `AGENTS.md` wins where it differs
 - Wyatt talks to the Lead. Specialists report to the Lead and don't hand work to others.
 - Your job card is the whole job. Read it, your role file, the skills on its SKILLS line, and only the files or sections it names. Use those skills before you start the work they cover. If something's missing, ask the Lead one question; don't go exploring.
 - Work on the card's branch, inside its folders. Commit finished steps. Check the branch before pushing.
-- Finished your part? `python .team/board.py --note JOB "what's done, commit, what wasn't tested"`, with JOB from your card. The Lead updates the board from it. Read-only roles put it in their answer.
-- Builders finish with `python .team/precheck.py --allow <your folders>` and fix what it finds.
+- Finished your part? `.team/run.cmd board.py --note JOB "what's done, commit, what wasn't tested"`, with JOB from your card. The Lead updates the board from it. Read-only roles put it in their answer.
+- Builders finish with `.team/run.cmd precheck.py --allow <your folders>` and fix what it finds.
 - On Windows run these scripts as `.team/run.cmd precheck.py ...`. It finds a Python when `python` isn't there. Need Blender, Unreal or another program? `check_setup.py` prints where each one is. Can't reach something your card needs? Say so in your answer; don't install it or work around it.
 
 ## Your answer, 150 words at most
@@ -22,7 +22,7 @@ Put details in the pull request, not in the answer. Don't paste logs or code.
 ## Saving usage
 - Batch related checks. Share the failing lines and proof paths. Read only the relevant change on retry.
 - Search files; don't read whole ones. Numbers before pictures.
-- Long log? `python .team/ask_local.py` can shorten it for free when Unreal is closed. Otherwise search it for errors.
+- Long log? `.team/run.cmd ask_local.py` can shorten it for free when Unreal is closed. Otherwise search it for errors.
 - Don't run a check again if nothing it measures has changed since.
 - Stop after two failed tries at the same thing. Say what you tried.
 
