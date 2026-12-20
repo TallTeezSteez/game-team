@@ -7,8 +7,8 @@
     .team/run.cmd model_book.py --sheet OUT.png PAGE FILE    both models, same camera, same light, four sides
     .team/run.cmd model_book.py --sheet OUT.png PAGE         only the original, for its page
 
-PAGE is a folder in docs/models. FILE is a .blend, .fbx or .glb. --part GaleHat looks at one part only, --part "Gale*"
-at every part that starts with it. Was the part renamed? Use --part GaleHat=GaleHatWinter. --resized allows another
+PAGE is a folder in docs/models. FILE is a .blend, .fbx or .glb. --part Hat looks at one part only, --part "Boot*"
+at every part that starts with it. Was the part renamed? Use --part Hat=HatWinter. --resized allows another
 size, when Wyatt asked for one.
 The last three open Blender in the background. How the book works is in .team/model-book.md.
 """
