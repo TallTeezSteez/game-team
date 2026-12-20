@@ -192,11 +192,11 @@ def page_before(root, number, mine):
     sys.exit("Saved, but GitHub's history doesn't show it yet. Look at the board to make sure.")
 
 
-def put(root, live, mine, by):
+def put(root, live, mine, by, check=True):
     """Save over the page called live. Returns (what we saved or None, the page we should have started from or None)."""
     stamp = f"Last updated: {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z} by {cell(by)}"
     mine = STAMP.sub(lambda _: stamp, tidy(mine), count=1)
-    wrong = problems(mine)
+    wrong = problems(mine) if check else []
     if wrong:
         sys.exit("Not saved:\n" + "\n".join(f"  {line}" for line in wrong))
     board = need(root)
@@ -214,21 +214,39 @@ def compare(old, new_, names):
     return "\n".join(difflib.unified_diff(old.splitlines(), new_.splitlines(), *names, "", "", 0, ""))
 
 
+def clash(*changes):
+    """Three saves at once can't be sorted out safely, so say exactly what each one changed."""
+    sys.exit("Several threads saved at the same moment. Look at the board now and put back any of these lines that are "
+             "missing:\n" + "\n".join(compare(old, new_, ("before", "their change")) for old, new_ in changes))
+
+
+def give_back(root, base, live, theirs, by):
+    """Our save, live, landed on top of theirs, which was made from base. Put theirs back."""
+    saved, newer = put(root, live, theirs, f"{by}, putting back another thread's save", check=False)
+    if newer is not None:
+        clash((base, theirs), (live, newer))
+
+
 def change(root, by, how):
     """Make one small change to the newest page. If another thread saved in between, make it again on top of theirs."""
-    live = text = need(root)["body"]
-    covered = None  # a page of theirs that our save landed on, until it's back
+    base = live = text = need(root)["body"]
+    covered = False  # our save landed on theirs, which is now in text
     for _ in range(5):
-        saved, newer = put(root, live, how(text), by)
+        try:
+            page = how(text)
+        except SystemExit:
+            if covered:  # theirs rules ours out, like a job they just took
+                give_back(root, base, live, text, by)
+            raise
+        saved, newer = put(root, live, page, by)
         if newer is None:
             return
+        if covered:
+            clash((base, text), (live, newer))
         if saved:
-            live, text, covered = saved, newer, newer
-        elif covered:
-            sys.exit("Three threads saved at once. Look at the board and put back what's missing:\n"
-                     + compare(newer, covered, ("on the board now", "before")))
+            live, text, covered = saved, newer, True
         else:
-            live = text = newer
+            base = live = text = newer
     sys.exit("Other threads keep changing the board. Look at it, then try again in a minute.")
 
 
@@ -384,7 +402,7 @@ def save(root, path, by):
     saved, newer = put(root, before, mine, by)
     if newer is not None:
         if saved:  # it landed on top of theirs, so theirs goes back
-            put(root, saved, newer, f"{by}, putting back the save before")
+            give_back(root, before, saved, newer, by)
         sys.exit("Not saved: someone changed the board after you copied it. Copy it to a new file with --edit and redo "
                  "your rows there.\n" + compare(before, newer, ("when you copied it", "now")))
     start_of(path).unlink()

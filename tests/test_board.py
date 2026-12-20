@@ -208,6 +208,73 @@ class Board(unittest.TestCase):
         self.assertIn("job/sails", self.stopped(board.save, self.game, self.copy, "A"))
         self.assertEqual([board.branch_of(row) for _, row in board.table(self.body(), "Doing now")], ["job/sails"])
 
+    def test_no_update_is_ever_lost_silently(self):
+        """Rival saves land before every call to GitHub that each kind of save makes, alone and in pairs.
+
+        Every save that reported success has to be on the page at the end, or be named in a warning."""
+        start = board.take(self.body(), "**012** Walk (#90)", "Lead", "Started", "Go", "job/walk")
+
+        def whole_page():
+            board.edit(self.game, self.copy)
+            self.add_rows(self.copy, ("Mine", "job/mine"))
+            board.save(self.game, self.copy, "Lead")
+
+        def has(name, column=0, value=""):
+            return lambda page: any(name in r[0] and value in r[column] for _, r in board.table(page, "Doing now"))
+
+        # what to do, how the page shows it, and the words a warning has to name it with
+        ours = {
+            "update": (lambda: self.do(board.update, "#90", "Lead", "Further", by="Lead"), has("Walk", 1, "Further"), "Further"),
+            "take": (lambda: self.do(board.take, "Mine", "Lead", "a", "b", "job/mine", by="Lead"), has("Mine"), "job/mine"),
+            "done": (lambda: self.do(board.done, "012", "Lead", "#91", by="Lead"), lambda page: "#91" in page and not has("Walk")(page), "#91"),
+            "save": (whole_page, has("Mine"), "job/mine"),
+        }
+        rivals = {
+            "new job": (lambda: self.do(board.take, "Sails", "B", "a", "b", "job/sails", by="B"), has("Sails"), "job/sails"),
+            "takeover": (lambda: self.do(board.take, "#90", "Other", by="Other"), has("Walk", 4, "Other"), "| Other |"),
+            "question": (lambda: self.do(board.ask, "Is it good?", by="C"), lambda page: "Is it good?" in page, "Is it good?"),
+        }
+
+        def run(our, plan):
+            """plan: {call number: rival}. Returns how many calls ours made, and whether anyone was warned."""
+            self.hub, calls, busy, finished, warnings = FakeGitHub((5, "BOARD | Start here", start)), 0, False, [], []
+
+            def attempt(action, there, words):
+                try:
+                    action()
+                    finished.append((there, words))
+                except SystemExit as stop:
+                    if "put back any" in str(stop):
+                        warnings.append(str(stop))
+
+            def gh(root, *args, text=None):
+                nonlocal calls, busy
+                if not busy:
+                    calls += 1
+                    if calls in plan:
+                        busy = True
+                        attempt(*rivals[plan[calls]])
+                        busy = False
+                return self.hub(root, *args, text=text)
+
+            with mock.patch.object(board, "gh", gh), mock.patch("builtins.print"):
+                attempt(*ours[our])
+            page, told = self.body(), " ".join(warnings)
+            for there, words in finished:
+                self.assertTrue(there(page) or words in told, f"{our} with {plan} lost '{words}'\n{told}\n{page}")
+            self.assertEqual(board.problems(page), [], (our, plan))
+            return calls, bool(told)
+
+        for our in ours:
+            alone, _ = run(our, {})
+            for first in range(1, alone + 9):
+                for one in rivals:
+                    self.assertFalse(run(our, {first: one})[1], "Two saves at once should always sort themselves out")
+                    for second in range(first + 1, alone + 9):
+                        for two in rivals:
+                            if two != one:
+                                run(our, {first: one, second: two})
+
     def test_update_keeps_the_owners_name(self):
         self.started()
         self.do(board.update, "012", "cannon - chat!", "Further")
