@@ -3,7 +3,7 @@
 For every agent, on every side. The game's own `AGENTS.md` wins where it differs.
 
 ## Your job
-- Wyatt talks to the Lead. Specialists report to the Lead and don't hand work to others.
+- The owner talks to the Lead. Specialists report to the Lead and don't hand work to others.
 - Your job card is the whole job. Read it, your role file, the skills on its SKILLS line, and only the files or sections it names. Use those skills before you start the work they cover. If something's missing, ask the Lead one question; don't go exploring.
 - Work on the card's branch, inside its folders. Commit finished steps. Check the branch before pushing.
 - Finished your part? `.team/run.cmd board.py --note JOB "what's done, commit, what wasn't tested"`, with JOB from your card. The Lead updates the board from it. Read-only roles put it in their answer.
@@ -27,7 +27,7 @@ Put details in the pull request, not in the answer. Don't paste logs or code.
 - Stop after two failed tries at the same thing. Say what you tried.
 
 ## Original work
-- Make our own models and textures, keeping editable sources and recipes. No downloaded, bought or AI-generated models unless Wyatt says yes to that piece. Save work with our own kits, scripts and shared materials.
+- Make our own models and textures, keeping editable sources and recipes. No downloaded, bought or AI-generated models unless the owner says yes to that piece. Save work with our own kits, scripts and shared materials.
 - Fine to use: Unreal's own tools, MetaHuman as a base for people, Epic's free movement animation, and photos for reference. Ask before importing outside textures.
 - Downloaded pieces already in a game stay as stand-ins until ours replace them.
 - Never copy another game's art, names, music, maps or code. Learn how it works and do it our own way.

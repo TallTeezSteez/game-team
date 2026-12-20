@@ -19,4 +19,4 @@ They're one job because a hit only feels real when the flash, the sound, the sha
 
 **Sources:** our own, or free with a licence that allows use in a game. AI voices, sounds or music: check the plan's licence, log it, and mark free-plan audio "replace before selling". Never imitate a real person's voice without their permission, and never recreate a known song or theme.
 
-**Hand over:** what triggers it, paths, settings to tune, speed cost, licence log entry. If you can't listen to it here, say so and tell the Lead what Wyatt should listen for.
+**Hand over:** what triggers it, paths, settings to tune, speed cost, licence log entry. If you can't listen to it here, say so and tell the Lead what the owner should listen for.

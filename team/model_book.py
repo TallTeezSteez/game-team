@@ -9,7 +9,7 @@
 
 PAGE is a folder in docs/models. FILE is a .blend, .fbx or .glb. --part Hat looks at one part only, --part "Boot*"
 at every part that starts with it. Was the part renamed? Use --part Hat=HatWinter. --resized allows another
-size, when Wyatt asked for one.
+size, when the owner asked for one.
 The last three open Blender in the background. How the book works is in .team/model-book.md.
 """
 import argparse
@@ -146,7 +146,7 @@ def weaker(name, old, new, resized=False):
         yield f"{name}: no texture layout (UV map)"
     for axis, before, after in zip(("wide", "deep", "high"), old["size_cm"], new["size_cm"]):
         if not resized and abs(after - before) > max(before * SIZE, 0.5):
-            yield f"{name}: {after:.1f} cm {axis}, the original is {before:.1f}. Use --resized if Wyatt asked for that"
+            yield f"{name}: {after:.1f} cm {axis}, the original is {before:.1f}. Use --resized if the owner asked for that"
 
 
 def pairs(data, wanted):
@@ -206,7 +206,7 @@ def main():
     elif args.compare:
         worse = compare(root, *args.compare, args.part, args.resized)
         print("\n".join(f"FAIL {line}" for line in worse) or "PASS at least as detailed as the original")
-        print("Numbers can't judge looks. Make the --sheet, look at it, then show Wyatt.")
+        print("Numbers can't judge looks. Make the --sheet, look at it, then show the owner.")
         sys.exit(1 if worse else 0)
     elif args.sheet:
         sheet(root, *args.sheet, wanted=args.part)

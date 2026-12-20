@@ -16,7 +16,7 @@ class Directions(WithHub):
         page = mock.patch.object(board, "PAGE", directions.PAGE)
         page.start()
         self.addCleanup(page.stop)
-        self.use(FakeGitHub((5, "BOARD | Start here", "the board"), (6, "DIRECTIONS | What Wyatt wants now", board.template())))
+        self.use(FakeGitHub((5, "BOARD | Start here", "the board"), (6, "DIRECTIONS | What the owner wants now", board.template())))
 
     def run_it(self, *words):
         out = io.StringIO()
@@ -31,6 +31,14 @@ class Directions(WithHub):
     def test_the_guide_and_script_are_installed_and_the_page_is_good(self):
         self.assertTrue({".team/directions.py", ".team/directions.md"} <= set(install.build()))
         self.assertEqual(board.problems(board.template()), [])
+
+    def test_a_page_with_the_owners_name_still_works(self):
+        self.hub.write(6, board.template().replace("the owner wants", "Sam wants"))
+        self.run_it("--add", "Hat", "--by", "A", "--want", "Tall and pointed")
+        self.run_it("--set", "Hat", "--by", "A", "--want", "Blue feather", "--not", "Tall and pointed")
+        self.assertEqual(self.rows()[0][:3], ["Hat", "Blue feather", "Tall and pointed"])
+        self.assertIn("## What Sam wants now\n\n| Part | What Sam wants now |", board.tidy(self.hub.issues[6]["body"]))
+        self.assertIn("Blue feather", self.run_it("hat"))
 
     def test_a_new_direction_replaces_the_old_one_and_names_it(self):
         self.run_it("--add", "Hat", "--by", "A", "--want", "Tall and pointed")

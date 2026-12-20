@@ -1,8 +1,8 @@
 # The board
 
-One pinned GitHub issue in the game's repo. It holds the goal, what's being done, what's next, what's waiting on Wyatt and what's done. Every branch, PC and agent sees the same copy. A file in Git would go out of date on every other branch.
+One pinned GitHub issue in the game's repo. It holds the goal, what's being done, what's next, what's waiting on the owner and what's done. Every branch, PC and agent sees the same copy. A file in Git would go out of date on every other branch.
 
-**A job isn't finished until it's checked off here.** Update the board in the same turn as the work, before you answer Wyatt.
+**A job isn't finished until it's checked off here.** Update the board in the same turn as the work, before you answer the owner.
 
 ## Every agent, every time
 Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB is its number, like `012`, or its exact name. Put a job's own issue in brackets in its name, like `Sails (#12)`. Under Next, the name ends at the first full stop. A number without brackets only mentions another job. A next part of a finished job gets its own name, like `Sails, part 2 (#12)`. To take a job from Next, use its number or exact name. `--update`, `--done` and `--note` only look under Doing now, and there `#12` works as JOB too.
@@ -14,14 +14,14 @@ Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB 
 | You pick up a job another chat left | `--take JOB --by NAME --from "THEIR NAME"`. The row is yours from now on |
 | Something changed, or you're stopping | `--update JOB --by NAME --stands "..." --next "..."` |
 | Merged, or finished another way | `--done JOB --by NAME --where "#12"` |
-| Only Wyatt can decide it | `--ask "question" --by NAME` |
+| Only the owner can decide it | `--ask "question" --by NAME` |
 | He answered, here or in any chat | `--answered "words from the question" --by NAME` |
 | A step of the goal is proven | `--goal "words from the step" --by NAME` |
 | You're a helper and your part is finished | `--note JOB "what's done, commit, what wasn't tested"` |
 
-- **Taken already?** The script won't let you start it by accident. If its thread is still working, stop and tell Wyatt. If it stopped or he sent you, take it over with `--from`, after reading its issue and last commit.
+- **Taken already?** The script won't let you start it by accident. If its thread is still working, stop and tell the owner. If it stopped or he sent you, take it over with `--from`, after reading its issue and last commit.
 - **Stopping unfinished:** push the branch, then use `--update`. Put the details in a comment on the job's issue: latest commit, what passed, what's stuck, the next step.
-- **After `--done`:** look at the goal and Next. Check off what this proved, and tell Wyatt the next job. He decides what the goal is; agents only check off its steps.
+- **After `--done`:** look at the goal and Next. Check off what this proved, and tell the owner the next job. He decides what the goal is; agents only check off its steps.
 - **Helpers** never change a row, even when they're interrupted. They use `--note`, and the Lead updates the row from it. Read-only checkers put it in their answer instead.
 - **"Looks out of date"** at the end of the page means someone forgot. Fix it if it's your job.
 
@@ -33,12 +33,12 @@ Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB 
 | The board | Where everything is right now, one line per job |
 | The job's own issue | The job card, decisions, proof and half-finished notes |
 | `PROGRESS.md` | The log of finished work |
-| `AGENTS.md` | Rules, and Wyatt's approvals that still hold |
+| `AGENTS.md` | Rules, and the owner's approvals that still hold |
 
-Don't start another todo, goal or status file. Write plain words, because Wyatt reads it too. A plan isn't done, and "built" isn't "tested". No passwords, keys or server addresses. Keep about five rows in Done.
+Don't start another todo, goal or status file. Write plain words, because the owner reads it too. A plan isn't done, and "built" isn't "tested". No passwords, keys or server addresses. Keep about five rows in Done.
 
 ## Bigger changes
-For Next (one numbered line per job), Watch out, or a new goal from Wyatt: `--edit <file outside the game>`, change only what's yours, then `--save <the same file> --by NAME`. The copy works once. Use a new file name for the next change. It refuses a change to another thread's job. If someone else saved in between, it stops and shows their change. Never paste over it.
+For Next (one numbered line per job), Watch out, or a new goal from the owner: `--edit <file outside the game>`, change only what's yours, then `--save <the same file> --by NAME`. The copy works once. Use a new file name for the next change. It refuses a change to another thread's job. If someone else saved in between, it stops and shows their change. Never paste over it.
 
 GitHub can't lock a page. When two threads save at the same moment, the script puts both changes on it. When three or more do, or GitHub doesn't answer, it can only warn you: read the warning and put back what it names in the same turn. Something missing? On the board's GitHub page, **edited** at the top lists every earlier version.
 
@@ -58,7 +58,7 @@ The big goal, in one sentence.
 
 - [ ] A step that proves it
 
-## Waiting on Wyatt
+## Waiting on the owner
 
 - [ ] Nothing yet.
 

@@ -2,7 +2,7 @@
 
 Agents: search for the style you need, don't read it all. To pick or change a game's style, use the `team-style` skill. The choice is written in the game's `docs/style.md`, and every role follows that page.
 
-A look has two parts: a **style** (how it's drawn) and a **mood** (how it feels). Any style goes with any mood. The "known from" games only help Wyatt picture it. Never copy them.
+A look has two parts: a **style** (how it's drawn) and a **mood** (how it feels). Any style goes with any mood. The "known from" games only help the owner picture it. Never copy them.
 
 ## Quick list
 

@@ -1,11 +1,11 @@
 ---
 name: brief
-description: Turn Wyatt's plain-words idea (often spoken loosely, or starting with "idea:") into a short game-dev brief, show it, and wait for "go" before building anything.
+description: Turn the owner's plain-words idea (often spoken loosely, or starting with "idea:") into a short game-dev brief, show it, and wait for "go" before building anything.
 ---
 
 # Brief
 
-Wyatt isn't a game developer. Never build from his raw message. Turn it into a brief, show it, and stop.
+The owner isn't a game developer. Never build from his raw message. Turn it into a brief, show it, and stop.
 
 **First:** read the game's AGENTS.md. Search `.team/my-words.md`, then `.team/word-book.md`, for the words he used. Look at the reference if it's about looks. Check the board and the open issues so nothing is done twice. Look at what it touches.
 

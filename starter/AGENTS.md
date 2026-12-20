@@ -9,10 +9,10 @@ Read this before doing anything. Only the Lead also reads PROGRESS.md.
 - Engine: <Unreal version>, C++ project. Blender scripts in Source/Blender, Unreal scripts in Source/Python.
 - The shared copy is on GitHub. The board says what's happening now (`.team/run.cmd board.py`). Issues hold the details of each job.
 - PROGRESS.md is the log. Only the Lead edits it.
-- Wyatt owns the game and isn't a developer: plain words, click-by-click steps.
+- The owner isn't a developer: plain words, click-by-click steps.
 
 ## Approvals
-The live queue is the board. Keep Wyatt's approvals and the limits that still hold here.
+The live queue is the board. Keep the owner's approvals and the limits that still hold here.
 
 The first two jobs: a grey-box of the core loop, then the pause and test menu (`.team/dev-menu.md`).
 

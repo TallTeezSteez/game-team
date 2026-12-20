@@ -1,6 +1,6 @@
 ---
 name: team-new-game
-description: Take a brand-new game from a loose idea to a first playable test, one decision at a time. Use when Wyatt wants to start a new game.
+description: Take a brand-new game from a loose idea to a first playable test, one decision at a time. Use when the owner wants to start a new game.
 ---
 
 # New game

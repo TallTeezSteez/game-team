@@ -386,7 +386,7 @@ class Board(WithHub):
         return self.hub.issues[5]["body"].replace("\r\n", "\n")
 
     def do(self, how, *args, by="A"):
-        about = {board.answered: lambda text: board.about_box(text, "Waiting on Wyatt", *args),
+        about = {board.answered: lambda text: board.about_box(text, "Waiting on the owner", *args),
                  board.goal: lambda text: board.about_box(text, "Goal", *args)}
         if how in (board.take, board.update, board.done):
             about[how] = lambda text: board.about_job(text, args[0])
@@ -571,7 +571,7 @@ class Board(WithHub):
 
     def test_a_reworded_line_is_not_checked_off(self):
         start = board.ask(board.template(), "Ship on Friday?")
-        start = start.replace("## Waiting on Wyatt", "- [ ] A step that proves sails.\n\n## Waiting on Wyatt")
+        start = start.replace("## Waiting on the owner", "- [ ] A step that proves sails.\n\n## Waiting on the owner")
         for how, words, old, new in ((board.answered, "Ship on", "Ship on Friday?", "Ship on Monday?"),
                                      (board.goal, "A step that proves sails", "proves sails.", "proves sails in a storm."),
                                      (board.take, "The next job", "1. The next job.", "1. The next job. Wait for the sails.")):
@@ -682,12 +682,23 @@ class Board(WithHub):
         self.assertNotIn("Nothing yet", self.body())
         self.stopped(self.do, board.answered, "right?")
         self.do(board.answered, "the HAT")
-        self.assertIn("## Waiting on Wyatt\n\n- [ ] Is the bear right?\n\n", self.body())
+        self.assertIn("## Waiting on the owner\n\n- [ ] Is the bear right?\n\n", self.body())
         self.do(board.answered, "bear")
-        self.assertIn("## Waiting on Wyatt\n\n- [ ] Nothing yet.\n\n", self.body())
+        self.assertIn("## Waiting on the owner\n\n- [ ] Nothing yet.\n\n", self.body())
         self.do(board.goal, "a step that proves")
         self.assertIn("- [x] A step that proves it", self.body())
         self.stopped(self.do, board.goal, "a step that proves")
+
+    def test_a_page_with_the_owners_name_still_works(self):
+        self.hub.write(5, self.body().replace("Waiting on the owner", "Waiting on Sam"))
+        self.assertEqual(board.problems(self.body()), [])
+        self.do(board.ask, "Is the hat right?")
+        self.do(board.ask, "Is the bear right?")
+        self.do(board.answered, "hat")
+        self.assertIn("## Waiting on Sam\n\n- [ ] Is the bear right?\n\n", self.body())
+        self.assertNotIn("the owner", self.body())
+        for wrong in ("Waiting on", "Waiting on the kiln", "Waiting on Sam now"):
+            self.assertTrue(board.problems(self.body().replace("Waiting on Sam", wrong)), wrong)
 
     def test_helper_note_goes_to_the_jobs_issue(self):
         self.started()

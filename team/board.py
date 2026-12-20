@@ -8,7 +8,7 @@ One line each, safe while other threads update too. NAME is your thread's name:
     --take JOB --by NAME --from "THEIRS"   pick up a job another chat left, naming that chat
     --update JOB --by NAME --stands "..." --next "..."
     --done JOB --by NAME --where "#12"     check it off: moves it from Doing now to Done
-    --ask "question" --by NAME             something only Wyatt can answer
+    --ask "question" --by NAME             something only the owner can answer
     --answered "words from it" --by NAME   check that question off
     --goal "words from it" --by NAME       check off a step of the goal
     --note JOB "what you finished"         helpers: report on the job's own issue
@@ -46,7 +46,7 @@ class Page(NamedTuple):
 
 
 BOARD = Page("BOARD |", "Start here: goal, doing now, next, done", "board.py",
-             ("Goal", "Waiting on Wyatt", "Doing now", "Next", "Done", "Watch out"), {"Doing now": COLUMNS, "Done": None},
+             ("Goal", "Waiting on the owner", "Doing now", "Next", "Done", "Watch out"), {"Doing now": COLUMNS, "Done": None},
              "--edit and --save")
 PAGE = BOARD  # directions.py puts its own page here
 LIMIT = 12_000
@@ -108,10 +108,15 @@ def need(root):
 
 # Reading the page
 
+def named(words):
+    """A pattern for a heading. Where ours says "the owner", a game's page may use the owner's name instead."""
+    return re.escape(words).replace(re.escape("the owner"), r"(?:the owner|[^\W\d_]+)")
+
+
 def span(text, name):
     """Where a part's lines start and end in text.split('\\n')."""
     lines = text.split("\n")
-    heads = [i for i, line in enumerate(lines) if line.rstrip() == f"## {name}"]
+    heads = [i for i, line in enumerate(lines) if re.fullmatch(f"## {named(name)}", line.rstrip())]
     if not heads:
         sys.exit(f"The board has no '## {name}' part")
     start = heads[0] + 1
@@ -188,7 +193,7 @@ def must_have(text, name):
 
 def problems(text):
     """Why this text can't be the board. An empty list means it's fine."""
-    found = [f"The part called '## {part}' is missing" for part in PAGE.parts if not re.search(rf"^## {part}[ \t]*$", text, re.M)]
+    found = [f"The part called '## {part}' is missing" for part in PAGE.parts if not re.search(rf"^## {named(part)}[ \t]*$", text, re.M)]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
     size = len(STAMP.sub("", text))
@@ -203,7 +208,7 @@ def problems(text):
     for part, columns in PAGE.tables.items():
         lines, start, end = span(text, part)
         bars = [line.strip() for line in lines[start:end] if line.strip().startswith("|")]
-        if columns and (not bars or cells(bars[0]) != columns):
+        if columns and (not bars or not re.fullmatch(named(row_text(columns)), row_text(cells(bars[0])))):
             found.append(f"The {part} table needs these columns: {', '.join(columns)}")
         if len(bars) < 2 or not re.fullmatch(r"\|(\s*:?-+:?\s*\|)+", bars[1]):
             found.append(f"The {part} table lost its heading or the |---| line under it")
@@ -380,7 +385,7 @@ def row_text(row):
 
 def mine_only(row, by):
     if not same(row[4], by):
-        sys.exit(f"{row[0]} belongs to the thread '{row[4]}'. If it's still working, leave the job alone and tell Wyatt. "
+        sys.exit(f"{row[0]} belongs to the thread '{row[4]}'. If it's still working, leave the job alone and tell the owner. "
                  f"If you're picking the job up: --take, with --from \"{row[4]}\"")
 
 
@@ -509,14 +514,14 @@ def done(text, name, by, where, what=None):
 
 
 def ask(text, question):
-    lines, start, end = span(text, "Waiting on Wyatt")
+    lines, start, end = span(text, "Waiting on the owner")
     boxes = [i for i in range(start, end) if lines[i].startswith("- [")]
     if len(boxes) == 1 and key(lines[boxes[0]]) == "- [ ] nothing yet.":
         del lines[boxes[0]]
         boxes = []
         end -= 1
     if any(key(lines[i]) == key(f"- [ ] {cell(question)}") for i in boxes):
-        sys.exit("That question is already under Waiting on Wyatt.")
+        sys.exit("That question is already under Waiting on the owner.")
     lines.insert(boxes[-1] + 1 if boxes else start + 1, f"- [ ] {cell(question)}")
     return "\n".join(lines)
 
@@ -536,9 +541,9 @@ def about_box(text, part, words):
 
 
 def answered(text, words):
-    lines, line = box(text, "Waiting on Wyatt", words)
+    lines, line = box(text, "Waiting on the owner", words)
     del lines[line]
-    _, start, end = span("\n".join(lines), "Waiting on Wyatt")
+    _, start, end = span("\n".join(lines), "Waiting on the owner")
     if not any(entry.startswith("- [") for entry in lines[start:end]):
         lines.insert(line, "- [ ] Nothing yet.")
     return "\n".join(lines)
@@ -640,7 +645,7 @@ def show(root):
     print(f"{board['title']}\n{board['url']}\n\n{board['body']}")
     old = stale(root, board["body"])
     if old:
-        print("LOOKS OUT OF DATE. Fix what belongs to your job, and tell Wyatt about the rest:")
+        print("LOOKS OUT OF DATE. Fix what belongs to your job, and tell the owner about the rest:")
         print("\n".join(f"  {line}" for line in old))
 
 
@@ -691,7 +696,7 @@ def main():
         change(root, by, lambda text: ask(text, args.ask))
     elif args.answered is not None:
         change(root, by, lambda text: answered(text, args.answered),
-               lambda text: about_box(text, "Waiting on Wyatt", args.answered))
+               lambda text: about_box(text, "Waiting on the owner", args.answered))
     elif args.goal is not None:
         change(root, by, lambda text: goal(text, args.goal), lambda text: about_box(text, "Goal", args.goal))
     elif args.note:

@@ -1,6 +1,6 @@
 # The model book
 
-One page per model Wyatt approved, in `docs/models/<name>/`. It holds what made that model good, so the next one can be as good, and a variation starts from the real thing instead of from scratch.
+One page per model the owner approved, in `docs/models/<name>/`. It holds what made that model good, so the next one can be as good, and a variation starts from the real thing instead of from scratch.
 
 ## The page
 Make it the day he approves, from the files he approved. `README.md` is for people, `model.json` is for the checker.
@@ -8,7 +8,7 @@ Make it the day he approves, from the files he approved. `README.md` is for peop
 ```markdown
 # <Name>
 
-Approved by Wyatt on <date>: "<his words>" (<link>)
+Approved by the owner on <date>: "<his words>" (<link>)
 
 ![Front](front.jpg)
 
@@ -26,7 +26,7 @@ The scripts in order with the exact commands, the settings that matter, the tool
 - **Free to change:** colours, trims, shapes, and how far
 
 ## Variations
-| Variation | What changed | Wyatt said |
+| Variation | What changed | The owner said |
 |---|---|---|
 ```
 

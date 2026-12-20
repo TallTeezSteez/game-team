@@ -1,6 +1,6 @@
 # Game types
 
-Agents: search for the type you need. Most games mix two or three; pick one as the main type, and let it win when they pull apart. Game names only help Wyatt picture it.
+Agents: search for the type you need. Most games mix two or three; pick one as the main type, and let it win when they pull apart. Game names only help the owner picture it.
 
 | Type | What you do over and over | Must feel great | Prove this first | Common trap | Known from |
 |---|---|---|---|---|---|

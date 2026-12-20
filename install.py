@@ -87,7 +87,7 @@ def codex_agent(role, level):
 
 def instructions(role):
     text = (f"First read `.team/roles/{role['name']}.md` and `.team/rules.md`, then follow them. "
-            "The game's own AGENTS.md wins where they differ. Report back to the Lead, not to Wyatt.")
+            "The game's own AGENTS.md wins where they differ. Report back to the Lead, not to the owner.")
     if not role["edits"]:
         text += " Read and look only: don't change any file."
     return text
