@@ -5,6 +5,8 @@ description: Find junk building up in the game folder (old logs, crash files, le
 
 # Clean-up
 
+Old builds, test runs and logs already go by themselves with each new build (`.team/builds.md`). This is for the rest.
+
 1. Run `.team/run.cmd cleanup.py`. It only looks; it changes nothing.
 2. Give the owner a short list: what it is in plain words, how big, and your advice (remove, keep, or look first). Biggest first. Skip anything tiny.
 3. Wait. Remove only what he names.

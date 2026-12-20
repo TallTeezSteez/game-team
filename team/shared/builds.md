@@ -34,5 +34,12 @@ Code, approved art and the board. Pushing those is free. What runs out is the bi
 - **Proof pictures and films** stay in `Saved/` on the build PC. Show them in the thread. A pull request gets three small JPGs at most, and never a film.
 - **Big art files** are committed once per finished step, not per try.
 
-## Old builds clean themselves up
-Every build leaves gigabytes behind, and quick builds come many times a day. So the quick command marks its own build folders, keeps the newest three and removes its older ones after a build is sent. It never touches a checked build, one with a `keep.txt`, or a folder it didn't mark. The home folder keeps five, the launcher one older build. Everything else that piles up is on the `team-cleanup` list, which the weekly tidy shows the owner.
+## A new build clears the old ones
+Every build leaves gigabytes behind, so cleaning up is part of sending one, not a job for later. After a build is sent, the quick command goes through every work copy of the game on the build PC and removes:
+- **Builds and their zips**, except the newest two, the newest checked one, builds the board says to keep, and any with a `keep.txt`. A copy where a test is running is left for next time.
+- **Test runs** older than three days, unless they hold a `keep.txt`. Put proof a pull request still needs in there.
+- **Old logs and crash reports**, with `.team/run.cmd cleanup.py --remove logs crashes pycache`.
+
+The home folder keeps two builds, the launcher one older one. The owner asked for this, so it needs no further yes. A game without it gets it with its next build change.
+
+**Work copies:** remove your own once its work is in the main version: `git worktree remove <path>`, never with `--force`. This also deletes its `Saved` folder, so first move out anything the board says to keep.
