@@ -302,6 +302,8 @@ class Board(unittest.TestCase):
         for name in "007 Storm Wolf", "007", "008 First choice", "First choice", "012 Closer outfits, and speeds", "Closer outfits, and speeds", "012 Faster":
             self.assertIn("Done already has", self.stopped(board.take, over, name, "A", "a", "b", "job/x"), name)
         self.assertIn("Done already has **012**", self.stopped(board.take, over, "Outfit tweaks (#90)", "A", "a", "b", "job/x"))
+        page = board.done(board.take(self.body(), "Shared board (#95)", "A", "a", "b", "job/x"), "#95", "A", "PR #96")
+        self.assertIn("Done already has Shared board", self.stopped(board.take, page, "Board care (#95)", "B", "a", "b", "job/y"))
         self.assertIn("| Outfit tweaks, part 2 (#90) | a |", board.take(over, "Outfit tweaks, part 2 (#90)", "A", "a", "b", "job/x"))
         self.assertIn("| 007 Storm Wolf, part 2 | a |", board.take(over, "007 Storm Wolf, part 2", "A", "a", "b", "job/x"))
 
@@ -330,6 +332,17 @@ class Board(unittest.TestCase):
         self.assertFalse(self.copy.exists())
         board.edit(self.game, self.copy)
         self.assertIn("Sails", self.copy.read_text(encoding="utf-8"))
+        self.add_rows(self.copy, ("Ropes", "job/ropes"))
+        real = board.put
+
+        def slow(*args):
+            answer = real(*args)
+            self.copy.write_text("added during the save", encoding="utf-8")
+            return answer
+        with mock.patch.object(board, "put", slow):
+            self.assertIn("still there", self.stopped(board.save, self.game, self.copy, "A"))
+        self.assertIn("Ropes", self.body())
+        self.assertEqual(self.copy.read_text(encoding="utf-8"), "added during the save")
         notes = self.base / "notes.md"
         notes.write_text("my own notes", encoding="utf-8")
         self.assertIn("new file name", self.stopped(board.edit, self.game, notes))

@@ -403,7 +403,7 @@ def twin(text, name):
         if number:
             mine.discard(number.group())
     for _, row in table(text, "Done"):
-        if len(row) > 2 and issues & set(ISSUE.findall(row[2])):
+        if len(row) > 2 and issues & {*ISSUE.findall(row[2]), *(f"#{n}" for n in own_issues(row[1]))}:
             sys.exit(f"Done already has {row[1]} ({row[2]}). If there's more to do on it, say so in the name, like \"Sails, part 2 (#12)\".")
         for title in re.split(r"[,;]\s*(?=\*\*\d)", row[1]) if len(row) > 1 else []:  # one row can hold several: **008** Run, **007** Wolf
             if mine & (names(title) | names(title_of(title))):
@@ -577,7 +577,8 @@ def save(root, path, by):
     path = outside(root, path)
     if not path.is_file() or not start_of(path).is_file():
         sys.exit("Copy the board first with --edit, then change that file.")
-    before, mine = tidy(start_of(path).read_text(encoding="utf-8")), tidy(path.read_text(encoding="utf-8-sig"))
+    draft = path.read_bytes()
+    before, mine = tidy(start_of(path).read_text(encoding="utf-8")), tidy(draft.decode("utf-8-sig"))
     if mine == before:
         print("Nothing changed, so nothing was saved.")
         return
@@ -593,6 +594,9 @@ def save(root, path, by):
         sys.exit("Not saved: someone changed the board after you copied it. Copy it to a new file with --edit and redo "
                  "your rows there.\n" + compare(before, newer, ("when you copied it", "now")))
     start_of(path).unlink()
+    if path.read_bytes() != draft:
+        sys.exit(f"{path} was changed during the save, so it's still there. What you added since isn't on the board: "
+                 "make a new copy with --edit and put it in there.")
     path.unlink()
     print("That copy is used up and removed. For another change, make a new one with --edit.")
 
