@@ -116,7 +116,8 @@ def job(text, name):
     if not want:
         sys.exit("Name the job")
     rows = [(i, row) for i, row in table(text, "Doing now") if len(row) == len(COLUMNS)]
-    hits = [r for r in rows if want in (key(r[1][0]), key(r[1][0]).split(" ")[0], key(branch_of(r[1])))] or \
+    hits = [r for r in rows if want == key(r[1][0])] or \
+           [r for r in rows if want in (key(r[1][0]).split(" ")[0], key(branch_of(r[1])))] or \
            [r for r in rows if re.search(rf"(?<![\w#]){re.escape(want)}(?!\w)", key(r[1][0]))]
     if len(hits) > 1:
         sys.exit(f"'{name}' could mean: {'; '.join(r[1][0] for r in hits)}. Use more of its name.")
@@ -153,9 +154,12 @@ def problems(text):
             found.append(f"The {part} table lost its heading or the |---| line under it")
     if found:
         return found
-    seen = set()
+    seen, names = set(), set()
     for _, row in table(text, "Doing now"):
         branch = branch_of(row)
+        if key(row[0]) in names:
+            found.append(f"Two rows are called {row[0]}. One job, one row")
+        names.add(key(row[0]))
         if len(row) != len(COLUMNS):
             found.append(f"This row doesn't have {len(COLUMNS)} cells: {' | '.join(row)[:60]}")
         elif branch and branch in seen:
@@ -182,15 +186,20 @@ HISTORY = """query($owner: String!, $repo: String!, $number: Int!) {
 
 
 def page_before(root, number, mine):
-    """The page our save replaced, from GitHub's own history. It shows a save that landed while ours was on its way."""
+    """The page our save replaced, from GitHub's own history. It shows a save that landed while ours was on its way.
+
+    None if the history can't be read or doesn't have our save."""
     for wait in (0, 1, 2, 4):
         time.sleep(wait)
-        answer = json.loads(gh(root, "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", f"number={number}",
-                               "-f", f"query={HISTORY}"))
-        pages = [tidy(node["diff"] or "") for node in answer["data"]["repository"]["issue"]["userContentEdits"]["nodes"]]
+        try:
+            answer = json.loads(gh(root, "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", f"number={number}",
+                                   "-f", f"query={HISTORY}"))
+            pages = [tidy(node["diff"] or "") for node in answer["data"]["repository"]["issue"]["userContentEdits"]["nodes"]]
+        except (SystemExit, ValueError, KeyError, TypeError):
+            continue
         if mine in pages[:-1]:
             return pages[pages.index(mine) + 1]
-    sys.exit("Saved, but GitHub's history doesn't show it yet. Look at the board to make sure.")
+    return None
 
 
 def signed(text, by):
@@ -207,13 +216,28 @@ def ready(text, by):
     return text
 
 
-def put(root, live, mine):
-    """Save over the page called live. Returns (what we saved or None, the page we should have started from or None)."""
-    board = need(root)
-    if board["body"] != live:
-        return None, board["body"]
-    gh(root, "issue", "edit", str(board["number"]), "--body-file", "-", text=mine)
-    replaced = page_before(root, board["number"], mine)
+def put(root, live, mine, theirs=None):
+    """Save over the page called live. Returns (what we saved or None, the page we should have started from or None).
+
+    theirs is another thread's change, as (before, after), that our last save covered. If anything goes wrong, name it."""
+    try:
+        board = need(root)
+        if board["body"] != live:
+            return None, board["body"]
+        failed = None
+        try:
+            gh(root, "issue", "edit", str(board["number"]), "--body-file", "-", text=mine)
+        except SystemExit as problem:  # it may have landed all the same
+            failed = problem
+        replaced = page_before(root, board["number"], mine)
+        if replaced is None:
+            sys.exit((f"{failed}\nYour change may not be saved" if failed else "Saved, but GitHub's history didn't answer")
+                     + f", and another thread's save from the same moment could be missing. Open {board['url']}, click "
+                     "'edited' at the top, look at the last few versions and put back anything that was lost.")
+    except SystemExit as problem:
+        if theirs:
+            sys.exit(f"{problem}\n{missing(theirs)}")
+        raise
     if replaced != live:
         return mine, replaced
     print(f"Saved. {board['url']}")
@@ -224,42 +248,43 @@ def compare(old, new_, names):
     return "\n".join(difflib.unified_diff(old.splitlines(), new_.splitlines(), *names, "", "", 0, ""))
 
 
+def missing(*changes):
+    return "Look at the board now and put back any of these lines that are missing:\n" + \
+        "\n".join(compare(old, new_, ("before", "their change")) for old, new_ in changes)
+
+
 def clash(*changes):
     """Three saves at once can't be sorted out safely, so say exactly what each one changed."""
-    sys.exit("Several threads saved at the same moment. Look at the board now and put back any of these lines that are "
-             "missing:\n" + "\n".join(compare(old, new_, ("before", "their change")) for old, new_ in changes))
+    sys.exit(f"Several threads saved at the same moment. {missing(*changes)}")
 
 
 def give_back(root, base, live, theirs, by):
     """Our save, live, landed on top of theirs, which was made from base. Put theirs back."""
-    saved, newer = put(root, live, signed(theirs, f"{by}, putting back another thread's save"))
+    saved, newer = put(root, live, signed(theirs, f"{by}, putting back another thread's save"), (base, theirs))
     if newer is not None:
         clash((base, theirs), (live, newer))
 
 
-def change(root, by, how, name=None):
+def change(root, by, how, about=None):
     """Make one small change to the newest page. If another thread saved in between, make it again on top of theirs.
 
-    If theirs added, changed or finished the same job (name), stop instead, so nobody writes over news they haven't read."""
-    def row():
-        found = job(text, name) if name else None
-        return found and found[1]
-
+    about(text) is the part of the page this change is about. If theirs touched that part, stop instead, so nobody
+    writes over news they haven't read."""
     base = live = text = need(root)["body"]
-    seen = row()
+    seen = about(text) if about else None
     covered = False  # our save landed on theirs, which is now in text
     for _ in range(5):
         try:
-            now = row()
+            now = about(text) if about else None
             if now != seen:
-                sys.exit(f"Not saved: {(now or seen)[0]} changed while you were saving. Look at the board, then try again.\n"
-                         + (row_text(now) if now else "It isn't under Doing now any more."))
+                sys.exit("Not saved: another thread changed this while you were saving. Look at the board, then try again.\n"
+                         f"It was:\n{seen or 'not there'}\nNow it is:\n{now or 'not there'}")
             page = ready(how(text), by)
         except SystemExit:  # every refusal comes from here, before anything is written
             if covered:  # theirs rules ours out, like a job or branch they just took
                 give_back(root, base, live, text, by)
             raise
-        saved, newer = put(root, live, page)
+        saved, newer = put(root, live, page, (base, text) if covered else None)
         if newer is None:
             return
         if covered:
@@ -300,6 +325,18 @@ def mine_only(row, by):
                  f"If you're picking the job up: --take, with --from \"{row[4]}\"")
 
 
+def waiting(text, name):
+    """The lines of Next that are this job, as (line number, line without its count)."""
+    lines, start, end = span(text, "Next")
+    return [(i, re.sub(r"^\d+\. ", "", lines[i])) for i in range(start, end)
+            if re.match(r"\d+\. ", lines[i]) and names_it(lines[i], name)]
+
+
+def about_job(text, name):
+    found = job(text, name)
+    return row_text(found[1]) if found else "\n".join(line for _, line in waiting(text, name))
+
+
 def take(text, name, by, stands=None, following=None, branch=None, giver=None):
     found = job(text, name)
     if found:
@@ -314,12 +351,12 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
     if not (stands and following and branch):
         sys.exit(f"'{name}' isn't under Doing now. To add it, also give --stands, --next and --branch.")
     lines, start, end = span(text, "Next")
-    waiting = [i for i in range(start, end) if re.match(r"\d+\. ", lines[i]) and names_it(lines[i], name)]
+    queued = waiting(text, name)
     title = cell(name)
-    if len(waiting) == 1:  # it isn't waiting in Next any more
+    if len(queued) == 1:  # it isn't waiting in Next any more
         if len(key(name).split(" ")) == 1:
-            title = cell(re.split(r"\.(?:\s|$)", re.sub(r"^\d+\. ", "", lines[waiting[0]]), maxsplit=1)[0])
-        del lines[waiting[0]]
+            title = cell(re.split(r"\.(?:\s|$)", queued[0][1], maxsplit=1)[0])
+        del lines[queued[0][0]]
         numbered = [i for i in range(start, end - 1) if re.match(r"\d+\. ", lines[i])]
         for count, i in enumerate(numbered, 1):
             lines[i] = re.sub(r"^\d+", str(count), lines[i])
@@ -370,6 +407,11 @@ def box(text, part, words):
     if len(hits) != 1:
         sys.exit(f"{len(hits)} unchecked lines under {part} have '{words}'. It has to be exactly one.")
     return lines, hits[0]
+
+
+def about_box(text, part, words):
+    lines, line = box(text, part, words)
+    return lines[line]
 
 
 def answered(text, words):
@@ -499,19 +541,23 @@ def main():
     if len(by) > 100:
         parser.error("keep --by under 100 characters")
     if args.take is not None:
-        change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch, args.giver), args.take)
+        change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch, args.giver),
+               lambda text: about_job(text, args.take))
     elif args.update is not None:
-        change(root, by, lambda text: update(text, args.update, by, args.stands, args.next, args.branch), args.update)
+        change(root, by, lambda text: update(text, args.update, by, args.stands, args.next, args.branch),
+               lambda text: about_job(text, args.update))
     elif args.done is not None:
         if not args.where:
             parser.error("--done needs --where, like \"#12\", so anyone can see the proof")
-        change(root, by, lambda text: done(text, args.done, by, args.where, args.what), args.done)
+        change(root, by, lambda text: done(text, args.done, by, args.where, args.what),
+               lambda text: about_job(text, args.done))
     elif args.ask is not None:
         change(root, by, lambda text: ask(text, args.ask))
     elif args.answered is not None:
-        change(root, by, lambda text: answered(text, args.answered))
+        change(root, by, lambda text: answered(text, args.answered),
+               lambda text: about_box(text, "Waiting on Wyatt", args.answered))
     elif args.goal is not None:
-        change(root, by, lambda text: goal(text, args.goal))
+        change(root, by, lambda text: goal(text, args.goal), lambda text: about_box(text, "Goal", args.goal))
     elif args.note:
         note(root, *args.note)
     elif args.save:

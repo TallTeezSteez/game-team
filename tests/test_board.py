@@ -162,8 +162,11 @@ class Board(unittest.TestCase):
         return self.hub.issues[5]["body"].replace("\r\n", "\n")
 
     def do(self, how, *args, by="A"):
-        name = args[0] if how in (board.take, board.update, board.done) else None
-        board.change(self.game, by, lambda text: how(text, *args), name)
+        about = {board.answered: lambda text: board.about_box(text, "Waiting on Wyatt", *args),
+                 board.goal: lambda text: board.about_box(text, "Goal", *args)}
+        if how in (board.take, board.update, board.done):
+            about[how] = lambda text: board.about_job(text, args[0])
+        board.change(self.game, by, lambda text: how(text, *args), about.get(how))
 
     def started(self):
         self.do(board.take, "**012** Cannons (#7)", "Cannon chat", "Started", "Model it", "job/cannons")
@@ -338,9 +341,80 @@ class Board(unittest.TestCase):
             self.hub.write(5, board.take(board.template(), "Sails", "B", "Started", "Sew", "job/sails"))
             told = self.at_calls(lambda: self.do(board.take, "Sails", "A", "Mine", "Sew", "job/sails", "B"),
                                  {call: lambda: self.do(board.done, "Sails", "B", "#123", by="B")})
-            self.assertIn("isn't under Doing now", told)
+            self.assertIn("not there", told)
             self.assertEqual(board.table(self.body(), "Doing now"), [])
             self.assertIn("#123", self.body())
+
+    def test_a_reworded_line_is_not_checked_off(self):
+        start = board.ask(board.template(), "Ship on Friday?")
+        start = start.replace("## Waiting on Wyatt", "- [ ] A step that proves sails.\n\n## Waiting on Wyatt")
+        for how, words, old, new in ((board.answered, "Ship on", "Ship on Friday?", "Ship on Monday?"),
+                                     (board.goal, "A step that proves sails", "proves sails.", "proves sails in a storm."),
+                                     (board.take, "The next job", "1. The next job.", "1. The next job. Wait for the sails.")):
+            args = (words, "A", "a", "b", "job/next") if how is board.take else (words,)
+            for call in ("view", 2), ("edit", 1):
+                self.hub.write(5, start)
+                told = self.at_calls(lambda: self.do(how, *args), {call: lambda: self.do(lambda text: text.replace(old, new), by="B")})
+                self.assertIn("another thread changed this", told)
+                self.assertIn(new, self.body())
+                self.assertNotIn("- [x] A step that proves sails", self.body())
+
+    def test_two_rows_cannot_share_a_name(self):
+        self.do(board.take, "Sails", "A", "Started", "Sew", "job/sails")
+        board.edit(self.game, self.copy)
+        self.add_rows(self.copy, ("**sails**", "job/other"))
+        self.assertIn("One job, one row", self.stopped(board.save, self.game, self.copy, "B"))
+        self.do(board.take, "Sails repair", "B", "Started", "Sew", "job/repair", by="B")
+        self.do(board.update, "Sails", "A", "Further")  # the full name is enough, even when another job starts with it
+        self.assertIn("| Sails | Further |", self.body())
+
+    def test_a_github_failure_never_hides_a_loss(self):
+        """Any call to GitHub fails, once or for good, whether or not it went through, as a rival lands under ours."""
+        start = board.take(board.template(), "Walk", "A", "Started", "Go", "job/walk")
+
+        def whole_page():
+            board.edit(self.game, self.copy)
+            self.add_rows(self.copy, ("Mine", "job/mine"))
+            board.save(self.game, self.copy, "A")
+
+        ours = (lambda: self.do(board.ask, "Mine?"), lambda: self.do(board.update, "Walk", "A", "Further"),
+                lambda: self.do(board.take, "Mine", "A", "a", "b", "job/mine"), lambda: self.do(board.done, "Walk", "A", "#91"), whole_page)
+        rivals = ((lambda: self.do(board.ask, "Rival question?", by="B"), "Rival question?"),
+                  (lambda: self.do(board.take, "Ropes", "B", "a", "b", "job/mine", by="B"), "| Ropes |"),
+                  (lambda: self.do(board.update, "Walk", "A", "Rigged"), "| Rigged |"))
+        for our in ours:
+            for rival, words in rivals:
+                for broken in range(1, 20):
+                    for once in True, False:
+                        for lands in True, False:
+                            self.hub = FakeGitHub((5, "BOARD | Start here", start))
+                            calls, busy, edits = 0, False, 0
+
+                            def gh(root, *args, text=None):
+                                nonlocal calls, busy, edits
+                                if busy:
+                                    return self.hub(root, *args, text=text)
+                                calls += 1
+                                edits += args[1] == "edit"
+                                if args[1] == "edit" and edits == 1:
+                                    busy = True
+                                    rival()
+                                    busy = False
+                                if calls == broken or calls > broken and not once:
+                                    if lands:
+                                        self.hub(root, *args, text=text)
+                                    raise SystemExit("GitHub didn't answer")
+                                return self.hub(root, *args, text=text)
+
+                            told = ""
+                            with mock.patch.object(board, "gh", gh), mock.patch("builtins.print"):
+                                try:
+                                    our()
+                                except SystemExit as stop:
+                                    told = str(stop)
+                            if edits:
+                                self.assertTrue(words in self.body() or words in told or "click 'edited'" in told,
+                                                (words, broken, once, lands, told, self.body()))
 
     def test_whole_page_cannot_change_another_threads_job(self):
         self.started()
