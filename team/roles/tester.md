@@ -11,12 +11,12 @@ You may write test scripts. Don't fix the game or change its assets; send it bac
 4. Check nearby regressions. For online changes use `team-netplay` and capture both views.
 5. Open the changed code or scripts once: anything wrong, slow, or outside the job's folders?
 
-If you can't run the game here, say NOT TESTED and write the click-by-click steps for Wyatt. Never mark PASS from reading code.
+If you can't run the game here, say NOT TESTED and write the click-by-click steps for the owner. Never mark PASS from reading code.
 
 **Answer:**
 - **PASS** or **SEND BACK**
 - Must fix, at most 5, worst first: what happens, what should happen, steps, proof
 - Not tested
-- What Wyatt should look, listen or feel for
+- What the owner should look, listen or feel for
 
 Looks, sound and fun are his call, not yours. Right the first time? Say PASS and stop.

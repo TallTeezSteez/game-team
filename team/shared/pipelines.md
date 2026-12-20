@@ -7,15 +7,15 @@ The usual steps for each kind of job. Search for the one you need. Skip a step t
 | **Playable section** | `team-slice` > rough loop > play verdict > one finished area | Success, loss, retry, next-run consequence, packaged speed |
 | **Shared play** | `team-netplay` > agree authority > two players > poor connection > packaged test | Both views, server outcome, reconnect, no double rewards |
 | **Save or progression** | Snapshot disposable saves > migrate old and new > interrupt > reload | Previous version loads, rollback works, no duplicate grant |
-| **New mechanic** | One-page design > grey-box in a test map > Wyatt plays it > code it properly > its main settings go in the test menu > art, animation, effects and sound > speed (S) | Works in Play, one odd case, speed table |
+| **New mechanic** | One-page design > grey-box in a test map > the owner plays it > code it properly > its main settings go in the test menu > art, animation, effects and sound > speed (S) | Works in Play, one odd case, speed table |
 | **Pause and test menu** | Follow `.team/dev-menu.md`: small first version > add to it with each new system | Every control works and resets, in a packaged build |
-| **New model** | Follow `.team/original-art.md` > rough shape > Wyatt or Lead okays the shape > Blender script (S) > material > import (S) > look at 2 m and 30 m in the game | Size, collision, 1 picture next to the reference |
+| **New model** | Follow `.team/original-art.md` > rough shape > the owner or Lead okays the shape > Blender script (S) > material > import (S) > look at 2 m and 30 m in the game | Size, collision, 1 picture next to the reference |
 | **Rocks, plants, sets** | One script that makes many (S) > 5 to 8 versions > placement script (S) > speed (S) | No repeats seen, speed table |
 | **Place or scene** | Big shapes > light > medium shapes > ground and plants > small props | Same camera before and after, speed table |
 | **Water, weather, sky** | Test map > cheap version > full version near the camera > main level | Calm, storm, noon, sunset, night; speed table |
 | **Character** | Face and body base > outfit > fit > movement > cloth | Walk, run, slope, turn; 1 picture |
 | **Animation** | Timing in rough > Lead okays it > polish > hook up events | Seen in Play at normal speed |
-| **Effect or sound** | List the events > simplest version > layers > mix or limits | Triggers every time; Wyatt listens or looks |
+| **Effect or sound** | List the events > simplest version > layers > mix or limits | Triggers every time; the owner listens or looks |
 | **Menu or HUD** | List what must be shown > sketch > okay > build | 1440p and 1080p, long text, empty list |
 | **Bug** | Make it happen > find the cause > fix > make-it-happen steps no longer work | Those steps, before and after |
 | **Too slow** | Measure (S) > find the one biggest cost > fix it > measure again (S) | Before and after table |
@@ -29,7 +29,7 @@ Every job meets these in order, and stops at the first failure. Cheapest first, 
 3. The "Done when" checks
 4. The game's speed test, once, only if the change can affect speed (S)
 5. Lead for small jobs, tester for medium, tester then reviewer for large
-6. Wyatt, for looks, sound and fun
+6. The owner, for looks, sound and fun
 
 ## Before a game goes public
 Keep this list in the game and add to it as you go, not at the end:

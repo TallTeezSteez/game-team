@@ -1,6 +1,6 @@
 # Tool shelf
 
-The team makes its own models. Model libraries and model generators are listed so we know them, and are used only if Wyatt says yes to a piece.
+The team makes its own models. Model libraries and model generators are listed so we know them, and are used only if the owner says yes to a piece.
 
 Tools the team knows about. The Lead adds what the tool scout finds, and team updates never touch this file. Prices and licences change, so check the official page again before anyone pays, installs or ships something made with it.
 

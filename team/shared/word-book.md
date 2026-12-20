@@ -1,9 +1,9 @@
 # Word book: plain words to game-dev words
 
 Agents: search this file for the words you need. Don't read it all into the thread.
-Wyatt's own shortcuts are in `.team/my-words.md`, and they win over this file.
+The owner's own shortcuts are in `.team/my-words.md`, and they win over this file.
 
-Each row: what Wyatt might say | the game-dev term | what it means.
+Each row: what the owner might say | the game-dev term | what it means.
 
 ## Look and light
 

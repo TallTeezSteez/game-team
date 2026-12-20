@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What Wyatt wants now, and what not to use any more: one pinned GitHub issue, one row per part of the game.
+"""What the owner wants now, and what not to use any more: one pinned GitHub issue, one row per part of the game.
 
     .team/run.cmd directions.py                     show all of it
     .team/run.cmd directions.py spells creatures    show only the parts with these words
@@ -21,9 +21,9 @@ sys.dont_write_bytecode = True
 import board  # noqa: E402
 from cleanup import git  # noqa: E402
 
-PART = "What Wyatt wants now"
-COLUMNS = ["Part", "What Wyatt wants now", "Don't use any more", "Said"]
-PAGE = board.Page("DIRECTIONS |", "What Wyatt wants now, and what it replaced", "directions.py", (PART,), {PART: COLUMNS},
+PART = "What the owner wants now"
+COLUMNS = ["Part", "What the owner wants now", "Don't use any more", "Said"]
+PAGE = board.Page("DIRECTIONS |", "What the owner wants now, and what it replaced", "directions.py", (PART,), {PART: COLUMNS},
                   "--add, one part at a time")
 
 
@@ -113,7 +113,7 @@ def main():
     what.add_argument("--add", metavar="PART")
     what.add_argument("--new", action="store_true")
     parser.add_argument("--by", metavar="NAME", default="", help="your thread's name")
-    parser.add_argument("--want", metavar="TEXT", help="what Wyatt wants now, close to his own words")
+    parser.add_argument("--want", metavar="TEXT", help="what the owner wants now, close to his own words")
     parser.add_argument("--not", dest="replaced", metavar="TEXT", help="what not to use any more")
     parser.add_argument("--drop", action="store_true", help="with --set: yes, leave out what the new texts don't repeat")
     parser.add_argument("--where", metavar="TEXT", help="the issue or page with the details")

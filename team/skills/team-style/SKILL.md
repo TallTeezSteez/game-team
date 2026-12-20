@@ -1,6 +1,6 @@
 ---
 name: team-style
-description: Pick or change a game's art style, mood and game type, and write the style page every role follows. Use when starting a game, when Wyatt wonders about styles, or wants a different look.
+description: Pick or change a game's art style, mood and game type, and write the style page every role follows. Use when starting a game, when the owner wonders about styles, or wants a different look.
 ---
 
 # Style

@@ -1,6 +1,6 @@
 # The pause and test menu
 
-It's different for each game; see "Fitting it to the game". Every game gets one early, right after the first thing you can walk around in. Wyatt uses it to change the game while he plays. The team uses the same controls to test. It grows with the game: **a new system isn't done until its main settings are in the menu.**
+It's different for each game; see "Fitting it to the game". Every game gets one early, right after the first thing you can walk around in. The owner uses it to change the game while he plays. The team uses the same controls to test. It grows with the game: **a new system isn't done until its main settings are in the menu.**
 
 A game that already has one keeps it. Add what's missing from this list; don't rebuild it.
 
@@ -27,7 +27,7 @@ Press **Esc** (Start on a controller). Solo play pauses. Online play continues.
 Put in only what the game has. No weather in the game, no weather slider.
 
 ## Fitting it to the game
-The menu is three layers. The Lead puts the list together, so Wyatt doesn't have to think of it:
+The menu is three layers. The Lead puts the list together, so the owner doesn't have to think of it:
 1. **The basics:** the tables above, minus what this game doesn't have.
 2. **The game type:** the row below for its main type, plus the best few from its second type.
 3. **This game's own:** go through the design page and what's already built. For each system ask, "what would he want to change, skip to, or see while testing this?"

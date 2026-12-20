@@ -1,12 +1,12 @@
 ---
 name: team-cleanup
-description: Find junk building up in the game folder (old logs, crash files, leftover work copies, duplicates, big files) and list it for Wyatt. Nothing is deleted until he says so.
+description: Find junk building up in the game folder (old logs, crash files, leftover work copies, duplicates, big files) and list it for the owner. Nothing is deleted until he says so.
 ---
 
 # Clean-up
 
 1. Run `.team/run.cmd cleanup.py`. It only looks; it changes nothing.
-2. Give Wyatt a short list: what it is in plain words, how big, and your advice (remove, keep, or look first). Biggest first. Skip anything tiny.
+2. Give the owner a short list: what it is in plain words, how big, and your advice (remove, keep, or look first). Biggest first. Skip anything tiny.
 3. Wait. Remove only what he names.
    - For groups marked "safe to remove": `.team/run.cmd cleanup.py --remove <name> <name>`
    - Finished work copies: `git worktree remove <path>`. Never add `--force`: a refusal means there is unsaved work in it.
