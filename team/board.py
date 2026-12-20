@@ -402,23 +402,29 @@ def about_job(text, name):
     return row_text(found[1]) if found else "\n".join(line for _, line in waiting(text, name))
 
 
+def fill(text, line, row, by, stands, following, branch):
+    """The page with this row of Doing now changed. What isn't given stays."""
+    lines = text.split("\n")
+    lines[line] = row_text([row[0], cell(stands) if stands else row[1], cell(following) if following else row[2],
+                            cell(branch) if branch else row[3], cell(by)])
+    return "\n".join(lines)
+
+
 def take(text, name, by, stands=None, following=None, branch=None, giver=None):
-    found = job(text, name)
+    found, queued = job(text, name), waiting(text, name)
+    if found and queued:
+        sys.exit(f"'{name}' is under way as {found[1][0]}, by {found[1][4]}, and also waiting in Next as "
+                 f"{'; '.join(title_of(line) for _, line in queued)}. Use the whole name of the one you mean.")
     if found:
         line, row = found
         if giver is None or not same(row[4], giver):
             mine_only(row, by)
-        row = [row[0], cell(stands) if stands else row[1], cell(following) if following else row[2],
-               cell(branch) if branch else row[3], cell(by)]
-        lines = text.split("\n")
-        lines[line] = row_text(row)
-        return "\n".join(lines)
+        return fill(text, line, row, by, stands, following, branch)
     if giver:
         sys.exit(f"'{name}' isn't under Doing now, so there's nothing to take over. To start it, leave out --from.")
     if not (stands and following and branch):
         sys.exit(f"'{name}' isn't under Doing now. To add it, also give --stands, --next and --branch.")
     lines, start, end = span(text, "Next")
-    queued = waiting(text, name)
     if len(queued) > 1:
         sys.exit(f"'{name}' could mean: {'; '.join(title_of(line) for _, line in queued)}. Use more of its name.")
     if not queued:  # it may still be there under another name, and only a reader can tell
@@ -454,9 +460,9 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
 def update(text, name, by, stands=None, following=None, branch=None):
     if not (stands or following or branch):
         sys.exit("Say what changed with --stands, --next or --branch")
-    _, row = must_have(text, name)
+    line, row = must_have(text, name)
     mine_only(row, by)
-    return take(text, name, row[4], stands, following, branch)
+    return fill(text, line, row, row[4], stands, following, branch)
 
 
 def done(text, name, by, where, what=None):

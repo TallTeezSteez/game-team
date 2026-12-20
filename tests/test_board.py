@@ -284,6 +284,11 @@ class Board(unittest.TestCase):
         for name in "014 Add a volume control (#92)", "014 Volume", "Volume (#92)", "**014** Volume (#92, PR #93)":
             told = self.stopped(board.take, page.replace("1. **014** Sounds (#92). Later.", ""), name, "B", "a", "b", "job/volume")
             self.assertIn("Doing now already has **014** Music (#92), by A", told)
+        for who in "A", "B":
+            told = self.stopped(board.take, page, "014", who, "a", "b", "job/x")
+            self.assertIn("under way as **014** Music (#92), by A, and also waiting in Next as **014** Sounds (#92)", told)
+        self.assertIn("| **014** Music (#92) | Mixed |", board.take(page, "**014** Music (#92)", "A", "Mixed"))
+        self.assertIn("| **014** Music (#92) | Mixed |", board.update(page, "014", "A", "Mixed"))
         both = board.take(page, "Sounds", "B", "a", "b", "job/sounds")  # a second part that was waiting in Next is meant to be there
         self.assertIn("| **014** Sounds (#92) | a |", both)
         over = board.done(page.replace("1. **014** Sounds (#92). Later.", ""), "014", "A", "#93")
