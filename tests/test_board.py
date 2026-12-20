@@ -298,6 +298,50 @@ class Board(unittest.TestCase):
                             if two != one:
                                 run(our, {first: one, second: two})
 
+    def at_calls(self, ours, plan):
+        """Run ours, with plan's rivals landing just before those GitHub calls of the given kind: {("edit", 1): rival}."""
+        counts, busy = {}, False
+
+        def gh(root, *args, text=None):
+            nonlocal busy
+            if not busy:
+                counts[args[1]] = counts.get(args[1], 0) + 1
+                if (args[1], counts[args[1]]) in plan:
+                    busy = True
+                    plan[args[1], counts[args[1]]]()
+                    busy = False
+            return self.hub(root, *args, text=text)
+
+        with mock.patch.object(board, "gh", gh), mock.patch("builtins.print"):
+            return self.stopped(ours)
+
+    def test_giving_up_puts_the_last_rival_back(self):
+        self.do(board.take, "Sails", "B", "Started", "Sew", "job/sails")
+        # the first view is our own first read; each later one checks the page just before a write
+        plan = {("view", n): lambda n=n: self.do(board.ask, f"Question {n}?", by="C") for n in range(2, 6)}
+        plan["edit", 1] = lambda: self.do(board.update, "Sails", "B", "Rigged", by="B")
+        told = self.at_calls(lambda: self.do(board.ask, "Mine?"), plan)
+        self.assertIn("Not saved", told)
+        self.assertIn("| Rigged |", self.body())
+        self.assertNotIn("Mine?", self.body())
+        self.assertTrue(all(f"Question {n}?" in self.body() for n in range(2, 6)))
+
+    def test_one_job_added_twice_at_once_keeps_the_first(self):
+        told = self.at_calls(lambda: self.do(board.take, "Sails", "A", "Started", "Sew", "job/sails"),
+                             {("edit", 1): lambda: self.do(board.take, "Sails", "A", "Rigged", "Sew", "job/sails")})
+        self.assertIn("Rigged", told)
+        self.assertIn("| Rigged |", self.body())
+        self.assertNotIn("| Started |", self.body())
+
+    def test_a_job_finished_during_a_pick_up_stays_finished(self):
+        for call in ("view", 2), ("edit", 1):
+            self.hub.write(5, board.take(board.template(), "Sails", "B", "Started", "Sew", "job/sails"))
+            told = self.at_calls(lambda: self.do(board.take, "Sails", "A", "Mine", "Sew", "job/sails", "B"),
+                                 {call: lambda: self.do(board.done, "Sails", "B", "#123", by="B")})
+            self.assertIn("isn't under Doing now", told)
+            self.assertEqual(board.table(self.body(), "Doing now"), [])
+            self.assertIn("#123", self.body())
+
     def test_whole_page_cannot_change_another_threads_job(self):
         self.started()
         for old, new in (("| Started |", "| Finished |"), ("| Cannon chat |", "| B |"), ("| **012** Cannons (#7) | Started | Model it | job/cannons | Cannon chat |\n", "")):

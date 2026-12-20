@@ -240,15 +240,20 @@ def give_back(root, base, live, theirs, by):
 def change(root, by, how, name=None):
     """Make one small change to the newest page. If another thread saved in between, make it again on top of theirs.
 
-    If theirs changed the same job (name), stop instead, so nobody writes over news they haven't read."""
+    If theirs added, changed or finished the same job (name), stop instead, so nobody writes over news they haven't read."""
+    def row():
+        found = job(text, name) if name else None
+        return found and found[1]
+
     base = live = text = need(root)["body"]
-    seen = job(text, name) if name else None
+    seen = row()
     covered = False  # our save landed on theirs, which is now in text
     for _ in range(5):
         try:
-            now = job(text, name) if name else None
-            if seen and now and now[1] != seen[1]:
-                sys.exit(f"Not saved: {now[1][0]} changed while you were saving. Read its row, then try again.\n{row_text(now[1])}")
+            now = row()
+            if now != seen:
+                sys.exit(f"Not saved: {(now or seen)[0]} changed while you were saving. Look at the board, then try again.\n"
+                         + (row_text(now) if now else "It isn't under Doing now any more."))
             page = ready(how(text), by)
         except SystemExit:  # every refusal comes from here, before anything is written
             if covered:  # theirs rules ours out, like a job or branch they just took
@@ -263,7 +268,9 @@ def change(root, by, how, name=None):
             live, text, covered = saved, newer, True
         else:
             base = live = text = newer
-    sys.exit("Other threads keep changing the board. Look at it, then try again in a minute.")
+    if covered:
+        give_back(root, base, live, text, by)
+    sys.exit("Not saved: other threads keep changing the board. Look at it, then try again in a minute.")
 
 
 def cell(text):
