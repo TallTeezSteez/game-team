@@ -210,7 +210,7 @@ def problems(text):
         rows = [i for i in range(start, end) if lines[i].strip().startswith("|")]
         if rows and rows[-1] - rows[0] >= len(rows):
             found.append(f"The {part} table has a line in between its rows. GitHub stops the table there. Take it out")
-    lines, start, end = span(text, "Next")
+    lines, start, end = span(text, "Next") if "Next" in PAGE.parts else ([], 0, 0)
     for line in lines[start:end]:
         if line.strip() and not re.match(r"\d+\. \S", line):
             found.append(f"Every job under Next is one line that starts with a number, like '1. Sails.' This one doesn't: {line.strip()[:60]}")
