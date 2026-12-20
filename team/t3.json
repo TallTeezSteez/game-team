@@ -1,6 +1,7 @@
 {
   "$schema": "https://t3.codes/schema/t3.json",
   "scripts": [
+    {"name": "Show the board", "command": ".\\.team\\run.cmd board.py", "icon": "play"},
     {"name": "Check my branch", "command": ".\\.team\\run.cmd precheck.py", "icon": "lint"},
     {"name": "Usage left", "command": ".\\.team\\run.cmd usage.py", "icon": "debug"},
     {"name": "Clean-up list", "command": ".\\.team\\run.cmd cleanup.py", "icon": "configure"},

@@ -12,7 +12,7 @@ Wyatt owns this and isn't a developer. Plain words, and he shouldn't have to run
 1. **Get it.** Clone this repo next to the game's folder, or pull the latest if it's already there.
 2. **In a game's project:** start a branch from the latest main version, run `python install.py <game folder> --check`, tell him in a few lines what it adds and what it leaves alone, then run it without `--check`. No `python` on the PC? `team\run.cmd ..\install.py <game folder>` finds one.
 3. **Brand-new game:** use an empty Git project and `--new`, then follow `team/skills/team-new-game/SKILL.md`.
-4. Run `python .team/check_setup.py` in the game and fix anything marked FIX.
+4. Run `.team/run.cmd check_setup.py` in the game and fix anything marked FIX. No board yet? Make and fill it with `.team/board.md`.
 5. Open a pull request. The game's own rules decide who merges.
 6. Read `.team/lead.md` and act as the Lead from there, or tell him to start a new thread and type `/team`.
 
@@ -27,6 +27,7 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | `/team` | The Lead takes over the thread |
 | "I want the storms to feel scarier" | I get a short brief back in plain words. Nothing is built until I say **go** |
 | "What's next?" | One next job, and why |
+| "Show me the board" | The goal, what's being done, what's next, what's waiting on me and what's done |
 | "Find us a better way to do sails" | The tool scout brings back one pick, with cost and licence |
 | `/team-style` | Helps me pick an art style, mood and game type, and shows a test scene first |
 | "How much usage is left?" | Codex's numbers right away. For Claude, I type `/usage-limits` |
@@ -79,8 +80,13 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 
 - **We make our own models and textures**, so every game feels original.
 - **Protect quality and usage.** Use scripts first, send short job cards, reuse valid evidence and keep capacity for testing. A reset never triggers extra work.
+- **One board per game.** A pinned issue in the game's own repo, so every chat knows what's taken, what's waiting and what's finished.
 - **One job at a time** by default.
 - **Every game gets a pause and test menu** early: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest of the menu is fitted to the kind of game.
+
+## What changed in 1.6
+
+Each game gets one [shared board](team/shared/board.md) for its goal, work in progress, next jobs, questions for me and finished work. Every chat reads it first, takes a job before starting, and checks it off when it's done. A chat that picks up someone else's job puts its own name on it. The branch check points out work that isn't on the board and blocks a merge that skipped it. Finished jobs nobody checked off show up as out of date, and when two chats save at the same moment, both changes are kept. With three at once, or when GitHub doesn't answer, the script says exactly what to put back.
 
 ## What changed in 1.5
 
@@ -112,7 +118,7 @@ The installer refreshes its marked section of AGENTS.md and its manifest. It kee
 - `team/roles/`: what each specialist knows
 - `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), tool list
 - `team/skills/`: the slash commands
-- `team/*.py`: small free helpers: branch check, usage left, local model, clean-up, team check
+- `team/*.py`: small free helpers: the board, branch check, usage left, local model, clean-up, team check
 - `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
-- `tests/`: installer, clean-up, handoff and review tests. Run `team\run.cmd -m unittest discover tests` on Windows
+- `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Find junk in an Unreal game folder. Looks only, unless you name a group to remove.
 
-    python .team/cleanup.py                       list what's there
-    python .team/cleanup.py --remove logs crashes remove those groups
+    .team/run.cmd cleanup.py                       list what's there
+    .team/run.cmd cleanup.py --remove logs crashes remove those groups
 
 Only the groups in REMOVABLE can be removed here, and never a file Git is tracking.
 """

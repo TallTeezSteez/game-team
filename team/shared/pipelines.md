@@ -24,7 +24,7 @@ The usual steps for each kind of job. Search for the one you need. Skip a step t
 
 ## Cheap gates first
 Every job meets these in order, and stops at the first failure. Cheapest first, so a model never reviews something a script would have caught.
-1. `python .team/precheck.py --allow <job paths>` or verified card (S)
+1. `.team/run.cmd precheck.py --allow <job paths>` or verified card (S)
 2. Compiles and opens with no new errors (S)
 3. The "Done when" checks
 4. The game's speed test, once, only if the change can affect speed (S)

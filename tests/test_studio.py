@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import unittest
 from unittest import mock
@@ -66,11 +67,38 @@ class Upgrade(GameCase):
         run = subprocess.run([str(ROOT / "team/run.cmd"), "../install.py"], capture_output=True)
         self.assertEqual(run.returncode, 2)
 
+    def test_setup_check_shows_where_the_big_programs_are(self):
+        for folder in ("Blender Foundation/Blender 5.3", "Blender Foundation/Blender 5.10"):
+            self.put(f"{folder}/blender.exe")
+        homes = {"ProgramFiles": str(self.game), "USERPROFILE": str(self.game / "nobody")}
+        with mock.patch.dict(os.environ, homes), mock.patch.object(check_setup.shutil, "which", return_value=None), \
+                mock.patch.object(check_setup.socket, "create_connection", side_effect=OSError):
+            found = dict((text.split(":")[0].split(" ")[0], (kind, text)) for kind, text in check_setup.programs())
+        self.assertEqual(found["Blender"][0], "OK")
+        self.assertIn("Blender 5.10", found["Blender"][1])  # the newest, not the last in the alphabet
+        self.assertEqual((found["Unreal"][0], found["No"][0]), ("LOOK", "LOOK"))
+
     def test_skills_match_both_providers(self):
         files = install.build()
         for name in ("team-slice", "team-netplay"):
             path = f"skills/{name}/SKILL.md"
             self.assertEqual(files[".agents/" + path], files[".claude/" + path])
+
+
+    def test_every_skill_is_installed_well_and_gets_used(self):
+        files = install.build()
+        names = {path.parent.name for path in (ROOT / "team/skills").glob("*/SKILL.md")}
+        block = (ROOT / "team/shared/agents-block.md").read_text(encoding="utf-8")
+        for name in names:
+            text = files[f".claude/skills/{name}/SKILL.md"]
+            self.assertEqual(text, files[f".agents/skills/{name}/SKILL.md"])
+            self.assertRegex(text, rf"\A---\nname: {name}\ndescription: .{{40,}}\n---\n")
+            if name != "team":  # the Lead's own start, which lead.md already covers
+                self.assertIn(f"`{name}`", block)
+        for rel, text in files.items():  # no page points to a skill that isn't there
+            if rel.endswith((".md", ".toml")) and isinstance(text, str):
+                self.assertLessEqual(set(re.findall(r"`(team-[\w-]+)`", text)), names, rel)
+                self.assertNotIn("ue-*", text, rel)
 
 
 class Handoff(GameCase):
@@ -96,8 +124,13 @@ class Handoff(GameCase):
 
     def test_card_and_evidence(self):
         self.assertIn("3. Retry", card.render(self.data))
+        self.assertIn("SKILLS: none", card.render(self.data))
+        self.assertIn("\nJOB: #12\n", card.render(dict(self.data, job="#12")))
+        self.assertIn("SKILLS: team-netplay\n", card.render(dict(self.data, skills=["team-netplay"])))
+        old = {key: value for key, value in self.data.items() if key not in ("job", "skills")}
+        self.assertIn("SKILLS: none", card.render(old))
         self.assertEqual([], card.verify(self.game, self.data))
-        for change in ({"role": "ghost"}, {"folders": ["../bad"]}, {"checks": []},
+        for change in ({"role": "ghost"}, {"skills": ["ghost"]}, {"skills": "brief"}, {"folders": ["../bad"]}, {"checks": []},
                        {"goal": "word " * 260}, {"base": "main"}):
             with self.assertRaises(ValueError):
                 card.render(dict(self.data, **change))
@@ -135,7 +168,7 @@ class Review(unittest.TestCase):
         outsider = {"body": precheck.EXAMPLE, "author_association": "NONE"}
         responses = [mock.Mock(returncode=0, stdout=json.dumps(v)) for v in (first, [first] * 100, [reject, outsider])]
         with mock.patch.object(subprocess, "run", side_effect=responses):
-            self.assertIn("SEND BACK", precheck.signed_off(*precheck.pull_request(ROOT, 1))[0][1])
+            self.assertIn("SEND BACK", precheck.signed_off(*precheck.pull_request(ROOT, 1)[:2])[0][1])
 
     def test_usage_prefers_measured_time(self):
         def sample(time, used):

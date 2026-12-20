@@ -7,7 +7,7 @@ description: Turn Wyatt's plain-words idea (often spoken loosely, or starting wi
 
 Wyatt isn't a game developer. Never build from his raw message. Turn it into a brief, show it, and stop.
 
-**First:** read the game's AGENTS.md. Search `.team/my-words.md`, then `.team/word-book.md`, for the words he used. Look at the reference if it's about looks. Check the open issues so nothing is done twice. Look at what it touches.
+**First:** read the game's AGENTS.md. Search `.team/my-words.md`, then `.team/word-book.md`, for the words he used. Look at the reference if it's about looks. Check the board and the open issues so nothing is done twice. Look at what it touches.
 
 **The brief, short and in plain words** (proper term in brackets the first time):
 1. **Goal:** what the player sees, hears or feels.
@@ -20,4 +20,4 @@ Wyatt isn't a game developer. Never build from his raw message. Turn it into a b
 
 **Then, only if needed:** how you read his wording, gaps you filled, anything that hurts the look, speed or scope with a better way.
 
-**On "go":** make the issue or work-list entry the way the game's AGENTS.md says, turn the brief into a job card, and hand it over with `.team/handoff.md`.
+**On "go":** make the issue the way the game's AGENTS.md says, put it on the board, turn the brief into a job card, and hand it over with `.team/handoff.md`.

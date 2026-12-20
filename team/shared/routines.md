@@ -8,12 +8,12 @@ Jobs that run by themselves. The Lead offers these to Wyatt once and sets up onl
 | Weekly tidy | Once a week, at a quiet time | quick |
 
 **Morning summary**
-> Read the open issues, open pull requests, and the job queue in AGENTS.md. Don't open anything else. Tell Wyatt in at most 8 short lines: what finished since yesterday, what's waiting on him, which pull requests still have no check by someone else, and the one next job. Plain words. Change nothing.
+> Run `.team/run.cmd board.py`, then read the open issues and open pull requests. Don't open anything else. Tell Wyatt in at most 8 short lines: what finished since yesterday, what's waiting on him, which pull requests still have no check by someone else, the one next job, and any row on the board that looks out of date. Plain words. Change nothing.
 
 **Weekly tidy**
-> Run `python .team/cleanup.py` and `python .team/check_setup.py`. Give Wyatt a short list, biggest first: what it is, how big, remove, keep or look first. Say which issues look finished but are still open. Change nothing.
+> Run `.team/run.cmd cleanup.py` and `.team/run.cmd check_setup.py`. Give Wyatt a short list, biggest first: what it is, how big, remove, keep or look first. Say which issues look finished but are still open. Change nothing.
 
 A scheduled run needs the PC awake with T3 Code running. Missed ones run when it's back.
 
 ## Buttons
-`t3.json` adds free buttons to the project in T3 Code, under its actions: check my branch, usage left, clean-up list, and team check. They run scripts, so they use no Claude or Codex usage.
+`t3.json` adds free buttons to the project in T3 Code, under its actions: show the board, check my branch, usage left, clean-up list, and team check. They run scripts, so they use no Claude or Codex usage.

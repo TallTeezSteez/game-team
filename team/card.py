@@ -10,8 +10,8 @@ from cleanup import git  # noqa: E402
 import precheck  # noqa: E402
 
 TEMPLATE = {
-    "role": "", "goal": "", "size": "medium", "branch": "", "base": "",
-    "folders": [], "read": [], "reference": "none", "exclude": "", "known": "none",
+    "role": "", "goal": "", "job": "none", "size": "medium", "branch": "", "base": "",
+    "folders": [], "skills": [], "read": [], "reference": "none", "exclude": "", "known": "none",
     "checks": [{"expect": "", "result": "NOT TESTED", "proof": ""} for _ in range(3)],
     "commit": "",
 }
@@ -24,7 +24,15 @@ def field(data, key):
     return value.strip()
 
 
+def skills():
+    """The team's skills, and the game's own: their folders in the game-team repo or in a game."""
+    team = Path(__file__).resolve().parent
+    return {p.parent.name for spot in (team / "skills", team.parent / ".claude/skills", team.parent / ".agents/skills")
+            for p in spot.glob("*/SKILL.md")}
+
+
 def render(data):
+    data = {"job": "none", "skills": [], **data} if isinstance(data, dict) else data  # cards made before these existed
     values = {k: field(data, k) for k, v in TEMPLATE.items() if isinstance(v, str) and k != "commit"}
     role = values["role"]
     if role not in {p.stem for p in Path(__file__).with_name("roles").glob("*.md")}:
@@ -42,6 +50,9 @@ def render(data):
         if (name.startswith(("/", "-")) or ":" in name or "\\" in name or ".." in name.split("/")
                 or str(PurePosixPath(name)) != name or name == "."):
             raise ValueError(f"Use a project-relative path with forward slashes: {name}")
+    names = data["skills"]
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names) or not set(names) <= skills():
+        raise ValueError(f"List skills by name, from: {', '.join(sorted(skills()))}")
     checks = data.get("checks")
     if not isinstance(checks, list) or not 3 <= len(checks) <= 6:
         raise ValueError("Give 3 to 6 checks")
@@ -49,10 +60,10 @@ def render(data):
     if len(set(goals)) != len(goals):
         raise ValueError("Give distinct checks")
     lines = [f"Follow .team/roles/{role}.md and .team/rules.md.",
-             "GOAL: {goal}", "SIZE: {size}", "BRANCH: {branch}, from {base}"]
+             "GOAL: {goal}", "JOB: {job}", "SIZE: {size}", "BRANCH: {branch}, from {base}"]
     lines = [line.format(**values) for line in lines]
-    lines += ["FOLDERS: " + ", ".join(data["folders"]), "READ: " + ", ".join(data["read"]),
-              "REFERENCE: " + values["reference"], "DONE WHEN:"]
+    lines += ["FOLDERS: " + ", ".join(data["folders"]), "SKILLS: " + (", ".join(names) or "none"),
+              "READ: " + ", ".join(data["read"]), "REFERENCE: " + values["reference"], "DONE WHEN:"]
     lines += [f"{i}. {goal}" for i, goal in enumerate(goals, 1)]
     lines += ["NOT IN THIS JOB: " + values["exclude"], "ALREADY KNOWN: " + values["known"]]
     card = "\n".join(lines)

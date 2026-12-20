@@ -8,9 +8,11 @@ Keep it in the issue or the pull request, so anyone can pick it up. Give the hel
 ```
 Follow .team/roles/<role>.md and .team/rules.md.
 GOAL: one sentence, what the player sees, hears or feels
+JOB: its number on the board
 SIZE: small / medium / large
 BRANCH: name, from which commit
 FOLDERS: the only ones you may change
+SKILLS: the team skills this job needs, or none
 READ: the exact files or sections that matter
 REFERENCE: picture or page, or none
 DONE WHEN: 3 to 6 checks
@@ -18,11 +20,13 @@ NOT IN THIS JOB: the nearby things to leave alone
 ALREADY KNOWN: what was tried, traps, earlier answers
 ```
 
+Pick the skills yourself; a helper can't know which ones you expect. Anything shared between players needs `team-netplay`, for the builder and the tester. A helper that skipped one without a reason isn't done.
+
 ## Checkable cards for multi-step work
-Use the issue as the source of truth. For complex work run `python .team/card.py` to print a JSON template. Fill it once in the issue, saving a working copy outside Git. Use a separate card per owner. Write the dependency, input and expected output in known. Use paths relative to the project and a real base commit.
-- Before dispatch, `python .team/card.py <file>` renders the short card. Send that alone.
-- Before review, record the full commit, each result and a proof path or reproduction in the issue. Run `python .team/card.py <file> --verify` from the installed team. It checks branch, scope and reported results. The tester inspects the proof. No script can judge whether the game feels good.
-- If interrupted, leave the latest commit, passing checks, blocker and next action in the issue. Resume from there.
+Use the issue as the source of truth. For complex work run `.team/run.cmd card.py` to print a JSON template. Fill it once in the issue, saving a working copy outside Git. Use a separate card per owner. Write the dependency, input and expected output in known. Use paths relative to the project and a real base commit.
+- Before dispatch, `.team/run.cmd card.py <file>` renders the short card. Send that alone.
+- Before review, record the full commit, each result and a proof path or reproduction in the issue. Run `.team/run.cmd card.py <file> --verify` from the installed team. It checks branch, scope and reported results. The tester inspects the proof. No script can judge whether the game feels good.
+- If interrupted, leave the latest commit, passing checks, blocker and next action in the issue. A helper does that with `board.py --note`. The thread running the job also runs `board.py --update`. A thread that takes over the whole job runs `board.py --take` with `--from` first.
 
 ## Sending it in T3 Code
 Works from a Claude thread or a Codex thread, to either side or to OpenCode.
@@ -53,6 +57,6 @@ Don't switch a running thread to the other side to save time. T3 passes over onl
 4. Both sides out? Local drafts and play-testing only.
 
 ## The local model
-- Quick text in, text out: `python .team/ask_local.py "question" --file <path>`. It refuses while Unreal is open and frees the graphics card afterwards.
+- Quick text in, text out: `.team/run.cmd ask_local.py "question" --file <path>`. It refuses while Unreal is open and frees the graphics card afterwards.
 - Longer writing jobs: `delegate_task` to OpenCode with the local model, when Unreal is closed.
 - It never edits code or Unreal files, and never checks work. Someone reads its drafts before they go in.

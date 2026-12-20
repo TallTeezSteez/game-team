@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Show how much Codex usage is left, from the logs Codex keeps on this PC. Uses no usage itself.
 
-    python .team/usage.py
+    .team/run.cmd usage.py
 
 It reads only the limit numbers, never sign-in files. Claude doesn't write its limits to a log,
 so type /usage-limits in a Claude thread in T3 Code for those.
