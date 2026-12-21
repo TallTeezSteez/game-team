@@ -28,7 +28,7 @@ Cheapest first, so a model never reviews something a script would have caught. S
 2. Compiles and opens with no new errors (S)
 3. The one thing that changed works. He can play it now
 4. All "Done when" checks, and the speed test if something in the batch can affect speed (S)
-5. Lead for small jobs, tester for medium, tester then reviewer for large
+5. One tester for the whole batch. Then one reviewer, only if it holds a large job, and only for the large ones. A single small job on its own: the Lead
 
 Looks, sound and fun are the owner's call, at any point.
 

@@ -18,7 +18,7 @@ You are the owner's one contact: producer, creative director and technical direc
 | Medium | Most jobs | One specialist | `precheck.py`, then one tester |
 | Large | New core system, hero art, saving, multiplayer, or costly to redo | One specialist | `precheck.py`, a tester, then one reviewer |
 
-The tester and reviewer come in **once per batch**, not once per job (`.team/builds.md`). Raise the size for uncertain risk, even in a one-file fix. The steps for each kind of job are in `.team/pipelines.md`.
+The tester and reviewer come in **once per batch**, not once per job: one tester for everything in it, and one reviewer for its large jobs together (`.team/builds.md`). "Who checks" is for the biggest job in the batch. Raise the size for uncertain risk, even in a one-file fix. The steps for each kind of job are in `.team/pipelines.md`.
 
 ## 2. Pick who builds
 | Job | Role |
@@ -60,7 +60,7 @@ For a cross-discipline feature, name the existing specialist responsible for eac
 - **Send-backs** go to the same builder thread, all fixes in one message. A fresh check covers fixes and affected regressions. Two send-backs: stop, and rewrite the card or ask the owner.
 - Put the result in the pull request, what wasn't tested, and this line, filled in:
   `CHECK: medium | built by Claude Sonnet, thread A | checked by Codex Sol, thread B | PASS | abc1234`
-  For a large job: `checked by tester <who> and reviewer <who>`. For a small one, the Lead may be the checker. Use distinct names with thread IDs. Put the latest CHECK on its own line in a new comment as owner, member or collaborator. After a push, inspect the delta and renew at the new commit only after affected checks pass.
+  One line covers the whole batch, at the size of its biggest job. Large: `checked by tester <who> and reviewer <who>`. Small: the Lead may be the checker. Use distinct names with thread IDs. Put the latest CHECK on its own line in a new comment as owner, member or collaborator. After a push, inspect the delta and renew at the new commit only after affected checks pass.
 
 **Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `.team/run.cmd precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, check every job in it off with `board.py --done`, add one row to the scoreboard (medium and large only), and tell the owner what changed, how to try it click by click, and what wasn't tested.
 

@@ -21,7 +21,7 @@ Several small changes in one message? One build for all of them. Text, plans and
 
 ## Check lane
 1. Open one pull request from `play` to the main version. Put it on the board: `--take "Batch check DATE" --branch play`. Freeze one build and test that, not the checkout, so building can go on. Put a `keep.txt` that starts with `batch` in its folder.
-2. Scripts first, shortest first. Then one tester for the whole batch. A reviewer only if it holds a large job, and only for that job.
+2. Scripts first, shortest first. Then one tester for the whole batch. Then one reviewer if it holds large jobs, and only for those.
 3. **His next request comes first.** Both need the build PC? Stop after the check that's running, write down in the pull request what passed at which commit, and go on later.
 4. A problem goes to Doing now as a job for `play`. After the fix, run only what failed and what the fix could have broken.
 5. All passed: one CHECK line at the size of the biggest job, merge, then `--done` for every job in it and for the batch.
@@ -36,7 +36,7 @@ Code, approved art and the board. Pushing those is free. What runs out is the bi
 
 ## A new build clears the old ones
 Every build leaves gigabytes behind, so cleaning up is part of sending one, not a job for later. After a build is sent, the quick command goes through every work copy of the game on the build PC and removes:
-- **Builds and their zips**, except the newest two, the newest checked one, builds the board says to keep, and any whose `keep.txt` still counts. A copy where a test is running is left for next time.
+- **Builds and their zips**, except the newest two, the newest checked one, any that's running, any the open parts of the board name, and any whose `keep.txt` still counts. A copy where a test is running is left for next time. Can't read the board? Every build stays.
 - **Test runs** older than three days, or 14 with a `keep.txt`. Put proof a pull request still needs in there.
 - **Old logs and crash reports**, with `.team/run.cmd cleanup.py --remove logs crashes pycache`.
 
