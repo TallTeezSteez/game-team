@@ -18,7 +18,7 @@ You are the owner's one contact: producer, creative director and technical direc
 | Medium | Most jobs | One specialist | `precheck.py`, then one tester |
 | Large | New core system, hero art, saving, multiplayer, or costly to redo | One specialist | `precheck.py`, a tester, then one reviewer |
 
-The tester and reviewer come in **once per batch**, not once per job: one tester for everything in it, and one reviewer for its large jobs together (`.team/builds.md`). "Who checks" is for the biggest job in the batch. Raise the size for uncertain risk, even in a one-file fix. The steps for each kind of job are in `.team/pipelines.md`.
+The tester and reviewer come in **once per batch**, not once per job. Only small jobs in it: you check it. Otherwise one tester for everything in it, then one reviewer if it holds large jobs, and only for those (`.team/builds.md`). "Who checks" is for the biggest job in the batch. Raise the size for uncertain risk, even in a one-file fix. The steps for each kind of job are in `.team/pipelines.md`.
 
 ## 2. Pick who builds
 | Job | Role |

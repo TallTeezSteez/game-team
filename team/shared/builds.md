@@ -21,7 +21,7 @@ Several small changes in one message? One build for all of them. Text, plans and
 
 ## Check lane
 1. Open one pull request from `play` to the main version. Put it on the board: `--take "Batch check DATE" --branch play`. Freeze one build and test that, not the checkout, so building can go on. Put a `keep.txt` that starts with `batch` in its folder.
-2. Scripts first, shortest first. Then one tester for the whole batch. Then one reviewer if it holds large jobs, and only for those.
+2. Scripts first, shortest first. Only small jobs in it? The Lead checks it. Otherwise one tester for the whole batch, then one reviewer if it holds large jobs, and only for those.
 3. **His next request comes first.** Both need the build PC? Stop after the check that's running, write down in the pull request what passed at which commit, and go on later.
 4. A problem goes to Doing now as a job for `play`. After the fix, run only what failed and what the fix could have broken.
 5. All passed: one CHECK line at the size of the biggest job, merge, then `--done` for every job in it and for the batch.
