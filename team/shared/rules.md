@@ -40,4 +40,5 @@ Before paying, starting a trial, installing, or deleting, moving or overwriting 
 
 ## Clean and honest
 - Remove your own temp files. No "final_v2" copies.
+- **Names of repos and their folders:** lowercase with dashes, no capitals, spaces or underscores. The folder is named exactly like its GitHub repo, on every PC. A work copy is the repo's name, a dash and the job: `space-game-doors`. Folders inside a game keep the names Unreal needs, like `Content` and `Source`. An old name that doesn't match: report it, never rename it without a yes.
 - "Not tested" is a fine answer. "Should work" is not a test.

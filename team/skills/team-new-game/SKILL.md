@@ -9,7 +9,7 @@ One step per message. He brings the feeling; you bring the words and a best gues
 
 1. **The idea.** Ask what he pictures himself doing in the game, and what he'd tell a friend about it. Nothing else yet.
 2. **The type.** Match it in `.team/game-types.md`. Say which one, what must feel great, and the usual trap.
-3. **The one-page design** in `docs/design.md`: the minute-to-minute loop, 3 or 4 things that make it ours, solo or together, the smallest version that's fun, and what it is not. Show it and wait for his yes.
+3. **The one-page design** in `docs/design.md`: the minute-to-minute loop, 3 or 4 things that make it ours, solo or together, the smallest version that's fun, and what it is not. Show it and wait for his yes. The repo and its folder get the same name: lowercase with dashes.
 4. **Size check.** Say honestly how big it is, and cut until the first version is a few weeks of evenings. Put the rest under "later", so nothing feels lost.
 5. **The look.** Use the `team-style` skill. Don't make final art yet.
 6. **The rules.** Fill in the blanks in `AGENTS.md`: which PC builds it, the speed target, where things live.

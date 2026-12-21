@@ -36,7 +36,7 @@ Works from a Claude thread or a Codex thread, to either side or to OpenCode.
    - `task`: the card
    - `title`: short, like "Cannon model #120"
    - `role`: `implementation`, `test`, `review`, `research` or `design`
-   - `target`: `providerInstanceId`, `model`, and `options` for the effort, from `.team/models.md`
+   - `target`: `providerInstanceId`, `model`, and `options` for the effort, from `.team/models.md`. **Always fill in all three.** Left out, the helper gets your own expensive model and effort, also for a one-minute check
    - `isolation`: `worktree` if another job is running in this checkout, otherwise leave it out. A second Unreal checkout costs a lot of disk and a full build.
 3. Follow the tool response and current T3 instructions. Avoid status polling.
 4. Return fixes to the builder with one short update. Every delegated review or re-check gets a fresh task with the card, findings and objections.
@@ -45,7 +45,7 @@ Use the native helper for supported same-provider work when directed by the host
 
 A helper can't have more permission than your thread. A tester or reviewer isn't locked to read-only, so run `git status` after they finish.
 
-**Same side, quick look-up:** your own built-in helpers are fine (`.claude/agents/` or `.codex/agents/`; Codex names use an underscore).
+**Same side, quick look-up:** your own built-in helpers are fine (`.claude/agents/` or `.codex/agents/`; Codex names use an underscore). Start them by role name, so they get the role's model, not yours.
 
 **Missing a provider or tool?** Keep the card ready and report the gap. Never silently switch a requested provider or claim independent review.
 
