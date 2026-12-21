@@ -170,6 +170,19 @@ class Review(unittest.TestCase):
         with mock.patch.object(subprocess, "run", side_effect=responses):
             self.assertIn("SEND BACK", precheck.signed_off(*precheck.pull_request(ROOT, 1)[:2])[0][1])
 
+    def test_chat_adds_up_and_ignores_repeats(self):
+        def count(given, cached, output):
+            return json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
+                "input_tokens": given, "cached_input_tokens": cached, "output_tokens": output}}}})
+
+        lines = [json.dumps({"type": "session_meta", "payload": {"cwd": "C:\\Dev\\my-game"}}),
+                 json.dumps({"type": "turn_context", "payload": {"model": "big", "effort": "high"}}),
+                 count(100, 0, 5), count(100, 0, 5), count(300, 150, 9), '{"type":"compacted","payload":{}}',
+                 "broken token_count", count(50, 10, 1)]
+        used = usage.chat(lines)
+        self.assertEqual((used["calls"], used["input"], used["cached"], used["output"]), (3, 350, 160, 10))
+        self.assertEqual((used["compacted"], used["model"], used["effort"], used["where"]), (1, "big", "high", "my-game"))
+
     def test_usage_prefers_measured_time(self):
         def sample(time, used):
             return json.dumps({"timestamp": time, "payload": {"rate_limits": {"primary": {

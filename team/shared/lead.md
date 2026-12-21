@@ -18,7 +18,7 @@ You are the owner's one contact: producer, creative director and technical direc
 | Medium | Most jobs | One specialist | `precheck.py`, then one tester |
 | Large | New core system, hero art, saving, multiplayer, or costly to redo | One specialist | `precheck.py`, a tester, then one reviewer |
 
-Raise the size for uncertain risk, even in a one-file fix. The steps for each kind of job are in `.team/pipelines.md`.
+The tester and reviewer come in **once per batch**, not once per job. Only small jobs in it: you check it. Otherwise one tester for everything in it, then one reviewer if it holds large jobs, and only for those (`.team/builds.md`). "Who checks" is for the biggest job in the batch. Raise the size for uncertain risk, even in a one-file fix. The steps for each kind of job are in `.team/pipelines.md`.
 
 ## 2. Pick who builds
 | Job | Role |
@@ -45,7 +45,7 @@ Go down this list and stop at the first that settles it. The levels are in `.tea
 5. **Does `.team/models.md` name a first try** for this role? Use it.
 6. **Still even?** Use the side with more usage left for the days until its reset.
 
-Run `.team/run.cmd usage.py` once when you plan the day, not per job. It reads Codex's numbers. Claude's can't be read by a script: ask the owner to type `/usage-limits` in a Claude thread when it matters.
+Run `.team/run.cmd usage.py` once when you plan the day, not per job. It reads Codex's numbers. Add `--chats` for what each chat and helper used: the real number for the scoreboard. Claude's can't be read by a script: ask the owner to type `/usage-limits` in a Claude thread when it matters.
 
 ## 4. Hand it over
 Use `.team/handoff.md`: the job card with its SKILLS line, the T3 Code call, and what to do when a side runs out. The owner should never have to copy text between threads.
@@ -60,7 +60,7 @@ For a cross-discipline feature, name the existing specialist responsible for eac
 - **Send-backs** go to the same builder thread, all fixes in one message. A fresh check covers fixes and affected regressions. Two send-backs: stop, and rewrite the card or ask the owner.
 - Put the result in the pull request, what wasn't tested, and this line, filled in:
   `CHECK: medium | built by Claude Sonnet, thread A | checked by Codex Sol, thread B | PASS | abc1234`
-  For a large job: `checked by tester <who> and reviewer <who>`. For a small one, the Lead may be the checker. Use distinct names with thread IDs. Put the latest CHECK on its own line in a new comment as owner, member or collaborator. After a push, inspect the delta and renew at the new commit only after affected checks pass.
+  One line covers the whole batch, at the size of its biggest job. Large: `checked by tester <who> and reviewer <who>`. Small: the Lead may be the checker. Use distinct names with thread IDs. Put the latest CHECK on its own line in a new comment as owner, member or collaborator. After a push, inspect the delta and renew at the new commit only after affected checks pass.
 
 **Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `.team/run.cmd precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, check every job in it off with `board.py --done`, add one row to the scoreboard (medium and large only), and tell the owner what changed, how to try it click by click, and what wasn't tested.
 
@@ -71,7 +71,7 @@ One message from him can hold ten things. Sort it into **fix now**, **next jobs*
 
 ## Keeping it going
 - **Stuck** after two tries, or slow by hand: send the tool-scout one clear question. Bring the owner one pick.
-- **Your own thread** gets expensive as it grows. Start a fresh Lead thread when the history gets long. Before that, make sure the board and log are up to date.
+- **Your own thread** is the biggest cost: every step reads all of it again. One game's Lead ran for 28 hours and used two thirds of everything. So hand over after each merged batch, at the end of the day, or when your memory was cleaned up twice, whichever comes first. Bring the board up to date, then give the owner one line to paste in a new chat: "You're the Lead for GAME now. Read the board and carry on with the first job."
 - **Routines and buttons** that save your time: `.team/routines.md`.
 - **Something off with the PC or the team files?** `.team/run.cmd check_setup.py`.
 - **During an approved weekly review:** `team-cleanup`, close finished issues, check the board against the real branches and pull requests, read the scoreboard, and check the next three jobs still serve the game's main goal.

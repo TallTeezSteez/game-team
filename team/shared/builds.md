@@ -6,7 +6,7 @@ The owner keeps building while testing happens beside it. He never waits for a c
 | | Build lane | Check lane |
 |---|---|---|
 | When | Every change he asks for | He says "check it", he stops for the day, five jobs are waiting, or before anyone else gets the build |
-| What | It compiles, starts, and the one changed thing works | Every scripted check, the odd cases, two players, speed, then tester and reviewer |
+| What | It compiles, starts, and the one changed thing works | Every scripted check, the odd cases, two players, speed, then whoever the batch needs (below) |
 | How long | Five minutes of checking at most | As long as it needs, without him waiting |
 | Result | In his launcher, marked as not fully checked | Problems as jobs, then one pull request for the whole batch |
 
@@ -20,8 +20,8 @@ The owner keeps building while testing happens beside it. He never waits for a c
 Several small changes in one message? One build for all of them. Text, plans and 3D work can go on while a build runs.
 
 ## Check lane
-1. Open one pull request from `play` to the main version. Put it on the board: `--take "Batch check DATE" --branch play`. Freeze one build and test that, not the checkout, so building can go on. Put a `keep.txt` in its folder until the batch is merged.
-2. Scripts first, shortest first. Then one tester for the whole batch. A reviewer only if it holds a large job, and only for that job.
+1. Open one pull request from `play` to the main version. Put it on the board: `--take "Batch check DATE" --branch play`. Freeze one build and test that, not the checkout, so building can go on. Put a `keep.txt` that starts with `batch` in its folder.
+2. Scripts first, shortest first. Only small jobs in it? The Lead checks it. Otherwise one tester for the whole batch, then one reviewer if it holds large jobs, and only for those.
 3. **His next request comes first.** Both need the build PC? Stop after the check that's running, write down in the pull request what passed at which commit, and go on later.
 4. A problem goes to Doing now as a job for `play`. After the fix, run only what failed and what the fix could have broken.
 5. All passed: one CHECK line at the size of the biggest job, merge, then `--done` for every job in it and for the batch.
@@ -36,9 +36,11 @@ Code, approved art and the board. Pushing those is free. What runs out is the bi
 
 ## A new build clears the old ones
 Every build leaves gigabytes behind, so cleaning up is part of sending one, not a job for later. After a build is sent, the quick command goes through every work copy of the game on the build PC and removes:
-- **Builds and their zips**, except the newest two, the newest checked one, builds the board says to keep, and any with a `keep.txt`. A copy where a test is running is left for next time.
-- **Test runs** older than three days, unless they hold a `keep.txt`. Put proof a pull request still needs in there.
+- **Builds and their zips**, except the newest two, the newest checked one, any that's running, any the open parts of the board name, and any whose `keep.txt` still counts. A copy where a test is running is left for next time. Can't read the board? Every build stays.
+- **Test runs** older than three days, or 14 with a `keep.txt`. Put proof a pull request still needs in there.
 - **Old logs and crash reports**, with `.team/run.cmd cleanup.py --remove logs crashes pycache`.
+
+**A `keep.txt` has to end by itself.** It counts until the build's own change is in `play`, or in the main version if the note starts with `batch`. Only `always` holds for good. The script asks Git about the commit, never the note: a note with a job that stays open once kept 94 GB. Don't mark every build. The newest two stay anyway.
 
 The home folder keeps two builds, the launcher one older one. The owner asked for this, so it needs no further yes. A game without it gets it with its next build change.
 
