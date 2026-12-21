@@ -6,7 +6,7 @@ The owner keeps building while testing happens beside it. He never waits for a c
 | | Build lane | Check lane |
 |---|---|---|
 | When | Every change he asks for | He says "check it", he stops for the day, five jobs are waiting, or before anyone else gets the build |
-| What | It compiles, starts, and the one changed thing works | Every scripted check, the odd cases, two players, speed, then tester and reviewer |
+| What | It compiles, starts, and the one changed thing works | Every scripted check, the odd cases, two players, speed, then whoever the batch needs (below) |
 | How long | Five minutes of checking at most | As long as it needs, without him waiting |
 | Result | In his launcher, marked as not fully checked | Problems as jobs, then one pull request for the whole batch |
 
