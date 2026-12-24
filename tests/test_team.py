@@ -80,7 +80,7 @@ class Files(unittest.TestCase):
         self.assertIn("| Swarm | 8, and 12 at most |", text["team/shared/builders.md"])
         for name in ("team/shared/lead.md", "team/shared/agents-block.md"):
             self.assertIn("**Three jobs build at once at most,** over all PCs and games together", text[name])
-        self.assertIn("**Three jobs are built at once** by default, over all PCs and games together", text["README.md"])
+        self.assertIn("**Up to three jobs** build at once by default, over all PCs and games together", text["README.md"])
         self.assertIn("8 at once unless he names a number, 12 at most", text["team/skills/team-swarm/SKILL.md"])
         self.assertIn("The limit stays 3 for both PCs together", text["team/skills/team-second-pc/SKILL.md"])
         for name, page in text.items():
@@ -284,6 +284,17 @@ class Precheck(GameCase):
         self.save("work")
         self.assertEqual(self.result("Source"), ([], ""))
 
+    def test_card_base_excludes_earlier_jobs_in_play(self):
+        self.put("Content/bridge.uasset")
+        self.save("already in play")
+        base = cleanup.git(self.game, "rev-parse", "HEAD").strip()
+        self.put("Source/mill.cpp")
+        self.save("new job")
+        found, paths = precheck.check(self.game, base, ["Source"])
+        self.assertEqual(found, [])
+        self.assertEqual(paths, ["Source/mill.cpp"])
+        self.assertIn("outside", self.result("Source")[1])
+
     def test_unsaved_work_and_main_fail(self):
         self.put("Source/a.py")
         self.assertIn("aren't saved", self.result()[1])
@@ -369,6 +380,16 @@ class Setup(GameCase):
         self.put(".team/rules.md", "edited")
         (self.game / ".team/lead.md").unlink()
         self.assertEqual(sorted(self.found().values()), ["FIX", "LOOK"])
+
+    def test_upgrade_warns_about_old_build_rules_without_rewriting_them(self):
+        for old in ("push, merge into `play` and send a quick build", "A batch from `play` gets one pull request"):
+            rules = self.put("AGENTS.md", old + "\n")
+            install.install(self.game)
+            self.assertIn(old, rules.read_text(encoding="utf-8"))
+            self.assertIn("LOOK", self.found().values())
+        self.put("AGENTS.md", (ROOT / "starter/AGENTS.md").read_text(encoding="utf-8"))
+        install.install(self.game)
+        self.assertEqual(list(self.found().values()), ["OK"])
 
     def test_practice_job_has_the_planted_problems(self):
         folder = self.game / "practice"

@@ -67,6 +67,12 @@ def version(command, *args):
 
 
 def team_files(root):
+    rules = root / "AGENTS.md"
+    if rules.is_file() and rules.resolve().is_relative_to(root.resolve()):
+        text = rules.read_text(encoding="utf-8", errors="replace")
+        if "push, merge into `play` and send a quick build" in text or "A batch from `play` gets one pull request" in text:
+            yield "LOOK", ("AGENTS.md still has old build instructions. Before parallel work, compare steps 3 and 4 "
+                           "with the game-team starter. Use one publisher and a separate branch for each batch.")
     path = root / ".team/manifest.json"
     if not path.is_file():
         yield "FIX", "The team isn't installed in this game"

@@ -138,6 +138,18 @@ class Board(WithHub):
         self.assertIn("| 012 Mill interior (#12) | Roof under way | Hand in | job/mill | Space Game: Lead |", back)
         self.assertEqual(board.problems(back), [])
 
+    def test_batch_signoff_leaves_later_work_open(self):
+        page = board.take(board.template(), "Bridge", "Lead", "In play at abc1234", "Check", "job/bridge")
+        page = board.take(page, "Batch check 123", "Lead", "Testing abc1234", "Sign off", "batch/123")
+        page = board.take(page, "Mill", "Lead", "In play at def5678", "Check", "job/mill")
+        self.hub.write(5, page)
+        self.assertEqual(precheck.on_board(self.game, "batch/123", gate=True), [])
+        self.assertEqual(precheck.on_board(self.game, "play", gate=True)[0][0], "FAIL")
+        for job in ("Bridge", "Batch check 123"):
+            page = board.done(page, job, "Lead", "#20")
+        self.assertEqual([row[0] for _, row in board.table(page, "Doing now")], ["Mill"])
+        self.assertEqual(board.problems(page), [])
+
     def test_unchanged_copy_saves_nothing(self):
         board.edit(self.game, self.copy)
         before = self.hub.issues[5]["body"]

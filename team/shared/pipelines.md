@@ -24,7 +24,7 @@ The usual steps for each kind of job. Search for the one you need. Skip a step t
 
 ## Cheap gates first
 Cheapest first, so a model never reviews something a script would have caught. Stop at the first failure. 1 to 3 are for every job, before he plays it. 4 and 5 run once per batch (`.team/builds.md`), before it goes into the main version.
-1. `.team/run.cmd precheck.py --allow <job paths>` or verified card (S)
+1. `.team/run.cmd precheck.py --base <card commit> --allow <job paths>` or verified card (S)
 2. Compiles and opens with no new errors (S)
 3. The one thing that changed works. He can play it now
 4. All "Done when" checks, and the speed test if something in the batch can affect speed (S)

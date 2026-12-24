@@ -1,37 +1,33 @@
 # More than one job at once
 
-For the Lead, and for every helper that builds while others do. One builder uses the least. More builders finish sooner, but they share one usage limit and one set of files.
+The Lead puts this page on every parallel builder's READ line. Each job has one branch and one thread responsible for its board row.
 
 ## How many
 | | Building at once | When |
 |---|---|---|
-| Normal | 3 | Always, unless the owner says otherwise |
+| Normal | 3 | Up to three unless the owner sets a lower limit |
 | Swarm | 8, and 12 at most | Only when he asks for it: the `team-swarm` skill |
 
-- **The number is for everything together:** both sides, every PC and every game that's running. They all drink from the same Claude and Codex limits. A second PC gives more room to work, not more usage.
-- A job counts while an agent builds it. One batch check may run beside the three. In a swarm, checkers count too.
-- **Fewer is fine.** Three is a ceiling. Two jobs that need the same files go one after the other.
-- **Unreal:** as many editors, games and compiles at once as the PC's memory takes, usually one. The other builders do code, Blender scripts, sound or words meanwhile.
+- Share one limit across games, PCs, Claude and Codex. When several games or PCs are active, agree fixed shares with the other Leads, including who runs the batch check. Record them under Watch out on each board. Count running jobs and reserved places once. If a share is unclear, don't add work.
+- Normally count active build jobs, with one batch check alongside. In a swarm count everyone working, including Leads, the agent combining changes and checkers.
+- **Fewer is fine.** Three is the normal ceiling. Two jobs that need the same files go one after the other.
+- Take turns with Unreal and Blender on each PC. Leave other jobs' programs open. Keep the local model off while Unreal is open.
 
 ## The short limit
 Each side has a limit that comes back every few hours, next to the weekly one. Running into it stops every builder on that side halfway.
-- Spread the builders over Claude and Codex when both have usage. Three on one side empty it three times as fast.
+- Spread work across available sides, following the Lead's model choices.
 - Give each builder the level from `.team/models.md`, not your own model.
-- Codex under 20% in `usage.py`, or a Claude warning about the limit: start nothing new on that side until it's back. What's running finishes its step and pushes.
+- Below 20% left in the short window or on a short-limit warning, pause new work on that side until reset. At 10% left for the week, reserve that side for checks and fixes. Save work before pausing.
 - Hit it anyway? Follow "When a side runs out" in `.team/handoff.md`.
 
 ## Every builder
-- **Your own work copy and your own branch,** the one on your card. Commit and push every step that works, so a limit or a restart loses nothing.
-- **New things go in their own files and folders.** In a file others use too, add only the lines that hook yours in, and name them in your answer.
+- Use the card's branch and base in a clean work copy reserved for your job. Commit finished steps, run the card's precheck and push only that branch when it passes. Report anything saved only locally.
+- **New things go in their own files and folders.** Leave shared files to one named job. Tell the Lead what needs connecting.
 - **One owner for each Unreal file.** `.uasset` and `.umap` can't be merged.
-- **Bring in others' work when you start, and when you need something from it.** Not after every change: that's a merge and a compile each time.
-- **Prove your own change once.** The Lead makes the builds and runs the big checks.
-- Wait your turn for Unreal and Blender. Never close a program another job started.
+- Need another change? Ask the Lead for an updated base from `play`. Never pull in another builder's unfinished branch.
 
 ## The train
-Compiling and merging are what slow a group down, so do them once for everybody.
-1. A builder is done: pushed, its own check passed. It says which tests to run and what to look at.
-2. One agent, the Lead or one helper, merges everything handed in on one branch, in its own work copy.
-3. It compiles once, runs those tests and looks at the result. A fault goes back to its builder in one message.
-4. It works? Into `play`, and one quick build for the owner.
-5. **Five jobs in `play` without a full check: that check goes first** (`.team/builds.md`). No new job starts until it's running, also at night. Hundreds of unchecked changes hide where a fault came from.
+1. Each builder hands in the exact pushed commit, its checks and what to try. Leave unfinished jobs out.
+2. Only one agent per game, the Lead or a named helper, combines those commits in a separate work copy based on the latest `origin/play`.
+3. Follow the build lane in `.team/builds.md` once for the group. Send faults back to the builder. If `play` moved, combine again and recheck affected work. Never force a push.
+4. Only that agent updates `play` and sends the build. The Lead updates the rows and starts the batch check when due.

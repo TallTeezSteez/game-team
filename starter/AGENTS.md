@@ -24,8 +24,8 @@ The first jobs: a grey-box of the core loop with a quick build command, then the
 ## How work flows
 1. Branch per issue. Never commit to main.
 2. Stay inside the job's folders. Unreal files (.uasset, .umap) can't be merged: never edit one another open job is using.
-3. Run `.team/run.cmd precheck.py --base origin/play`, push, merge into `play` and send a quick build (`.team/builds.md`). Quick build command: <none yet, make it one of the first jobs>.
-4. A batch from `play` gets one pull request and the checks in `.team/lead.md`. The Lead writes the check line, runs `.team/run.cmd precheck.py --pr <number>`, merges and logs it.
+3. Check and push your job branch. Only the Lead or one named helper combines changes, updates `play` and sends a quick build (`.team/builds.md`). Quick build command: <none yet, make it one of the first jobs>.
+4. Each batch gets its own branch from `play`, one pull request and the checks in `.team/lead.md`. The Lead writes the check line, runs `.team/run.cmd precheck.py --pr <number>`, merges and logs it.
 
 ## Speed
 Target: <60 fps at 1440p on which card>. Measure before and after anything that can slow it down.
