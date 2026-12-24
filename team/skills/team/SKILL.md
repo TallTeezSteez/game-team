@@ -13,4 +13,5 @@ Read `.team/lead.md`, then the game's `AGENTS.md`, then the board with `.team/ru
 - He wonders about styles or a different look: use the `team-style` skill.
 - He gives usage numbers: follow "Use time well" in `.team/lead.md`.
 - Starting a game uses `team-new-game`. Plan a playable loop with `team-slice`, online features with `team-netplay`.
+- He says swarm, or wants to use up the week: `team-swarm`. A PC is free, or he needs it back: `team-second-pc`.
 - He's unsure what he wants: ask one plain question, with your best guess.

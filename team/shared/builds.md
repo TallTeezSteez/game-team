@@ -26,7 +26,7 @@ Several small changes in one message? One build for all of them. Text, plans and
 4. A problem goes to Doing now as a job for `play`. After the fix, run only what failed and what the fix could have broken.
 5. All passed: one CHECK line at the size of the biggest job, merge, then `--done` for every job in it and for the batch.
 
-A batch that has waited two days goes first. Small batches find bugs while it's still clear what caused them.
+A batch of five jobs, or one that has waited two days, goes before any new job. Small batches find bugs while it's still clear what caused them.
 
 ## What GitHub is for
 Code, approved art and the board. Pushing those is free. What runs out is the big-file storage (Git LFS): 10 GB on a free account, shared by all games, and every saved version of every big file counts for good.

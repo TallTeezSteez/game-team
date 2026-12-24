@@ -66,6 +66,26 @@ class Files(unittest.TestCase):
         for path in (ROOT / "team/roles").glob("*.md"):
             self.assertIn(f"| {path.stem} |", lead)
 
+    def test_every_skill_is_named_where_all_agents_read(self):
+        block = (ROOT / "team/shared/agents-block.md").read_text(encoding="utf-8")
+        for path in (ROOT / "team/skills").glob("*/SKILL.md"):
+            if path.parent.name != "team":  # the Lead's own, started by the owner
+                self.assertIn(f"`{path.parent.name}`", block)
+
+    def test_job_limits_agree_everywhere(self):
+        text = {name: (ROOT / name).read_text(encoding="utf-8") for name in (
+            "team/shared/builders.md", "team/shared/lead.md", "team/shared/agents-block.md", "README.md",
+            "team/skills/team-swarm/SKILL.md", "team/skills/team-second-pc/SKILL.md")}
+        self.assertIn("| Normal | 3 |", text["team/shared/builders.md"])
+        self.assertIn("| Swarm | 8, and 12 at most |", text["team/shared/builders.md"])
+        for name in ("team/shared/lead.md", "team/shared/agents-block.md"):
+            self.assertIn("**Three jobs build at once at most,** over all PCs and games together", text[name])
+        self.assertIn("**Three jobs are built at once** by default, over all PCs and games together", text["README.md"])
+        self.assertIn("8 at once unless he names a number, 12 at most", text["team/skills/team-swarm/SKILL.md"])
+        self.assertIn("The limit stays 3 for both PCs together", text["team/skills/team-second-pc/SKILL.md"])
+        for name, page in text.items():
+            self.assertNotRegex(page, r"(?i)one (job builds|thing is built) at a time", name)
+
     def test_codex_files_parse(self):
         try:
             import tomllib

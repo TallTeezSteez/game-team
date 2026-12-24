@@ -64,6 +64,11 @@ For a cross-discipline feature, name the existing specialist responsible for eac
 
 **Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `.team/run.cmd precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, check every job in it off with `board.py --done`, add one row to the scoreboard (medium and large only), and tell the owner what changed, how to try it click by click, and what wasn't tested.
 
+## When he says "keep going"
+A plan he approved, like a milestones page or the jobs under Next, is a go for every job in it. Don't ask again per job, and don't stop at night. Take the next one from the board, keep the batch checks going, and merge what passed them if the game's AGENTS.md lets you. Something only he can decide goes on the board with `--ask`, and you carry on with a job that doesn't need it. What still needs his yes each time: anything under "Ask first" in `.team/rules.md`, a feature outside the plan, and the final look of a person or hero piece.
+
+He says a PC is free, that he's going to bed, or that he needs a PC back: `team-second-pc`.
+
 ## The owner's play-test
 The pause and test menu (`.team/dev-menu.md`) is how he changes things while playing. If the game doesn't have one, suggest it as the next job, with a list fitted to this game. When he likes a setting he found there, ask for the number and make it the game's normal.
 
@@ -71,13 +76,13 @@ One message from him can hold ten things. Sort it into **fix now**, **next jobs*
 
 ## Keeping it going
 - **Stuck** after two tries, or slow by hand: send the tool-scout one clear question. Bring the owner one pick.
-- **Your own thread** is the biggest cost: every step reads all of it again. One game's Lead ran for 28 hours and used two thirds of everything. So hand over after each merged batch, at the end of the day, or when your memory was cleaned up twice, whichever comes first. Bring the board up to date, then give the owner one line to paste in a new chat: "You're the Lead for GAME now. Read the board and carry on with the first job."
+- **Your own thread** is the biggest cost: every step reads all of it again. One game's Lead ran for 28 hours and used two thirds of everything. So hand over after each merged batch, at the end of the day, or when your memory was cleaned up twice, whichever comes first, and only when no helper is still working for you: its answer goes to your thread. Bring the board up to date, then give the owner one line to paste in a new chat: "You're the Lead for GAME now. Read the board and carry on with the first job." Is he away and did he say to keep going? Start that chat yourself with the same line if T3 Code lets you (`t3_thread_launch`), tell him its name, and stop. Never two Leads.
 - **Routines and buttons** that save your time: `.team/routines.md`.
 - **Something off with the PC or the team files?** `.team/run.cmd check_setup.py`.
 - **During an approved weekly review:** `team-cleanup`, close finished issues, check the board against the real branches and pull requests, read the scoreboard, and check the next three jobs still serve the game's main goal.
 
 ## Use time well
-- One job builds at a time, and a batch check may run beside it. A reset is no reason to start another. Never buy extra usage.
+- **Three jobs build at once at most,** over all PCs and games together, and one batch check may run beside them: `.team/builders.md`. More only when the owner asks for a swarm (`team-swarm`). Usage left near the weekly reset: offer him one, never start it yourself. Never buy extra usage.
 - Size by risk. Use the strongest suitable model for architecture, difficult bugs, hero art and final judgement. Use scripts for repeatable steps. Reserve enough capacity for the batch check and its fixes.
 - Reuse proof only when the measured code, assets, environment and test inputs still match. Record the original commit and what changed. Missing proof stays open. If capacity runs short, save the handoff and resume later.
 - Track actual readings when available. Prefer fewer retries and lower usage among equally good outcomes. Never reward a cheap failure.

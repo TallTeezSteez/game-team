@@ -18,7 +18,7 @@ The first jobs: a grey-box of the core loop with a quick build command, then the
 
 ## PCs
 - Build PC: <name>. Unreal, builds and tests happen here.
-- Play PC: <name>. The owner plays here. Quick builds reach it with `share_build.py`.
+- Play PC: <name>. The owner plays here. Quick builds reach it with `share_build.py`. Agents build here only while he says it's free (`team-second-pc`).
 - The local model runs only where Unreal is closed.
 
 ## How work flows

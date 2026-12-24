@@ -15,6 +15,6 @@ One step per message. He brings the feeling; you bring the words and a best gues
 6. **The rules.** Fill in the blanks in `AGENTS.md`: which PC builds it, the speed target, where things live.
 7. **First playable.** Use `team-slice` to brief a grey-box of the core loop: plain shapes, one place, no art. He plays it before anything else is built. If it isn't fun, change the design, not the graphics.
 8. **The pause and test menu,** so he can change things while he plays. Use "Fitting it to the game" in `.team/dev-menu.md`: show him a list made for this game, then build the small first version.
-9. **Then** make the board (`.team/board.md`) with the goal and the next 3 to 5 jobs, and normal work from there.
+9. **Then** make the board (`.team/board.md`) with the goal and the next 3 to 5 jobs. Put the bigger steps in `docs/milestones.md`, each ending in something he can play, and ask for one yes to the whole page. After that the Lead keeps going without asking per job ("keep going" in `.team/lead.md`).
 
 Already have a game going? Ask which one gets the time. Keep one active by default.
