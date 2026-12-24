@@ -127,6 +127,29 @@ class Board(WithHub):
         self.assertIn("job/cannons", self.hub.issues[5]["body"])
         self.assertNotIn("job/sails", self.hub.issues[5]["body"])
 
+    def test_a_job_goes_to_the_second_pc_and_back(self):
+        page = board.template().replace("1. The next job.", "1. 011 Bridge (#11).\n2. 012 Mill interior (#12). For the gaming PC.")
+        self.assertEqual(board.problems(page), [])
+        there = board.take(page, "012", "Space Game: gaming PC", "Started", "Walls", "job/mill")
+        self.assertIn("| 012 Mill interior (#12) | Started | Walls. Next said: For the gaming PC. | job/mill | Space Game: gaming PC |", there)
+        self.assertIn("belongs to the thread", self.stopped(board.update, there, "012", "Space Game: Lead", "x"))
+        parked = board.update(there, "012", "Space Game: gaming PC", "Stopped halfway, pushed at abc1234", "FREE TO TAKE: the roof")
+        back = board.take(parked, "012", "Space Game: Lead", "Roof under way", "Hand in", giver="Space Game: gaming PC")
+        self.assertIn("| 012 Mill interior (#12) | Roof under way | Hand in | job/mill | Space Game: Lead |", back)
+        self.assertEqual(board.problems(back), [])
+
+    def test_batch_signoff_leaves_later_work_open(self):
+        page = board.take(board.template(), "Bridge", "Lead", "In play at abc1234", "Check", "job/bridge")
+        page = board.take(page, "Batch check 123", "Lead", "Testing abc1234", "Sign off", "batch/123")
+        page = board.take(page, "Mill", "Lead", "In play at def5678", "Check", "job/mill")
+        self.hub.write(5, page)
+        self.assertEqual(precheck.on_board(self.game, "batch/123", gate=True), [])
+        self.assertEqual(precheck.on_board(self.game, "play", gate=True)[0][0], "FAIL")
+        for job in ("Bridge", "Batch check 123"):
+            page = board.done(page, job, "Lead", "#20")
+        self.assertEqual([row[0] for _, row in board.table(page, "Doing now")], ["Mill"])
+        self.assertEqual(board.problems(page), [])
+
     def test_unchanged_copy_saves_nothing(self):
         board.edit(self.game, self.copy)
         before = self.hub.issues[5]["body"]

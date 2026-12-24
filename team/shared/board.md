@@ -19,8 +19,8 @@ Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB 
 | A step of the goal is proven | `--goal "words from the step" --by NAME` |
 | You're a helper and your part is finished | `--note JOB "what's done, commit, what wasn't tested"` |
 
-- **Taken already?** The script won't let you start it by accident. If its thread is still working, stop and tell the owner. Not sure? Look up its thread in T3 Code (`t3_thread_search`). If it stopped or he sent you, take it over with `--from`, after reading its issue and last commit. Then it's yours to finish: the open steps, the checks and `--done`.
-- **Stopping unfinished:** push the branch, then use `--update`. Put the details in a comment on the job's issue: latest commit, what passed, what's stuck, the next step.
+- **Taken already?** The script won't let you start it by accident. If its thread is still working, stop and tell the owner. Not sure? Look up its thread in T3 Code (`t3_thread_search`). For a second PC, first confirm the handoff in `team-second-pc`. Never take over blocked or unverified work. For other jobs, if it stopped or he sent you, take it over with `--from`, after reading its issue and last commit. Then it's yours to finish: the open steps, the checks and `--done`.
+- **Stopping unfinished:** push your job branch, verify the remote commit, then use `--update`. If that fails, keep the copy and report where the work is. Put the details in a comment on the job's issue: latest commit, what passed, what's stuck, the next step.
 - **After `--done`:** look at the goal and Next. Check off what this proved, and tell the owner the next job. He decides what the goal is; agents only check off its steps.
 - **Helpers** never change a row, even when they're interrupted. They use `--note`, and the Lead updates the row from it. Read-only checkers put it in their answer instead.
 - **"Looks out of date"** at the end of the page means someone forgot or stopped halfway. Fix it if it's your job. A quiet job that isn't waiting for anything goes before a new one from Next.

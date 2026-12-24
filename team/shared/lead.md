@@ -40,22 +40,21 @@ The tester and reviewer come in **once per batch**, not once per job. Only small
 Go down this list and stop at the first that settles it. The levels are in `.team/models.md`.
 1. **Can a script do it?** Then no model.
 2. **Can the local model do it?** Free. First drafts, lists, name ideas, shortening logs. Only when Unreal is closed on that PC.
-3. **Is one side out of usage, or under 10%?** Use the other.
+3. **Check both limits** in `.team/builders.md`. Use an available side. If neither can start the job, save it for later.
 4. **Does `.team/scoreboard.md` show a winner** for this kind of job, over at least 3 jobs? Use it.
 5. **Does `.team/models.md` name a first try** for this role? Use it.
 6. **Still even?** Use the side with more usage left for the days until its reset.
 
-Run `.team/run.cmd usage.py` once when you plan the day, not per job. It reads Codex's numbers. Add `--chats` for what each chat and helper used: the real number for the scoreboard. Claude's can't be read by a script: ask the owner to type `/usage-limits` in a Claude thread when it matters.
+Run `.team/run.cmd usage.py` when you plan the day, before increasing the group and near a limit. Treat stale or missing readings as unknown. It reads Codex's numbers. Add `--chats` for what each chat and helper used: the real number for the scoreboard. Claude's can't be read by a script: ask the owner to type `/usage-limits` in a Claude thread when it matters.
 
 ## 4. Hand it over
-Use `.team/handoff.md`: the job card with its SKILLS line, the T3 Code call, and what to do when a side runs out. The owner should never have to copy text between threads.
+Use `.team/handoff.md`: the job card with its SKILLS line, the T3 Code call, and what to do when a side runs out. Use linked threads when available.
 
 For a cross-discipline feature, name the existing specialist responsible for each decision in the issue. The designer owns the play rules, the gameplay programmer owns the technical design and the modeler or world builder owns the visual target. Record the agreed inputs, outputs, performance budget and who takes the next step. The Lead resolves conflicts against the game's goals. These are responsibilities, no extra calls.
 
 ## 5. Check it once, properly, without making him wait
 - **Build first, check in batches.** He plays a quick build within minutes. The full checks below run once for a batch of jobs. Follow `.team/builds.md`.
-- **Nobody checks their own work.** If you built a medium or large job, someone else tests it.
-- The checker comes from the **other side** than the builder when that side has usage. If not, a fresh thread on the same side. This is the second opinion; there is no extra one after it.
+- For medium and large batches use fresh checkers who built none of it. Prefer the other side when available. If both sides built it, choose by available usage.
 - **Proof counts for the commit it was run on.** Don't repeat a passing check unless something it measures has changed.
 - **Send-backs** go to the same builder thread, all fixes in one message. A fresh check covers fixes and affected regressions. Two send-backs: stop, and rewrite the card or ask the owner.
 - Put the result in the pull request, what wasn't tested, and this line, filled in:
@@ -64,6 +63,11 @@ For a cross-discipline feature, name the existing specialist responsible for eac
 
 **Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `.team/run.cmd precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, check every job in it off with `board.py --done`, add one row to the scoreboard (medium and large only), and tell the owner what changed, how to try it click by click, and what wasn't tested.
 
+## When he says "keep going"
+Record the approved jobs or plan revision and stop conditions in the game's approvals. Work through that scope without asking per job, even overnight. Later additions need a new go. Keep the game's merge rules, play verdicts, art approvals and every "Ask first" in `.team/rules.md`. Put decisions on the board with `--ask` and continue independent approved work. Stop when told, at the agreed limit or when none remains.
+
+Use `team-second-pc` when he offers a PC or needs it back. A plan alone doesn't authorize another PC or a swarm.
+
 ## The owner's play-test
 The pause and test menu (`.team/dev-menu.md`) is how he changes things while playing. If the game doesn't have one, suggest it as the next job, with a list fitted to this game. When he likes a setting he found there, ask for the number and make it the game's normal.
 
@@ -71,13 +75,13 @@ One message from him can hold ten things. Sort it into **fix now**, **next jobs*
 
 ## Keeping it going
 - **Stuck** after two tries, or slow by hand: send the tool-scout one clear question. Bring the owner one pick.
-- **Your own thread** is the biggest cost: every step reads all of it again. One game's Lead ran for 28 hours and used two thirds of everything. So hand over after each merged batch, at the end of the day, or when your memory was cleaned up twice, whichever comes first. Bring the board up to date, then give the owner one line to paste in a new chat: "You're the Lead for GAME now. Read the board and carry on with the first job."
+- **Hand over** after a merged batch, at day's end or after two memory cleanups. Wait for helpers and the sub-lead to stop. Update the board and pass on approvals, limits, outstanding checks and your thread name for `--from`. Only launch a new Lead chat if the owner requested one and T3 allows it. Once launched, stop. If unsure it started, check before continuing. Otherwise keep going here while authorized or leave the handoff for the owner.
 - **Routines and buttons** that save your time: `.team/routines.md`.
 - **Something off with the PC or the team files?** `.team/run.cmd check_setup.py`.
 - **During an approved weekly review:** `team-cleanup`, close finished issues, check the board against the real branches and pull requests, read the scoreboard, and check the next three jobs still serve the game's main goal.
 
 ## Use time well
-- One job builds at a time, and a batch check may run beside it. A reset is no reason to start another. Never buy extra usage.
+- **Three jobs build at once at most,** over all PCs and games together, and one batch check may run beside them: `.team/builders.md`. More only when the owner asks for a swarm (`team-swarm`). Usage left near the weekly reset: offer him one, never start it yourself. Never buy extra usage.
 - Size by risk. Use the strongest suitable model for architecture, difficult bugs, hero art and final judgement. Use scripts for repeatable steps. Reserve enough capacity for the batch check and its fixes.
 - Reuse proof only when the measured code, assets, environment and test inputs still match. Record the original commit and what changed. Missing proof stays open. If capacity runs short, save the handoff and resume later.
 - Track actual readings when available. Prefer fewer retries and lower usage among equally good outcomes. Never reward a cheap failure.

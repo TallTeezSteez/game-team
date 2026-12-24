@@ -40,6 +40,10 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | `/team-netplay` | Plans who hosts, who decides shared outcomes, and tests for lag, reconnects and fair rewards |
 | "Check it" | The full checks run on everything since the last batch, while I keep going |
 | `/team-review` | The other AI checks finished work |
+| "Keep going" | The Lead works through the plan I approved without asking me per job |
+| `/team-swarm`, or "swarm it" | 8 agents at once, 12 at most, on jobs that don't touch each other. Good for using up the week |
+| "Start a sub-lead chat on the gaming PC until 5" | On a linked PC it works through the marked jobs |
+| "Wrap up, I need my PC" | It aims to stop within ten minutes and warns me if work is still on that PC only |
 | `/team-cleanup` | A list of junk on the PC. Nothing is deleted until I pick |
 
 In Codex, say the same things in plain words.
@@ -80,18 +84,28 @@ My idea -> Brief -> I say go -> Lead sizes it and picks Claude, Codex or local
 
 No favourites. The Lead picks for each job, in this order: a script if one can do it, the free local model for drafts, whichever side still has usage, whoever has done best on this kind of job before (the scoreboard), then the first guess in `roster.json`. Whoever didn't build it checks it.
 
-They hand work to each other inside T3 Code. I don't copy anything between them.
+They hand work to each other inside T3 Code. An unlinked PC may need me to start its chat.
 
 ## House rules
 
 - **We make our own models and textures**, so every game feels original.
-- **Protect quality and usage.** Use scripts first, send short job cards, reuse valid evidence and keep capacity for testing. A reset never triggers extra work.
+- **Protect quality and usage.** Use scripts first, send short job cards, reuse valid evidence and keep capacity for testing. Near a reset the Lead may offer a swarm, but never starts one by itself.
 - **One board per game.** A pinned issue in the game's own repo, so every chat knows what's taken, what's waiting and what's finished.
 - **My newest direction wins.** One pinned page per game says what I want now and what it replaced, so no chat goes back to an old model or idea.
 - **Approved models have a page** in `docs/models/`: why it works, what I turned down, how it was made, and its measurements. A variation has to match them.
 - **I never wait for tests.** Changes reach my gaming PC in a quick build over the home network. The full checks run later, for a whole batch at once.
-- **One thing is built at a time** by default.
+- **Up to three jobs** build at once by default, over all PCs and games together. A swarm is only for when I ask.
 - **Every game gets a pause and test menu** early: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest of the menu is fitted to the kind of game.
+
+## What changed in 1.11
+
+**[Three at once](team/shared/builders.md):** up to three jobs build side by side, sharing the work across Claude and Codex. One agent merges and compiles for everybody, and after five jobs the full check goes first.
+
+**Swarm:** `/team-swarm` aims for eight agents, with twelve at most including checkers. Fewer jobs means fewer agents.
+
+**Second PC:** `/team-second-pc` lets my other PC build while I sleep or work, and gives it back when I say wrap up.
+
+**Keep going:** one yes to a plan is enough. The Lead keeps working within that plan and can move to a fresh chat when I request one.
 
 ## What changed in 1.9
 
@@ -129,7 +143,7 @@ Ask the Lead: **"Update the game team."** For the Lead:
 2. In the game, start a new branch.
 3. `python install.py <game folder> --check` shows what would change.
 4. `python install.py <game folder>` does it.
-5. Open a pull request in the game.
+5. Compare the game's build rules with [How work flows](starter/AGENTS.md#how-work-flows). Include updates to old starter steps 3 and 4 in the game's pull request. Preserve custom commands and flag conflicting game rules before parallel work.
 
 Start a new thread afterwards so it picks up the new team.
 

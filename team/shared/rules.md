@@ -7,7 +7,7 @@ For every agent, on every side. The game's own `AGENTS.md` wins where it differs
 - Your job card is the whole job. Read it, your role file, the skills on its SKILLS line, and only the files or sections it names. Use those skills before you start the work they cover. If something's missing, ask the Lead one question; don't go exploring.
 - Work on the card's branch, inside its folders. Commit finished steps. Check the branch before pushing.
 - Finished your part? `.team/run.cmd board.py --note JOB "what's done, commit, what wasn't tested"`, with JOB from your card. The Lead updates the board from it. Read-only roles put it in their answer.
-- Builders finish with `.team/run.cmd precheck.py --allow <your folders>` and fix what it finds.
+- Builders finish with `.team/run.cmd precheck.py --base <card commit> --allow <your folders>` and fix what it finds.
 - On Windows run these scripts as `.team/run.cmd precheck.py ...`. It finds a Python when `python` isn't there. Need Blender, Unreal or another program? `check_setup.py` prints where each one is. Can't reach something your card needs? Say so in your answer; don't install it or work around it.
 
 ## Your answer, 150 words at most
