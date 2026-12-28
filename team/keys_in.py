@@ -38,7 +38,12 @@ TURNED = re.compile(rf"(?i)\bvalue\s{{0,3}}=\s{{0,3}}[\"'](?P<value>[^\"'<>]{{1,
 OPTION = rf"(?:(?<![\w-])--?[\w-]{{0,30}}?|\b(?:setx?|env)[ \t]{{1,9}}\w{{0,30}}?){NAME}[\"']?"
 SPOKEN = re.compile(rf"(?i){OPTION}(?:[ \t]{{0,9}}[\\^`]\r?\n[ \t]{{0,40}}|[ \t]{{1,9}}(?![\\^`]\r?\n))(?P<value>\\{{0,3}}\"[^\"\r\n]{{1,200}}|\\{{0,3}}'[^'\r\n]{{1,200}}|[^\s\"'-][^\s\"']{{0,200}})")
 LISTED = re.compile(rf"(?i){OPTION}(?:\s{{0,9}},\s{{0,9}}|[ \t]{{0,9}}\r?\n[ \t]{{0,40}}-[ \t]{{1,9}})(?P<value>\"[^\"\r\n]{{1,200}}|'[^'\r\n]{{1,200}}|[^\s\"',\])-][^\s\"',\])]{{0,200}})")  # ["--password", "..."] and the same as a list below each other
-LINE = re.compile(rf"(?im)^[ \t]{{0,40}}[\w.]{{0,30}}?{NAME}[ \t]{{1,9}}(?P<value>[^\s=:;,(){{}}\[\]<>|&+][^\s;]{{0,200}});?[ \t]{{0,9}}\r?$")  # password ...
+PHRASE = re.compile(rf"(?im)^[ \t>*-]{{0,9}}[\w .'-]{{0,30}}?{NAME}[*`]{{0,3}}[ \t]{{0,3}}[:=][*`\"' \t]{{0,6}}(?P<value>[\w!?'-]{{2,30}}(?:[ \t]{{1,3}}[\w!?'-]{{2,30}}){{1,7}})[*`\"'. \t]{{0,6}}\r?$")  # Password: correct horse battery
+TALK = set("a an the and or not no is are was be to of in on at for from with without your you my our his her its it this that ask asks see same as only must need needs required optional when if any never always use uses used set change "
+           "changed characters letters digits words min minimum max least hashed encrypted stored saved empty unknown later soon open todo tbd blank here below above".split())
+COMMAND = re.compile(rf"(?im)(?:^|(?<=[\s;+\"']))(?P<first>(?<![^\n])[ \t]{{0,40}}(?:- )?(?:(?:set[a-z]?|export|exec[ \t]{{1,9}}[\w./-]{{1,60}}[ \t]{{0,9}};)[ \t]{{1,9}}|\+)?|(?<=\+)|(?<=;)[ \t]{{0,9}})?[\w.]{{0,30}}?{NAME}"
+                     r"[ \t]{1,9}(?:(?P<quote>\\{0,3}[\"'])(?P<text>[^\"'\r\n]{1,200})|(?P<value>[^\s=:;,(){}\[\]<>|&+\"'][^\s;]{0,200})(?=(?P<end>;|[ \t]{0,9}\r?$|[ \t]{1,9}(?:\+|&))?))")  # password ..., also between other commands
+ASIDE_NOTE = re.compile(r"(?m)(?:(?<=[\s\"';,)}\]])(?://|#|;|--|<!--|/\*|&[ \t]{0,3}rem\b)|(?<=\S)<!--)[^\r\n]*$")  # // admin only
 SIGN_IN = re.compile(r"(?i)\blogin[ \t]{1,9}\S{1,99}[ \t]{1,9}password[ \t]{1,9}(?P<value>\S{1,200})|\bcurl\b[^\r\n]{0,300}?[ \t](?:-u|--user)[ =]{0,3}[\"']?[^\s:\"']{1,99}:(?P<curl>[^\s\"']{1,200})"
                      r"|\bsshpass[ \t]{1,9}-p[ \t]{0,3}(?P<ssh>\S{1,200})|\bConvertTo-SecureString[ \t]{1,9}(?:-String[ \t]{1,9})?[\"'](?P<ps>[^\"']{1,200})"
                      r"|\b(?:identified[ \t]{1,9}by|with[ \t]{1,9}password)[ \t]{1,9}'(?P<sql>[^'\r\n]{1,200})|\bmysql\w{0,9}\b[^\r\n]{0,200}?[ \t](?-i:-p)(?P<my>[^\s\"'-]\S{0,200})")
@@ -55,6 +60,7 @@ CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".cs", ".cpp", ".cc
 SHELLS = {".ps1", ".psm1"}
 PROSE = {".md", ".txt", ".rst"}
 STEMS = ("key", "token", "secret", "pass", "pwd", "pw", "pswd", "kennwort", "cred", "jwt")  # a file without any of them is done quickly
+SPELLED = re.compile(r"\\u00([2-7][0-9A-Fa-f])")  # p\u0061ssword
 PICTURE = re.compile(r"(?<=;base64,)[\w+/=]{40,}|\bsha\d{3}-[\w+/=]{40,}")  # a picture written as letters says anything by chance
 
 # Code: every piece of text in quotes, and what it is there for
@@ -119,19 +125,30 @@ def in_json(node):
 def in_table(text, kind):
     """A column called password, or lines like password,abc1."""
     try:
-        rows = list(csv.reader(text.splitlines(), delimiter="\t" if kind == ".tsv" else ";" if text.count(";") > text.count(",") else ","))
+        rows = [[one.strip() for one in row] for row in csv.reader(text.splitlines(), delimiter="\t" if kind == ".tsv" else ";" if text.count(";") > text.count(",") else ",", skipinitialspace=True) if len(row) > 1]
     except csv.Error:
         return False
-    first = [WORD.search(one) for one in rows[0]] if rows else []
-    columns = [at for at, one in enumerate(first) if one and one.end() == len(rows[0][at].strip()) and len(rows[0][at]) < 40]
-    return any(at < len(row) and row[at].strip() and not EMPTY.fullmatch(row[at].strip()) and not re.search(r"\s", row[at].strip()) for row in rows[1:] for at in columns) \
-        or any(WORD.search(row[0]) and re.search(r"\d|[^\w\s.!?'-]", row[1]) and not re.search(r"\s", row[1].strip()) for row in rows if len(row) > 1)
+    heads = [next((one for one in WORD.finditer(cell) if one.end() == len(cell) < 40), None) for cell in rows[0]] if rows else []
+    for row in rows[1:]:
+        if any(hit and cell and not EMPTY.fullmatch(cell) and not (hit["weak"] and re.search(r"\s", cell)) for hit, cell in zip(heads, row)):
+            return True
+    return any(WORD.search(row[0]) and re.search(r"\d|[^\w\s.!?'-]", row[1]) and not re.search(r"\s", row[1]) for row in rows)
 
 
 def closes(text, at, quote):
     """input("Password: ") - this quotation mark is the end of a text, no value starts there."""
     begin = max(text.rfind("\n", 0, at) + 1, at - 400)
     return any(begin + one.start() < at and begin + one.end() == quote + 1 for one in STRING.finditer(text[begin:quote + 1]))
+
+
+def commanded(hit):
+    """rcon_password "..." counts anywhere. Without quotation marks it has to be a command of its own: "; the password is asked for" is talk."""
+    value = (hit["text"] or hit["value"]).strip()
+    if not value or asked_for(value):
+        return False
+    if hit["text"]:
+        return not hit["weak"] or like_a_key(value) or (hit["first"] is not None and not re.search(r"\s", value))
+    return like_a_key(value) or (not hit["weak"] and hit["first"] is not None and hit["end"] is not None)
 
 
 def in_words(text, kind):
@@ -144,9 +161,13 @@ def in_words(text, kind):
             value = hit["value"].strip("\\\"'").strip()
             if value and not asked_for(value) and ((shell and kind not in PROSE) or (hit[0].startswith("--") and (like_a_key(value) or (kind in PROSE and text[hit.end():hit.end() + 1] in "`\r\n")))):
                 return True
-    if kind not in PROSE and kind not in CODE and any(not asked_for(hit["value"].strip("\"'")) and (not hit["weak"] or like_a_key(hit["value"].strip("\"'"))) for form in (LINE, BELOW) for hit in form.finditer(text) if form is LINE or not hit["in_it"] or like_a_key(hit["value"])):
+    if kind not in PROSE and kind not in CODE and any(not asked_for(hit["value"].strip("\"'")) and (not hit["weak"] or like_a_key(hit["value"].strip("\"'"))) for hit in BELOW.finditer(text) if not hit["in_it"] or like_a_key(hit["value"])):
+        return True
+    if shell and kind not in PROSE and any(map(commanded, COMMAND.finditer(text))):
         return True
     if kind in PROSE and any(not hit["weak"] and like_a_key(hit["value"].rstrip(".,;:)")) for hit in SAID.finditer(text)):
+        return True
+    if kind in PROSE and any(not hit["weak"] and not TALK & set(hit["value"].lower().split()) for hit in PHRASE.finditer(text)):
         return True
     if any(not asked_for((hit["plist"] or hit["tag"] or hit["block"] or hit["setting"]).strip()) for hit in TAGGED.finditer(text)):
         return True
@@ -257,13 +278,15 @@ def in_line(line):
 
 def gives_away(text, kind=""):
     """kind: the file's ending."""
+    text = SPELLED.sub(lambda hit: {'"': '\\"', "\\": "\\\\"}.get(chr(int(hit[1], 16)), chr(int(hit[1], 16))), text)
     text = PICTURE.sub("", text.lstrip("\ufeff").replace("<![CDATA[", ""))
     if INSIDE.search(text) or SIGNED.search(text) or any(not asked_for(next(filter(None, hit.groups()))) for hit in SIGN_IN.finditer(text)):
         return True
     small = text.lower()
     if not any(one in small for one in STEMS):
-        return "\\u00" in text and in_parsed(text)
-    if in_words(text, kind) or (kind in CODE and in_code(text)) or (kind in (".csv", ".tsv") and in_table(text, kind)):
+        return False
+    plain = ASIDE_NOTE.sub("", text)
+    if any(in_words(one, kind) or (kind in CODE and in_code(one)) for one in ([text] if plain == text else [text, plain])) or (kind in (".csv", ".tsv") and in_table(text, kind)):
         return True
     return kind not in CODE and in_parsed(text)
 

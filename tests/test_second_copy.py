@@ -189,6 +189,27 @@ class SecondCopy(GameCase):
             for kind, form in ((kind, form) for kind, some in WAYS.items() for form in some):
                 self.assertTrue(keys_in.gives_away(form.format(n=name, v="DemoCredentialsAbc123"), kind), (kind, form.format(n=name, v="DemoCredentialsAbc123")))
 
+    def test_a_comment_or_another_command_beside_it_changes_nothing(self):
+        """A server's settings with "// admin only" behind the password went along. So every form is tried again with things around it."""
+        notes = {**dict.fromkeys((".py", ".sh", ".rb", ".yaml", ".toml", ".ps1", ".gd"), ("# admin only",)), **dict.fromkeys((".ini", ".cfg", ".conf", ""), ("# admin only", "// don't share", "; admin only")),
+                 **dict.fromkeys((".ts", ".cs", ".cpp", ".go", ".rs", ".java", ".kt", ".swift", ".php", ".json"), ("// don't share", "/* admin only */")), ".lua": ("-- admin only",), ".bat": ("& rem admin only",), ".xml": ("<!-- admin only -->",)}
+        for kind, forms in WAYS.items():
+            for form in forms:
+                for name, value in (("rcon_password", "DemoRiver2026!"), ("API_KEY", "swordfish")):
+                    text = form.format(n=name, v=value)
+                    around = [text.replace("\n", "\r\n") + "\r\n", "x = 1\n" + text + "\ny = 2\n", *([] if '@"' in text else ["\n".join("    " + line for line in text.split("\n"))]),
+                              *([text + space + note for note in notes.get(kind, ()) for space in (" ", "\t", "  ")] if '"""' not in text and "|" not in text and ">-" not in text and "@" not in text else [])]
+                    if kind in (".cfg", ".conf", ".ini", ""):
+                        around += [f"seta {text}", f"+{text}", f"exec x; {text}", f'sv_name "River"; {text}; sv_max 8', text + ";"]
+                    for one in around:
+                        self.assertTrue(keys_in.gives_away(one, kind), (kind, one))
+        for text, kind in (("user, password\nsam, correct horse battery", ".csv"), ('"user"; "password"\n"sam"; "swordfish"', ".csv"), ("Password: correct horse battery", ".txt"), ("- **Admin password:** correct horse battery staple", ".md"),
+                           ('rcon_password "correct horse battery" // admin only', ".cfg"), ('{"p\\u0061ssword": "swordfish"} // mine', ".json")):
+            self.assertTrue(keys_in.gives_away(text, kind), text)
+        for text, kind in (("; the admin password is asked for at the start\nsv_max 8 // players", ".cfg"), ('rcon_password "" // fill it in', ".cfg"), ("rcon_password // none yet", ".cfg"), ("Key,SourceString\nmenu.password,Password\nmenu.go,Go on", ".csv"),
+                           ("Password: at least ten characters", ".txt")):
+            self.assertFalse(keys_in.gives_away(text, kind), text)
+
     def test_code_that_only_talks_about_a_password_goes_along(self):
         for text, kind in (('password: str = ""', ".py"), ('API_KEY: str = os.environ["API_KEY"]', ".py"), ('password = getpass.getpass("Password: ")', ".py"), ('parser.add_argument("--password", help="The password", action="store_true")', ".py"),
                            ('if typeof apiKey === "string"', ".js"), ('<input type="password" id="field" placeholder="Password">', ".html"), ("const {password} = form;", ".js"), ('run(f"--password={password}")', ".py"),
@@ -210,7 +231,7 @@ class SecondCopy(GameCase):
 
     def test_a_long_file_takes_no_longer_than_its_length(self):
         """A picture inside a settings file once made this take four times as long for twice the length."""
-        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n", "password is ", "<password x='", "mysql a ", "login a password ", "curl a ", "password:\n ", "password | ", "\\u0070", '\\"', "pw,", "f(password, "):
+        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n", "password is ", "<password x='", "mysql a ", "login a password ", "curl a ", "password:\n ", "password | ", "\\u0070", "x // password ", "rcon_password a b ", "password: a b c ", '\\"', "pw,", "f(password, "):
             begun = time.perf_counter()
             for kind in (".json", ".py", ".md"):
                 keys_in.gives_away('{"img": "' + piece * ((1 << 17) // len(piece)) + '"}', kind)
