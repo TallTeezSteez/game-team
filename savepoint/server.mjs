@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readAll,works,key,chat,MARK} from './boards.mjs';
+import {readAll,works,key,chat,MARK,MADE} from './boards.mjs';
 import {locate,readPage,readPicture,frameArt} from './pages.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
@@ -27,7 +27,8 @@ export function openStore(file){
  const row=(table,id,other)=>{const x=db.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);return x?JSON.parse(x.data):structuredClone(other)};
  const put=(table,id,data)=>db.prepare(`INSERT INTO ${table} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`).run(id,JSON.stringify(data));
  const store={
-  feed:()=>row('feed',2,shipped.feed),saveFeed:x=>put('feed',2,x),
+  feed:()=>row('feed',2,shipped.feed),
+  saveFeed(x){const s=store.settings(),kept=carry(s,store.projects(),store.feed(),x);if(kept!==s)store.saveSettings(kept);put('feed',2,x)},
   settings:()=>row('settings',1,{words:shipped.words,hidden:[],projects:{}}),saveSettings:x=>put('settings',1,x),
   projects(){
    const mine=store.settings().projects,ids=new Set(shipped.projects.map(p=>p.id));
@@ -84,6 +85,17 @@ export function openStore(file){
  };
  return store
 }
+// Something hidden stays hidden under a new title. With an issue it's known by that. Without one, whatever is new on that list stays hidden
+// too until the owner shows it: rather one too many than a secret on stream.
+export function carry(set,projects,was,now){
+ const hidden=new Set(set.hidden),before=hidden.size;
+ for(const p of projects)for(const part of ['jobs','asks']){
+  const old=was.projects?.[p.id]?.board?.[part]||[],fresh=now.projects?.[p.id]?.board?.[part]||[],names=list=>new Set(list.map(x=>x.title));
+  const left=names(fresh),there=names(old),gone=old.filter(x=>!left.has(x.title)&&(hidden.has(idOf(p,x.title))||part==='jobs'&&x.issue&&hidden.has(key(p.id,'issue',String(x.issue)))));
+  for(const x of fresh)if(!there.has(x.title)&&gone.some(g=>!g.issue||g.issue===x.issue))hidden.add(idOf(p,x.title));
+ }
+ return hidden.size>before?{...set,hidden:[...hidden].slice(-2000)}:set
+}
 const idOf=(p,title)=>key(p.id,title);
 const questions=db=>{const f=db.feed();return db.projects().flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};
 
@@ -92,15 +104,15 @@ export function view(db,stream,{preview=false,guest=false,pictures=()=>true,page
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
  const clear=x=>!stream||!MARK.test(x||'')&&!words.some(w=>String(x||'').toLowerCase().includes(w));
  const off=(p,kind,n)=>n!==undefined&&hidden.has(key(p.id,kind,String(n)));
- const items=(p,list)=>(list||[]).map(({issue,chat,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
+ const items=(p,list,jobs)=>(list||[]).map(({issue,chat,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||!!jobs&&off(p,'issue',issue)})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
  const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1])).map(x=>stream?x.slice(0,2):x);
  const projects=db.projects().filter(p=>!stream||p.stream!==false&&clear(p.name)).map(p=>{
   const d=feed.projects[p.id]||{},b=d.board,own=(d.pictures||[]).filter(pictures).map(x=>'/pictures/'+x);
   const art=(p.pics||[]).map(x=>`/art/${x}.webp`),asks=items(p,b?.asks);
   return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:clear(p.line)?p.line:'',pics:[...own,...art].slice(0,6),saved:d.saved,release:d.release&&clear(d.release.name)?d.release:undefined,days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:hidden.has(key(p.id,'pull',String(x.number)))})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
-   changes:pairs((d.changes||[]).filter(x=>!stream||!off(p,'pull',x[2]))),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
-   board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2]))),
+   changes:pairs((d.changes||[]).filter(x=>!stream||!off(p,'pull',x[2])&&(x[2]||d.made===MADE||!hidden.size))),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
+   board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2]))),
    ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{}})}
  });
  const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));

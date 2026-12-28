@@ -111,6 +111,8 @@ export function reader(token,request=fetch){
   return kind==='json'?r.json():kind==='text'?r.text():Buffer.from(await r.arrayBuffer())
  }
 }
+// What a saved copy holds. A copy from before gets read in full once: its finished pull requests have no number, so a hidden one couldn't be told.
+export const MADE=2;
 // One project. What can't be read keeps its last good copy, and says why.
 export async function readProject(p,old={},get,{zone,owner,savePicture}){
  const base=`/repos/${p.repo?.includes('/')?p.repo:owner+'/'+p.repo}`,now={...old,problems:{}};
@@ -128,12 +130,18 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
   if(!issue)throw Error('board');
   return {...parseBoard(issue.body||''),issue:issue.number,updated:issue.updated_at}
  }));
- // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows. Closing one saves nothing to Git, so look every time.
- if(p.board)jobs.push(part('closed',async()=>(await get(`${base}/issues?state=closed&sort=updated&direction=desc&per_page=${old.complete?30:100}`)).filter(x=>!x.pull_request&&x.state_reason==='completed'&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>[jobName(x.title.replace(/^\d{3}[A-Z]?\s*[|:]\s*/,'')),day(x.closed_at,zone),x.number])));
+ // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows. Closing one saves nothing to Git, so look every
+ // time, at everything since the last look.
+ if(p.board)jobs.push(part('closed',async()=>{
+  const begun=new Date(Date.now()-3e5).toISOString(),list=[];
+  for(let page=1;page<=(old.looked?20:3);page++){const x=await get(`${base}/issues?state=closed&sort=updated&direction=desc&per_page=100${old.looked?'&since='+old.looked:''}&page=${page}`);list.push(...x);if(x.length<100)break}
+  now.looked=begun;
+  return list.filter(x=>!x.pull_request&&x.state_reason==='completed'&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>[jobName(x.title.replace(/^\d{3}[A-Z]?\s*[|:]\s*/,'')),day(x.closed_at,zone),x.number])
+ }));
  // Finished and waiting for a look. Drafts are still being worked on.
  jobs.push(part('pulls',async()=>(await get(`${base}/pulls?state=open&per_page=50`)).filter(x=>!x.draft).map(x=>({number:x.number,title:changeName(x.title),since:x.created_at,who:x.user?.login}))));
  // The rest only changes when something is saved to GitHub.
- if(old.saved!==repo.pushed_at||!old.complete){
+ if(old.saved!==repo.pushed_at||!old.complete||old.made!==MADE){
   if(p.board){
    jobs.push(part('milestones',async()=>parseMilestones(await get(`${base}/contents/docs/milestones.md`,'text'))));
    jobs.push(part('news',async()=>parseNews(await get(`${base}/contents/Launcher/whats-new.txt`,'text'))));
@@ -141,7 +149,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
   jobs.push(part('changes',async()=>{
    const pulls=(await get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=20`)).filter(x=>x.merged_at).map(x=>[changeName(x.title),x.merged_at,x.number]);
    const list=pulls.length?pulls:(await get(`${base}/commits?per_page=6`)).filter(x=>x.parents.length<2).map(x=>[changeName(x.commit.message),x.commit.committer.date]);
-   return list.sort((a,b)=>b[1].localeCompare(a[1])).slice(0,12)
+   now.made=MADE;return list.sort((a,b)=>b[1].localeCompare(a[1])).slice(0,12)
   }));
   jobs.push(part('release',async()=>{const x=(await get(`${base}/releases?per_page=5`)).find(x=>!x.draft&&x.published_at);return x?{name:plain(x.name||x.tag_name),when:x.published_at}:undefined}));
   // Who saved something, on which day, on any branch. Only what came after the last reading.
@@ -167,7 +175,10 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
  const past=new Set(),today=day(Date.now(),zone);
  // "Dec 20" on a board means the last one there was.
  const iso=d=>{if(!/^[A-Z][a-z]{2,8} \d{1,2}$/.test(d))return d;const at=y=>{const t=new Date(`${d} ${y} 12:00 UTC`);return isNaN(t)?d:t.toISOString().slice(0,10)},x=at(+today.slice(0,4));return x>today&&x!==d?at(today.slice(0,4)-1):x};
- now.history=[...(now.board?.done||[]).map(([t,d,n])=>[t,iso(d),...(n?[n]:[])]),...(now.closed||[]),...(old.history||[])].filter(([t,d])=>t&&!past.has(word(t))&&past.add(word(t))).sort((a,b)=>String(b[1]).localeCompare(String(a[1]))).slice(0,400);delete now.closed;
+ // A job marked private stays private when its issue is closed, whatever that one is called.
+ now.quiet=[...new Set([...(old.quiet||[]),...[old.board,now.board].flatMap(b=>(b?.jobs||[]).filter(j=>j.secret&&j.issue).map(j=>j.issue))])].slice(-500);
+ const quiet=new Set(now.quiet),mark=([t,d,n])=>[quiet.has(n)&&!MARK.test(t)?t+' (private)':t,d,...(n?[n]:[])];
+ now.history=[...(now.board?.done||[]).map(([t,d,n])=>[t,iso(d),...(n?[n]:[])]),...(now.closed||[]),...(old.history||[])].map(mark).filter(([t,d])=>t&&!past.has(word(t))&&past.add(word(t))).sort((a,b)=>String(b[1]).localeCompare(String(a[1]))).slice(0,400);delete now.closed;
  // How long a question waits: the day this page first saw it.
  const was=new Map((old.board?.asks||[]).map(a=>[a.title,a.since]));now.board?.asks.forEach(a=>{a.since??=was.get(a.title)||new Date().toISOString()});
  now.complete=!Object.keys(now.problems).some(x=>x!=='board');

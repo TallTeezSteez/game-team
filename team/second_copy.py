@@ -7,8 +7,8 @@
 GitHub already holds what's committed and pushed. This finds the rest, in every work copy of the game on this PC: saved steps that
 weren't pushed, changed and new files, and editable art that Git was told to ignore. "Also copy" on the settings page adds folders
 from outside the game, like filmed movements. Not looked at: Saved, Intermediate and other output, and links.
-It never deletes. A file that is about to be replaced moves to "older" in the second copy first. "copied.json" there remembers what was
-copied. The list goes by size and date, --copy also reads every file, so no change is missed.
+It never deletes. A file that is about to be replaced moves to "older" in the second copy first. ".second-copy.json" there remembers
+what was copied. The list goes by size and date. --copy also reads every file on both sides, so no change and no damage is missed.
 """
 import argparse
 import hashlib
@@ -39,9 +39,13 @@ KEYS = re.compile(r"(?i)^[._](env|npmrc|yarnrc|pypirc|netrc|pgpass|my\.cnf|git-c
 KEY_FOLDERS = {".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".gcloud"}
 # Only in names that aren't art: a secret door is fine. "keys.json" and "ApiKey.txt", not "keyframes.json" or "monkey.txt"
 WORDS = re.compile(r"(?i)secret|passw|credential|token|service.?account|(api|access|private|signing|auth).?keys?|(?<![a-z])keys?(?![a-z])")
-INSIDE = re.compile(precheck.SECRET.pattern + r"|_authToken\s*=|\bglpat-[\w-]{16,}|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}")
+NAMED = r"[\w.-]*(?:(?:api|access|secret|private|auth|signing|client)[_-]?(?:key|token|secret)|passw(?:or)?d|credentials?|token|secret)"
+INSIDE = re.compile(precheck.SECRET.pattern + r"|_authToken\s*=|\bglpat-[\w-]{16,}|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}"
+                    # "api_key": "..." in any settings file, and API_KEY=... on a line of its own. Not a key that code only looks up
+                    rf"|(?i:[\"']?{NAMED}[\"']?\s*[:=]\s*[\"'][^\s\"'{{}}$<>]{{8,}}[\"'])|(?i:[\"']auth[\"']\s*:\s*[\"'][\w+/=]{{8,}}[\"'])"
+                    rf"|(?im:^[ \t]*(?:export[ \t]+)?{NAMED}[ \t]*[:=][ \t]*[\w+/=.-]{{16,}}[ \t]*\r?$)")
 Found = namedtuple("Found", "path place bytes when")  # place: where it goes in the second copy. when: as exact as the disk has it
-RECORD = "copied.json"
+RECORD = ".second-copy.json"  # a name of our own. Anything else that has it is left alone
 
 
 def short(text):
@@ -62,9 +66,9 @@ def unpushed(root, copies):
     return [(name, int(number)) for name, number in counted if number.isdigit() and int(number)]
 
 
-def private(path, place, size):
-    """May it hold a key or password? By its name, its folder, and for a small file that isn't art by what's in it."""
-    if KEYS.search(path.name) or KEY_FOLDERS & {part.lower() for part in Path(place).parts[1:-1]}:
+def private(path, size):
+    """May it hold a key or password? By its name, any folder it lies in, and for a small file that isn't art by what's in it."""
+    if KEYS.search(path.name) or KEY_FOLDERS & {part.lower() for part in path.parent.parts}:
         return True
     if path.suffix.lower() in ART - {".md", ".docx"}:
         return False
@@ -76,7 +80,7 @@ def add(found, left, path, place):
         if is_link(path) or not path.is_file():
             return
         info = path.stat()
-        if private(path, place, info.st_size):
+        if private(path, info.st_size):
             left.append(path)
             return
         found.append(Found(path, place, info.st_size, info.st_mtime_ns))
@@ -118,8 +122,8 @@ def record(top):
     """{place: [size, date, fingerprint]} of what was copied and read back. Empty when it's missing or damaged: then the files are compared."""
     try:
         kept = json.loads((top / RECORD).read_text(encoding="utf-8"))
-        return {place: line for place, line in kept.items() if isinstance(line, list) and len(line) == 3}
-    except (OSError, ValueError, AttributeError):
+        return {place: line for place, line in kept["second copy"].items() if isinstance(line, list) and len(line) == 3}
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
         return {}
 
 
@@ -132,7 +136,7 @@ def same(item, top, kept, sure=False):
         if line and not sure:
             return line[:2] == [item.bytes, item.when]
         mine = fingerprint(item.path)
-        if (line[2] if line else fingerprint(target)) != mine:
+        if fingerprint(target) != mine:  # read it again: a disk can damage a file without changing its size or date
             return False
         kept[item.place] = [item.bytes, item.when, mine]
         return True
@@ -171,12 +175,22 @@ def send(item, top, stamp, kept):
         half.unlink(missing_ok=True)
 
 
+def own(file):
+    """Did this script write that record? Nothing else may be replaced."""
+    try:
+        return list(json.loads(file.read_text(encoding="utf-8"))) == ["second copy"]
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def remember(top, kept):
-    if kept and straight(top / RECORD, top.parent.parent):
-        handle, new = tempfile.mkstemp(prefix=".copying-", dir=top)
-        with os.fdopen(handle, "w", encoding="utf-8") as file:
-            json.dump(kept, file)
-        os.replace(new, top / RECORD)
+    """Without a record the next run compares the files themselves, so it is never worth replacing a file that isn't ours."""
+    if not kept or not straight(top / RECORD, top.parent.parent) or os.path.lexists(top / RECORD) and not own(top / RECORD):
+        return
+    handle, new = tempfile.mkstemp(prefix=".copying-", dir=top)
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+        json.dump({"second copy": kept}, file)
+    os.replace(new, top / RECORD)
 
 
 def place_for(root, value, extra):

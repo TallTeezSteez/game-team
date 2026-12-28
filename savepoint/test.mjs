@@ -85,6 +85,20 @@ const n=calls.length;one.projects.one.complete=true;await readAll([shipped.proje
 // An issue closed without a push shows up at the next reading.
 const later=async(url,o)=>url.includes('/issues?state=closed')?Response.json([{title:'014 | Late mill',closed_at:'2026-12-27T20:00:00Z',state_reason:'completed',number:14}]):remote(url,o);
 assert.deepEqual((await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,later)).projects.one.history[0],['Late mill','2026-12-27',14]);
+// Closed issues beyond the first hundred, asked for since the last look, and one job that was marked private on the board.
+{
+ const p=shipped.projects.find(p=>p.id==='one'),asked=[],base=structuredClone(one);base.projects.one.board.jobs.push({title:'The twist (private)',issue:900,state:'open',secret:true});base.projects.one.history.push(['Plain name','2026-12-20',900]);
+ const many=async(url,o)=>{if(!url.includes('/issues?state=closed'))return remote(url,o);asked.push(url);const page=+url.match(/&page=(\d+)/)[1];
+  return Response.json(page>2?[]:Array.from({length:page===1?100:3},(_,i)=>({title:page===2&&i===1?'014 | Late mill':page===2&&i===2?'Plain name':'Pull '+i,closed_at:'2026-12-27T20:00:00Z',state_reason:'completed',number:page===2&&i===1?14:page===2&&i===2?900:1000+page*100+i,...(page===1||!i?{pull_request:{}}:{})})))};
+ const got=(await readAll([p],base,'t',opts,many)).projects.one;
+ assert(got.history.some(x=>x[2]===14),'the 102nd is seen');assert(asked.every(u=>/&since=2\d{3}-/.test(u)));assert.deepEqual(got.history.filter(x=>x[2]===900).map(x=>x[0]),['Plain name (private)']);
+ const again=(await readAll([p],{projects:{one:got}},'t',opts,later)).projects.one;assert.deepEqual(again.history.filter(x=>x[2]===900).map(x=>x[0]),['Plain name (private)'],'also when it left the board');
+}
+// A copy from before finished pull requests had a number is read again, without a push.
+{
+ const p=shipped.projects.find(p=>p.id==='one'),old=structuredClone(one);Object.assign(old.projects.one,{complete:true,changes:[['A bridge','2026-12-26T01:00:00Z']]});delete old.projects.one.made;
+ assert.deepEqual((await readAll([p],old,'t',opts,remote)).projects.one.changes,[['A bridge','2026-12-26T01:00:00Z',9]]);
+}
 // The first key goes in before the first project.
 const hub=ok=>async u=>u.endsWith('/user')&&ok?Response.json({login:'Somebody'}):new Response('{}',{status:401}),nobody={projects:{}};
 assert.equal(await works('t',[],nobody,hub(true)),true);assert.equal(await works('t',[],nobody,hub(false)),false);assert.equal(await works('t',[{repo:'x'}],{projects:{x:{ok:false}}},hub(true)),false);assert.equal(await works('t',[{repo:'x'}],{projects:{x:{ok:true}}},hub(false)),true);
@@ -157,6 +171,13 @@ try{
  d1.pulls=[];d1.board.jobs=[];d1.history.unshift(['The quiet job, finished','2026-12-27',77]);db.saveFeed(dirty);assert.equal(await post('words',{words:['kraken','kit']}),200);
  const calm=JSON.stringify(await state('?stream=1'));for(const x of ['twist','Twist','kraken','Who is it','Kept quiet','quiet job','Kit List'])assert(!calm.includes(x),'on stream: '+x);
  assert(JSON.stringify(await state()).includes('Kept quiet'));db.saveFeed(kept);assert.equal(await post('words',{words:['bridge']}),200);
+ // Hidden stays hidden under a new title: a job with an issue, one without, and a question. An old copy without numbers shows no change it can't check.
+ const more=structuredClone(kept),m1=more.projects.one;m1.board.jobs.push({title:'First name',issue:88,state:'open'},{title:'No issue yet',state:'open'});m1.board.asks.push({title:'Old question?',detail:'',options:['You pick']});m1.changes=[['Uncheckable','2026-12-27T01:00:00Z']];delete m1.made;db.saveFeed(more);
+ const own2=(await state()).projects.find(p=>p.id==='one').board;for(const x of [...own2.jobs.slice(-2),own2.asks.at(-1)])assert.equal(await post('hide',{id:x.id,hidden:true}),200);
+ m1.board.jobs.splice(-2,2,{title:'Second name',issue:88,state:'open'},{title:'Now with a name',issue:89,state:'open'});m1.board.asks.splice(-1,1,{title:'New question?',detail:'',options:['You pick']});db.saveFeed(more);
+ const hush=JSON.stringify(await state('?stream=1'));for(const x of ['Second name','Now with a name','New question','Uncheckable'])assert(!hush.includes(x),'on stream: '+x);
+ const own3=(await state()).projects.find(p=>p.id==='one').board.jobs.find(x=>x.title==='Second name');assert(own3.hidden);assert.equal(await post('hide',{id:own3.id,hidden:false}),200);assert(JSON.stringify(await state('?stream=1')).includes('Second name'),'and the owner can show it');
+ db.saveFeed(kept);
  // A viewer gets the stream page only, with who built when, and can't write.
  const v={...h,'Tailscale-User-Login':'friend@example.com'},guest=await (await get('/api/state',v)).json();assert(guest.guest&&guest.stream);assert(guest.projects.some(p=>p.people?.Friend));assert(!/took the money|my own words|kraken|"links"|"repo"|"pcs"/.test(JSON.stringify(guest)));
  assert.equal(await post('answer',{id:asks[0].id,answer:'x'},v),403);

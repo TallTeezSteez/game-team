@@ -213,6 +213,39 @@ class PCs(WithHub):
         (gaming / "pc.json").write_text("{", encoding="utf-8")
         self.assertFalse(self.build()[0])
 
+    def test_without_github_an_old_go_never_counts(self):
+        away = lambda: mock.patch.object(board, "gh", side_effect=SystemExit("GitHub didn't answer"))
+        self.two()
+        for word in ("--pause", "--off"):
+            self.run_it("--go")
+            self.assertTrue(self.build()[0])
+            self.run_it(word)  # nothing asks the list between this and the next build
+            with away():
+                self.assertFalse(self.build()[0], word)
+        self.run_it("--go")
+        with away():
+            self.assertTrue(self.build()[0])
+            old = pcs.time.time() - 3700
+            os.utime(pcs.HOME / "says", (old, old))
+            self.assertFalse(self.build()[0])  # longer ago than an hour
+        self.run_it("--go")
+        with away():
+            self.stopped(self.run_it, "--pause")  # the list can't be changed now, but this PC heard it
+            self.assertFalse(self.build()[0])
+        self.run_it("--go")
+        gaming = pcs.HOME
+        self.on("Main PC")
+        self.run_it("--remove", "Gaming PC")
+        self.on("Gaming PC")
+        self.assertFalse(self.build()[0])  # it hears about it
+        with away():
+            self.assertFalse(self.build()[0])
+        (gaming / "pc.json").unlink()
+        (gaming / "says").write_text('["gaming pc", "go"]', encoding="utf-8")
+        self.run_it("--add", "Laptop")
+        with away():
+            self.assertFalse(self.build()[0])
+
     def test_ready_to_compile_is_still_work_on_this_pc(self):
         for words in ("Ready to compile", "Ready, only the build left", "Waiting for the compile", "Waiting on Unreal", "Started", "BLOCKED on Gaming PC"):
             self.assertFalse(pcs.RESTING.match(words), words)

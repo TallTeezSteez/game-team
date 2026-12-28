@@ -85,6 +85,44 @@ class SecondCopy(GameCase):
         self.assertIn("passwords.txt", said)
         self.assertIn("how to sign in.txt", said)
 
+    def test_a_key_folder_or_a_key_in_any_settings_file_stays_home(self):
+        docker = self.game.parent / ".docker"
+        docker.mkdir()
+        (docker / "config.json").write_text('{"auths": {"example.com": {"auth": "ZHVtbXk6ZHVtbXk="}}}')
+        self.settings(self.home, docker)
+        for name, words in (("Config/settings.json", '{"api_key": "abcdefgh12345678"}'), ("Config/live.ini", "ClientSecret=abcdefgh12345678\n"),
+                            ("Config/a.yaml", "password: 'hunter2hunter2'"), ("Config/b.json", '{"auth": "ZHVtbXk6ZHVtbXk="}')):
+            self.put(name, words)
+        kept = {"Source/door.cpp": 'const FString Token = ReadToken();\nif (Password == Typed) Open("secret door");', "Config/game.ini": "KeyColor=Red\nTokens=12\n"}
+        for name, words in kept.items():
+            self.put(name, words)
+        said, _ = self.run_it("--copy")
+        self.assertEqual([place.split("/", 1)[1] for place in self.there()], [".team/my-team.md", *sorted(kept)])
+        self.assertIn("settings.json", said)
+
+    def test_a_damaged_copy_is_noticed_and_made_again(self):
+        self.put("Art/hat.blend", "first")
+        self.run_it("--copy")
+        copy = next(self.home.rglob("hat.blend"))
+        when = copy.stat()
+        copy.write_text("fxrst")
+        os.utime(copy, ns=(when.st_atime_ns, when.st_mtime_ns))
+        said, ended = self.run_it("--copy")
+        self.assertEqual(ended, 0, said)
+        self.assertIn("Copied and read back: 1 files", said)
+        self.assertEqual(copy.read_text(), "first")
+
+    def test_a_file_that_has_our_records_name_is_left_alone(self):
+        self.put("Art/hat.blend", "first")
+        self.run_it("--copy")
+        record = next(self.home.rglob(second_copy.RECORD))
+        for words in ("my own list", '{"Art": ["not", "ours"]}'):
+            record.write_text(words)
+            self.put("Art/hat.blend", words)
+            said, ended = self.run_it("--copy")
+            self.assertEqual((ended, record.read_text()), (0, words), said)
+            self.assertIn("Copied and read back: 0 files", self.run_it("--copy")[0])
+
     def test_every_work_copy_and_unpushed_step_counts(self):
         other = self.game.parent / "other"
         git(self.game, "worktree", "add", "-q", "-b", "job/hat", str(other))

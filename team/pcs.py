@@ -258,16 +258,33 @@ def check_in(root, fresh=False):
 
 def heard(root, pc):
     """What the owner says about this PC, and '' or why that's an older answer. None: it isn't on the list any more."""
-    kept = HOME / "says"
     try:
         with at(pc["page"]):
             page = board.find(root)
-    except SystemExit as problem:  # GitHub is away: go by what the list said last
-        return kept.read_text(encoding="utf-8") if kept.is_file() else "pause", str(problem)
+    except SystemExit as problem:  # GitHub is away: for an hour it goes by what the list said last
+        return last(pc["name"]), str(problem)
     row = page and row_of(page["body"], pc["name"])
-    if row:
-        kept.write_text(row[2], encoding="utf-8")
+    keep(pc["name"], row[2] if row else None)
     return row[2] if row else None, ""
+
+
+def keep(name, says):
+    """The newest answer about this PC, for when GitHub is away. None: there is none any more."""
+    if says is None:
+        (HOME / "says").unlink(missing_ok=True)
+    else:
+        (HOME / "says").write_text(json.dumps([board.key(name), says]), encoding="utf-8")
+
+
+def last(name):
+    """'pause' unless this very PC heard something else within the hour."""
+    try:
+        if 0 <= time.time() - (HOME / "says").stat().st_mtime + 5 <= 3600:
+            who, says = json.loads((HOME / "says").read_text(encoding="utf-8"))
+            return says if who == board.key(name) and isinstance(says, str) else "pause"
+    except (OSError, ValueError, TypeError):
+        pass
+    return "pause"
 
 
 def stop(root, new=False):
@@ -448,8 +465,13 @@ def main():
                 continue
             name = name or pc["name"]
             says = word if not args.until or word != "go" else f"go until {clock(args.until):{TIME}}"
+            here = pc and board.key(pc["name"]) == board.key(name)
+            if here and word != "go":
+                keep(name, word)  # first, so it counts even when GitHub can't be reached now
             # A pause or an off always wins. A go stops when the owner said something else at the same moment.
             board.change(root, by, say(name, says), (lambda text: find(text, name)[1][2]) if word == "go" else None)
+            if here:
+                keep(name, says)
             card = cards(root, board.need(root)["number"]).get(board.key(name), (0, {}))[1]
             if word == "go":
                 print(f"{name} may build{says.removeprefix('go')}. Now tell the Lead, so it sends work there. Leave it awake, with T3 Code open.")
@@ -469,6 +491,7 @@ def main():
             board.change(root, by, lambda text: without(text, args.remove))
             if pc and board.key(pc["name"]) == board.key(args.remove):
                 (HOME / "pc.json").unlink()
+                keep(pc["name"], None)
             return None
         for line in lines(root):
             print(line)
@@ -516,6 +539,7 @@ def join(root, args, pc):
             print(f"LOOK  {name} was on this list already. If that's another PC, stop and give this one its own name")
         board.change(root, name, lambda text: put(text, name, args.main, str(args.jobs) if args.jobs else None))
     HOME.mkdir(exist_ok=True)
+    keep(name, None)  # what was said about it under an older name or list doesn't count any more
     (HOME / "pc.json").write_text(json.dumps({"name": name, "page": page}), encoding="utf-8")
     check_in(root, fresh=True)
     with at(page):
