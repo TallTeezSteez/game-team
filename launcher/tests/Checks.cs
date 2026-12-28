@@ -15,6 +15,7 @@ static class Checks
     static readonly Dictionary<string, KeyValuePair<int, string>> says = new Dictionary<string, KeyValuePair<int, string>>(); // what the pretend website answers
     static string heard = "";
     static int cutAfter = -1, damage = -1, refuse = 0; // what goes wrong on the way
+    static Func<bool> hold = () => false; // as long as this says so, the download place sends nothing more
 
     static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
     static void Is(string what, bool good) { ++all; if (!good) ++bad; Console.WriteLine("{0} {1,5:0.0} s  {2}", good ? "ok  " : "FAIL", clock.Elapsed.TotalSeconds, what); }
@@ -54,12 +55,25 @@ static class Checks
                     one.Response.ContentLength64 = count;
                     if (range != null) Interlocked.Add(ref sent, count);
                     if (range != null && Interlocked.Decrement(ref cutAfter) == 0) { one.Response.OutputStream.Write(piece, 0, piece.Length / 2); one.Response.Abort(); return; }
-                    one.Response.OutputStream.Write(piece, 0, piece.Length);
+                    for (int gone = 0; gone < piece.Length; gone += 1 << 16)
+                    {
+                        while (hold()) Thread.Sleep(1);
+                        one.Response.OutputStream.Write(piece, gone, Math.Min(1 << 16, piece.Length - gone));
+                    }
                     one.Response.Close();
                 }
                 catch (Exception) { }
             });
         }
+    }
+
+    /// Stops a download when that many bytes came. The rest waits for it, so a fast PC can't be done before somebody says stop.
+    static string Stopped(Install game, Library.Entry one, int after)
+    {
+        hold = () => game.Came >= after && !game.Stop;
+        var timer = new Thread(() => { while (game.Came < after) Thread.Sleep(1); game.Stop = true; }); timer.Start();
+        try { return Fails(() => game.Get(one)); }
+        finally { timer.Join(); hold = () => false; }
     }
 
     static string Saves { get { return new Library.Entry { id = "game" }.Saves; } }
@@ -130,8 +144,7 @@ static class Checks
             if (!game.Ready) { game.Get(one); Put(Saves, @"Saved\SaveGames\mine.json", Made(8, 100)); }
             game.Remove(); sent = 0; Is("taken away, the saves stay", !game.Ready && File.Exists(Path.Combine(Saves, @"Saved\SaveGames\mine.json")));
             game = new Install("game", Saves);
-            var timer = new Thread(() => { while (game.Came < (13 << 20)) Thread.Sleep(1); game.Stop = true; }); timer.Start();
-            string why = Fails(() => game.Get(one)); timer.Join();
+            string why = Stopped(game, one, 13 << 20);
             long before = Interlocked.Exchange(ref sent, 0);
             Is("stopping stops", why != null && !game.Ready);
             game = new Install("game", Saves); game.Get(one);
@@ -139,8 +152,7 @@ static class Checks
 
             // bytes that were promised but never reached the disk
             game.Remove(); game = new Install("game", Saves);
-            timer = new Thread(() => { while (game.Came < (20 << 20)) Thread.Sleep(1); game.Stop = true; }); timer.Start();
-            Fails(() => game.Get(one)); timer.Join();
+            Stopped(game, one, 20 << 20);
             string half = game.Folder + @".next\Game\big.pak";
             using (var stream = new FileStream(half, FileMode.Open)) stream.Write(new byte[6 << 20], 0, 6 << 20);
             game = new Install("game", Saves); game.Get(one); Is("lost bytes are noticed", Same(first, game.Folder));
