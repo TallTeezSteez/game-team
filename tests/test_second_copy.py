@@ -1,6 +1,7 @@
 """The second copy finds what GitHub doesn't have, never deletes, and never takes keys along."""
 import io
 import os
+import struct
 import sys
 import time
 import unittest
@@ -10,7 +11,27 @@ from unittest import mock
 
 from test_team import GameCase, git
 import my_team
+import keys_in
 import second_copy
+
+
+# Ways to write a password down. {n}: a name, {v}: the password
+WAYS = {
+        ".py": ['{n}: str = "{v}"', '{n}: Optional[str] = "{v}"', "{n}: str | None = '{v}'", '{n} = (\n    "{v}"\n)', '{n} = \\\n    "{v}"', '{n} = """{v}"""', '{n} = """\n{v}\n"""', '{n} = b"{v}"', '{n} = os.environ.get("X", "{v}")', '{n} = os.getenv("{n}") or "{v}"', 'def go(user, {n}="{v}"):', 'def go({n}: str = "{v}"):', 'login("sam", {n}="{v}")', 'run(["tool", "--{n}", "{v}"])', 'run("tool --{n}={v}")', 'parser.add_argument("--{n}", help="The one", default="{v}")', 'cfg["{n}"] = "{v}"', 'os.environ["{n}"] = "{v}"', 'os.environ.setdefault("{n}", "{v}")', 'db = connect("host=x;{n}={v}")', 'x = {{"user": "sam", "{n}": "{v}"}}', 'if {n} == "{v}":', 'self.{n}: str = "{v}"', '{n}: Final[str] = "{v}"', '{n} = SecretStr("{v}")', 'user, {n} = "sam", "{v}"', 'field({n}, "{v}")', '{n} = f"{v}"'],
+        ".ts": ['const {n}: string = "{v}";', "private readonly {n}?: string = '{v}';", 'export const {n} = `{v}`;', '{{ {n}: "{v}" }}', 'const {n} = process.env.X ?? "{v}";', 'const {n} = process.env.X || "{v}";', 'set("{n}", "{v}")', 'headers: {{ "x-{n}": "{v}" }}', 'localStorage.setItem("{n}", "{v}");', 'fetch("https://x.example/a?{n}={v}")'],
+        ".cs": ['public string {n} {{ get; set; }} = "{v}";', 'public const string {n} = "{v}";', 'private static readonly string {n} = @"{v}";', 'var c = new Client {{ {n} = "{v}" }};', 'new SqlConnection("Server=x;User=sa;{n}={v};")', 'string {n} => "{v}";', 'Set{n}("{v}");'],
+        ".cpp": ['const char {n}[] = "{v}";', 'const char* {n} = "{v}";', 'std::string {n}{{"{v}"}};', 'std::string {n}("{v}");', '#define {n} "{v}"', 'const FString {n} = TEXT("{v}");', 'FString {n} = FString(TEXT("{v}"));', 'static constexpr std::string_view {n} = "{v}";', 'wchar_t {n}[32] = L"{v}";', 'UPROPERTY(Config) FString {n} = TEXT("{v}");'],
+        ".ps1": ['tool.exe --{n} "{v}"', "tool.exe -{n} '{v}'", 'tool.exe --{n} {v}', '${n} = "{v}"', '[string]${n} = "{v}"', 'param([string]${n} = "{v}")', '$env:{n} = "{v}"', 'Start-Process x -ArgumentList "--{n}","{v}"', 'Start-Process x -ArgumentList "--{n} {v}"', '$s = ConvertTo-SecureString "{v}" -AsPlainText -Force', '${n} = @"\n{v}\n"@', '@{{ {n} = "{v}" }}', '[Environment]::SetEnvironmentVariable("{n}", "{v}")', 'tool --{n} `\n  "{v}"'],
+        ".sh": ['tool --{n} "{v}"', 'tool --{n}="{v}"', "export {n}='{v}'", '{n}={v} ./run', 'curl -u sam:{v} https://x', 'tool --{n} \\\n  {v}', 'tool -{n} {v}'],
+        ".bat": ['set "{n}={v}"', 'tool --{n} "{v}"', 'tool /{n}:{v}'],
+        ".go": ['var {n} string = "{v}"', '{n} := "{v}"'], ".rs": ['const {n}: &str = "{v}";', "static {n}: &'static str = \"{v}\";", 'let {n} = String::from("{v}");'],
+        ".java": ['private static final String {n} = "{v}";', 'props.setProperty("{n}", "{v}");'], ".kt": ['val {n}: String = "{v}"'], ".swift": ['let {n}: String = "{v}"'], ".gd": ['var {n} := "{v}"', 'const {n}: String = "{v}"'], ".lua": ['local {n} = "{v}"', '["{n}"] = "{v}"'], ".php": ["define('{n}', '{v}');","'{n}' => '{v}', "], ".rb": ['{n} = "{v}"', ':{n} => "{v}"'], ".html": ['<input type="hidden" name="{n}" value="{v}">', '<meta name="{n}" content="{v}">'],
+        ".json": ['{{"{n}": "{v}"}}', '{{"{n}": ["{v}"]}}', '{{"args": ["--{n}", "{v}"]}}', '{{"args": ["--{n}={v}"]}}', '{{"a": [{{"key":"{n}","value":"{v}"}}]}}', '{{\n "{n}"\n :\n "{v}"}}', '{{"cmd":"tool --{n} \\"{v}\\""}}', '{{"inner":"{{\\"{n}\\":\\"{v}\\"}}"}}', '{{"{n}": "\\"{v}"}}', '{{"{n}": "\\\\{v}"}}', '{{"{n}": "\\u0022{v}"}}'],
+        ".yaml": ['{n}: "{v}"', '{n}: |\n  {v}', '{n}: >-\n  {v}', '{n}:\n  {v}', 'args:\n  - --{n}\n  - {v}', 'args: ["--{n}", "{v}"]', '- {n}={v}', '? {n}\n: {v}', '{n}: !!str {v}', '{n}: &a {v}'],
+        ".ini": ['{n}={v}', '{n} {v}', '{n} : {v}', '; {n}={v}', '{n}="{v}"'], ".conf": ['{n} {v}', '{n} "{v}";'], "": ['machine x login sam password {v}', '{n} {v}'], ".cfg": ['set {n} "{v}"', '{n} "{v}"'], ".csv": ['user,{n}\nsam,{v}'],
+        ".xml": ['<{n}>{v}</{n}>', '<{n} value="{v}"/>', '<x {n}="{v}"/>', '<setting name="{n}"><value>{v}</value></setting>', '<key>{n}</key>\n<string>{v}</string>', '<setting name="{n}" serializeAs="String">\n<value>{v}</value>'],
+        ".md": ['`--{n} {v}`', '{n} = {v}'], ".toml": ['{n} = """\n{v}"""', 'x = {{ {n} = "{v}" }}'],
+}
 
 
 class SecondCopy(GameCase):
@@ -109,11 +130,11 @@ class SecondCopy(GameCase):
                            ("password: correct horse battery", ".yaml"), ('{"token": "abc1234"}', ".json"), ("Authorization: Bearer abcdefghijkl123", ".txt"),
                            ("API_KEY=12345\n", ".ini"), ('{"api_key":12345}', ".json"), ('{"api_key": 12345, "user": 1}', ".json"), ("client_secret: 987 # mine", ".yaml"), ("TOKEN=12345678", ".ini"),
                            ("<apiKey>12345</apiKey>", ".xml"), ("module.exports = {apiKey: 12345}", ".js"), ('{"password":1234,"x":1}', ".json"), ("API key: 12345", ".md")):
-            self.assertTrue(second_copy.gives_away(text, kind), text)
+            self.assertTrue(keys_in.gives_away(text, kind), text)
         for text, kind in (('{"secret": "The well is deep"}', ".json"), ('{"api_key": "${API_KEY}"}', ".json"), ("token: ${{ secrets.X }}", ".yml"), ("password: \nuser: x", ".yaml"),
                            ('{"password": ""}', ".json"), ('{"maxTokens": 4096}', ".json"), ('{"secretKeys": 3}', ".json"), ("if (Token == 3) return;", ".cs"), ("password=  # fill it in", ".ini"), ("url: https://sam:${PASS}@host/x", ".yaml"), ("enum Item { SecretKey = 3, Lamp = 4 }", ".cs"), ("Password: ask the owner", ".md"), ("Password: 3 tries and the door locks", ".md"), ("token: coin", ".md"),
                            ('password = input("Type it")', ".py"), ('api_key = os.environ["X"]', ".py"), ("see https://example.com:8080/a", ".md")):
-            self.assertFalse(second_copy.gives_away(text, kind), text)
+            self.assertFalse(keys_in.gives_away(text, kind), text)
 
     def test_no_way_to_write_a_key_gets_through(self):
         """Every name with every value, in every way a file has to write them."""
@@ -127,16 +148,45 @@ class SecondCopy(GameCase):
                     for name in names:
                         if kind == ".cs" and "-" in name:
                             continue
-                        self.assertTrue(second_copy.gives_away(form.format(name, value), kind), (kind, form.format(name, value)))
+                        self.assertTrue(keys_in.gives_away(form.format(name, value), kind), (kind, form.format(name, value)))
         for text, kind in (("API_KEY=123", ".py"), ("token=12345", ".ini"), ("TOKEN=7", ".ini"), ("api_key=7", ".ini"), ('{"token":123}', ".json"), ("TOKEN = 123", ".py"), ("const apiKey = 7;", ".js"),
                            ("url=https://sam:$ecret@host/x", ".ini"), ("url=https://sam:p(w@host/x", ".ini"), ("Authorization: Basic c2FtOnB3", ".txt")):
-            self.assertTrue(second_copy.gives_away(text, kind), text)
+            self.assertTrue(keys_in.gives_away(text, kind), text)
+
+    def test_a_value_behind_a_name_counts_whatever_stands_between_them(self):
+        """Codex got three through here: a name with its type, a script's --password, and a password that starts with a quotation mark."""
+        for kind, form in ((kind, form) for kind, some in WAYS.items() for form in some):
+            for name in ("API_KEY", "password", "clientSecret", "DbPassword", "AUTH_TOKEN"):
+                for value in ("DemoCredentialsAbc123", "TestOnly_Example123!", "swordfish", "correct-horse"):
+                    self.assertTrue(keys_in.gives_away(form.format(n=name, v=value), kind), (kind, form.format(n=name, v=value)))
+        for name in ("token", "secret"):
+            for kind, form in ((kind, form) for kind, some in WAYS.items() for form in some):
+                self.assertTrue(keys_in.gives_away(form.format(n=name, v="DemoCredentialsAbc123"), kind), (kind, form.format(n=name, v="DemoCredentialsAbc123")))
+
+    def test_code_that_only_talks_about_a_password_goes_along(self):
+        for text, kind in (('password: str = ""', ".py"), ('API_KEY: str = os.environ["API_KEY"]', ".py"), ('password = getpass.getpass("Password: ")', ".py"), ('parser.add_argument("--password", help="The password", action="store_true")', ".py"),
+                           ('if typeof apiKey === "string"', ".js"), ('<input type="password" id="field" placeholder="Password">', ".html"), ("const {password} = form;", ".js"), ('run(f"--password={password}")', ".py"),
+                           ('Said == NoPassword ? TEXT("no-password") : TEXT("full")', ".cpp"), ('token.type == "name"', ".py"), ('key = crypto.importKey("raw", encode(pw), "PBKDF2", false)', ".ts"), ("--pw: 24px; --ph: 12px", ".css"),
+                           ("tool.exe --password $Password", ".md"), ("TOKEN: ${{ github.token }}\nPRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}", ".yml"), ("for (const page of ['/etc/passwd', 'C:/x.ini'])", ".js"), ("Pass\nfound = Read(4)", ".py"),
+                           ("| Sonnet | PASS | abc1234 |", ".md"), ('{"picture": "data:image/png;base64,' + "pwd/key=a1" * 9 + '"}', ".json"), ("| password | string |", ".md")):
+            self.assertFalse(keys_in.gives_away(text, kind), text)
+
+    def test_every_way_windows_writes_words_down(self):
+        english, russian = "[Client]\r\nName=Sam\r\nPassword=Swordfish\r\n", "[Клиент]\r\nИмя=Сэм Иванов\r\nPassword=Тайна\r\n"
+        for how in ("utf-8", "utf-8-sig", "cp1252", "utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le"):
+            for text in (english, russian if how != "cp1252" else english):
+                for data in (text.encode(how), text.encode(how) + b"\0", ("; a line\r\n" * 2000 + text).encode(how)):
+                    self.assertTrue(keys_in.holds_key(data, ".ini"), (how, data[:20]))
+        for data in (bytes(range(256)) * 90, b"\0" * 9000, b"".join(struct.pack("<fH", one / 7, one * 7 % 60000) for one in range(9000))):
+            self.assertIsNone(keys_in.words(data))
+            self.assertFalse(keys_in.holds_key(data, ".dat"))
+        self.assertTrue(keys_in.holds_key(bytes(range(256)) * 90 + english.encode("utf-16-le"), ".sav", blobs=True))
 
     def test_a_long_file_takes_no_longer_than_its_length(self):
         """A picture inside a settings file once made this take four times as long for twice the length."""
         for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n"):
             begun = time.perf_counter()
-            second_copy.gives_away('{"img": "' + piece * ((1 << 20) // len(piece)) + '"}', ".json")
+            keys_in.gives_away('{"img": "' + piece * ((1 << 20) // len(piece)) + '"}', ".json")
             self.assertLess(time.perf_counter() - begun, 5, piece)
 
     def test_a_damaged_copy_is_noticed_and_made_again(self):
