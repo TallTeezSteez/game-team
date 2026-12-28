@@ -26,6 +26,7 @@ STRONG = (r"(?:(?:api|auth|signing|client)[ _.-]?|access[ _.-]?|(?:secret|privat
           r"|passw(?:or)?ds?|passwort|kennwort|pass[ _-]?phrase|pass[_-]?code|pass[_-]word|pswd|(?<![a-z])(?:creds?|jwt)(?![a-z])|pwd|(?<![a-z])pw(?![a-z])|credentials?|(?:(?<![a-z])(?:db|user|admin|root|smtp|ftp|mysql|pg)|postgres)[_.-]?pass(?![a-z])")
 WEAK = r"token|secret|(?<![a-z])pass"
 NAME = rf"(?P<word>{STRONG}|(?P<weak>{WEAK}))(?:[_-]?\d{{1,4}}|[_-](?:prod|production|live|dev|test|main|value|id|string|text|hash|b64|base64)){{0,2}}"
+NAMELESS = NAME.replace("?P<word>", "?:").replace("?P<weak>", "?:")
 WORD = re.compile(rf"(?i){NAME}")
 # What may stand between a name and its value in code: name: str = , name?: string = , name[32] = , name { get; set; } =
 KIND = r"(?:\s{0,3}\??\s{0,3}:\s{0,3}[\w.\[\]|&<>, \t*?']{1,80}?(?=\s{0,3}=)|\[\w{0,20}\]|\s{0,3}\{[\w; \t]{1,60}\})?"
@@ -39,12 +40,16 @@ SPOKEN = re.compile(rf"(?i){OPTION}(?:[ \t]{{0,9}}[\\^`]\r?\n[ \t]{{0,40}}|[ \t]
 LISTED = re.compile(rf"(?i){OPTION}(?:\s{{0,9}},\s{{0,9}}|[ \t]{{0,9}}\r?\n[ \t]{{0,40}}-[ \t]{{1,9}})(?P<value>\"[^\"\r\n]{{1,200}}|'[^'\r\n]{{1,200}}|[^\s\"',\])-][^\s\"',\])]{{0,200}})")  # ["--password", "..."] and the same as a list below each other
 LINE = re.compile(rf"(?im)^[ \t]{{0,40}}[\w.]{{0,30}}?{NAME}[ \t]{{1,9}}(?P<value>[^\s=:;,(){{}}\[\]<>|&+][^\s;]{{0,200}});?[ \t]{{0,9}}\r?$")  # password ...
 SIGN_IN = re.compile(r"(?i)\blogin[ \t]{1,9}\S{1,99}[ \t]{1,9}password[ \t]{1,9}(?P<value>\S{1,200})|\bcurl\b[^\r\n]{0,300}?[ \t](?:-u|--user)[ =]{0,3}[\"']?[^\s:\"']{1,99}:(?P<curl>[^\s\"']{1,200})"
-                     r"|\bsshpass[ \t]{1,9}-p[ \t]{0,3}(?P<ssh>\S{1,200})|\bConvertTo-SecureString[ \t]{1,9}(?:-String[ \t]{1,9})?[\"'](?P<ps>[^\"']{1,200})")
-TAGGED = re.compile(rf"(?i)<key>[\w. -]{{0,40}}?{NAME}</key>\s{{0,40}}<\w{{1,20}}>\s{{0,40}}(?P<plist>[^<>\s][^<>]{{0,200}})|\b(?:name|key)\s{{0,3}}=\s{{0,3}}[\"'][\w.: -]{{0,60}}?{NAME.replace('?P<word>', '?:').replace('?P<weak>', '?:')}[\"'][^<>]{{0,200}}>\s{{0,40}}<value>\s{{0,40}}(?P<setting>[^<>\s][^<>]{{0,200}})")
+                     r"|\bsshpass[ \t]{1,9}-p[ \t]{0,3}(?P<ssh>\S{1,200})|\bConvertTo-SecureString[ \t]{1,9}(?:-String[ \t]{1,9})?[\"'](?P<ps>[^\"']{1,200})"
+                     r"|\b(?:identified[ \t]{1,9}by|with[ \t]{1,9}password)[ \t]{1,9}'(?P<sql>[^'\r\n]{1,200})|\bmysql\w{0,9}\b[^\r\n]{0,200}?[ \t](?-i:-p)(?P<my>[^\s\"'-]\S{0,200})")
+TAGGED = re.compile(rf"(?i)<key>[\w. -]{{0,40}}?{NAME}</key>\s{{0,40}}<\w{{1,20}}>\s{{0,40}}(?P<plist>[^<>\s][^<>]{{0,200}})|<[\w:.]{{0,30}}?{NAMELESS}\s[^<>]{{1,200}}>\s{{0,40}}(?P<tag>[^<>\s][^<>]{{0,200}})</"
+                    rf"|\"[\w-]{{0,40}}?{NAMELESS}\"\s{{0,9}}\{{[^{{}}]{{0,300}}?\b(?:default|value)\s{{0,9}}=\s{{0,9}}\"(?P<block>[^\"\r\n]{{1,200}})\"|\b(?:name|key)\s{{0,3}}=\s{{0,3}}[\"'][\w.: -]{{0,60}}?{NAMELESS}[\"'][^<>]{{0,200}}>\s{{0,40}}<value>\s{{0,40}}(?P<setting>[^<>\s][^<>]{{0,200}})")
 TABLE = re.compile(rf"(?im)^[^\r\n]{{0,200}}?{NAME}[*`]{{0,3}}[ \t]{{0,30}}\|[ \t*`]{{0,30}}(?P<value>[^\s|`*]{{1,200}})[ \t*`]{{0,30}}(?:\||\r?$)")  # | password | ... |
-BELOW = re.compile(rf"(?im)^(?P<in>[ \t]{{0,40}})(?:- )?[\"']?[\w.-]{{0,30}}?{NAME}[\"']?[ \t]{{0,3}}:[ \t]{{0,9}}\r?\n(?P=in)[ \t]{{1,20}}(?P<value>[^\s#:-][^\s:]{{0,200}})[ \t]{{0,9}}\r?$")  # password:, and the value on the next line
+BELOW = re.compile(rf"(?im)^(?P<in>[ \t]{{0,40}})(?:- )?[\"']?[\w.-]{{0,30}}?{NAME}[\"']?[ \t]{{0,3}}[:=][ \t]{{0,9}}(?:#[^\r\n]{{0,200}})?\r?\n(?P=in)[ \t]{{1,20}}(?:- )?(?P<in_it>[\w.-]{{1,40}}:[ \t]{{1,9}})?[\"']?(?P<value>[^\s#:\"'-][^\s:]{{0,200}})[ \t]{{0,9}}\r?$")  # password:, and the value on the next line
+SAID = re.compile(rf"(?i){NAME}(?:[*`]{{0,3}}[ \t]{{1,3}}(?:is|was)[: \t]{{1,3}}|[*`]{{1,3}}[ \t]{{1,3}}|[ \t]{{1,3}}(?=[*`])|[:=][ \t]{{0,9}}\r?\n[ \t]{{0,20}})[\"'`*]{{0,3}}(?P<value>[^\s\"'`*]{{6,200}})")  # the password is ...
 # What isn't a key yet: a place where one is filled in, or nothing
-EMPTY = re.compile(r"(?i)\$\{\{.*\}\}|\$\{[^{}]*\}|\$\([^()]*\)|\{\{.*\}\}|\{[\w.]*\}|<[^<>]*>|%\w+%|\*+|\.{3}|=+|null|none|nil|true|false|yes|no|undefined|~|[{\[(]*|[#;]\s.*|//\s.*")
+EMPTY = re.compile(r"(?i)\$\{\{.*\}\}|\$\{[^{}]*\}|\$\([^()]*\)|\{\{.*\}\}|\{[\w.]*\}|<(?=[^<>]*[ -]|[^\d<>]*>)[^<>]*>|%\w+%|\*+|\.{3}|=+|null|none|nil|true|false|yes|no|undefined|~|[{\[(]*")
+NOTE = re.compile(r"[#;]\s.*|//\s.*")  # password=  # fill it in
 CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".cs", ".cpp", ".cc", ".c", ".h", ".hpp", ".inl", ".java", ".kt", ".go", ".rs", ".lua",
         ".rb", ".php", ".swift", ".gd", ".ps1", ".psm1", ".usf", ".ush", ".hlsl", ".glsl", ".css", ".html"}
 SHELLS = {".ps1", ".psm1"}
@@ -139,9 +144,11 @@ def in_words(text, kind):
             value = hit["value"].strip("\\\"'").strip()
             if value and not asked_for(value) and ((shell and kind not in PROSE) or (hit[0].startswith("--") and (like_a_key(value) or (kind in PROSE and text[hit.end():hit.end() + 1] in "`\r\n")))):
                 return True
-    if kind not in PROSE and kind not in CODE and any(not asked_for(hit["value"].strip("\"'")) and (not hit["weak"] or like_a_key(hit["value"].strip("\"'"))) for form in (LINE, BELOW) for hit in form.finditer(text)):
+    if kind not in PROSE and kind not in CODE and any(not asked_for(hit["value"].strip("\"'")) and (not hit["weak"] or like_a_key(hit["value"].strip("\"'"))) for form in (LINE, BELOW) for hit in form.finditer(text) if form is LINE or not hit["in_it"] or like_a_key(hit["value"])):
         return True
-    if any(not asked_for((hit["plist"] or hit["setting"]).strip()) for hit in TAGGED.finditer(text)):
+    if kind in PROSE and any(not hit["weak"] and like_a_key(hit["value"].rstrip(".,;:)")) for hit in SAID.finditer(text)):
+        return True
+    if any(not asked_for((hit["plist"] or hit["tag"] or hit["block"] or hit["setting"]).strip()) for hit in TAGGED.finditer(text)):
         return True
     if kind in PROSE and any(not asked_for(hit["value"]) and (like_a_key(hit["value"]) and hit["word"].lower() != "pass" if hit["weak"] else hit["value"].lower() not in FORMATS and not re.fullmatch(r"[-:]+", hit["value"])) for hit in TABLE.finditer(text)):
         return True
@@ -167,7 +174,7 @@ def in_words(text, kind):
             if not (word == "pw" and kind in CODE) and not counted(word, len(number[0]), hit["weak"], kind, not before.strip() and hit["word"].isupper()):
                 return True
             continue
-        if EMPTY.fullmatch(re.split(r"[\r\n]|[ \t][#;]", rest, maxsplit=1)[0].strip().strip(",;\"'")):
+        if (hit[0][-1:].isspace() and NOTE.fullmatch(re.split(r"[\r\n]", rest, maxsplit=1)[0])) or EMPTY.fullmatch(re.split(r"[\r\n]|[ \t][#;]", rest, maxsplit=1)[0].strip().strip(",;\"'")):
             continue
         value = re.split(r"[\r\n]|</|[ \t][#;]|[,;}\])]*[ \t]*(?:[\r\n]|$)", rest, maxsplit=1)[0].strip().strip("*`").strip()
         if EMPTY.fullmatch(value):
