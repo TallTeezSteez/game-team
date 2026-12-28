@@ -182,6 +182,15 @@ Each row: what the owner might say | the game-dev term | what it means.
 | where you start or come back | spawn point, checkpoint | Places the game can put you |
 | the "press E" message | interaction prompt | Tells you what you can use |
 | settings so more people can play | accessibility options | Text size, colour-blind modes, key changes |
+| the menu when I press Esc | pause menu | Resume, settings, quit |
+| change what a key does | key binds, remapping | Any key for any action |
+| stick moves when I don't touch it | dead zone, stick drift | How far a stick moves before it counts |
+| aim helps me on a controller | aim assist | Slows or pulls the aim near a target |
+| pictures of the buttons | button glyphs, prompts | Match the controller that is plugged in |
+| full screen without the black flash | borderless window | Fills the screen and lets you switch fast |
+| the list of all settings in code | settings registry, data-driven menu | Add one entry, and the menu shows it |
+| a switch that hides unfinished parts | feature flag | On, off or waiting, without removing the code |
+| commands you type | console commands | Like dev.time 18.5 |
 
 ## Story
 
@@ -204,6 +213,12 @@ Each row: what the owner might say | the game-dev term | what it means.
 | teleporting players | rubber-banding, desync | Two PCs disagree on where you are |
 | moves right away even with lag | client prediction | Your PC guesses, then the server confirms |
 | starting everyone over | wipe | Reset of saved progress |
+| hop into my friend's game | listen server, peer-hosted | One player's PC runs the game |
+| the server that's always on | dedicated server | Runs without a player |
+| a code to get in | invite code, join code | Lets a friend in without an address |
+| someone who keeps order | moderator, admin tools | Can send people away. The server checks it |
+| who's allowed in | allow list, access control | People with a code that still counts |
+| a server only for us | private session | Only invited people see it |
 
 ## Speed and tech
 
@@ -221,6 +236,11 @@ Each row: what the owner might say | the game-dev term | what it means.
 | the playable file | build, package | A version you can run without the editor |
 | it broke something that used to work | regression | Why we re-test old things |
 | how to make the bug happen | repro steps | Exact steps, so it can be fixed |
+| makes the game faster by drawing smaller | upscaling (TSR, DLSS, FSR, XeSS) | Draws fewer pixels and fills in the rest |
+| fake frames in between | frame generation | Smoother to look at, not faster to react |
+| picture tears in half | screen tearing, VSync | The screen and the game out of step |
+| picks settings for my PC | hardware benchmark, auto-detect | A short test at the first start |
+| all low, all high | scalability presets | One choice that sets many |
 
 ## How the team works
 
@@ -235,3 +255,15 @@ Each row: what the owner might say | the game-dev term | what it means.
 | a separate copy to work on | branch | Changes that don't touch the main version yet |
 | asking to add the work in | pull request (PR) | Reviewed, then merged |
 | two people changed the same thing | merge conflict | Someone has to pick |
+| the program with all my games in it | game launcher | Installs, updates and starts them |
+| the version friends get | release build, Shipping | No test tools inside |
+| my own test version | Development build, internal channel | With F10 |
+| test version and real version | release channels: test, official | Two lines of updates |
+| push it out to everyone | release, ship, deploy | Can't be quietly taken back |
+| only the changed parts download | patch, delta update | Small downloads |
+| what's new | patch notes, changelog | One plain line for each thing |
+| go back to the old one | rollback | Offer the last good version again |
+| the project's folder online | repository (repo) | Holds the code and every older version |
+| a saved step | commit | One change with a note |
+| boxes drawn next to each other for the story | storyboard, animatic | A picture for each scene, before building |
+| show people how it's going | devlog, dev stream | Progress for an audience |

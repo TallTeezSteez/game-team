@@ -4,15 +4,17 @@ It's different for each game; see "Fitting it to the game". Every game gets one 
 
 A game that already has one keeps it. Add what's missing from this list; don't rebuild it.
 
-## Two parts, one menu
-Press **Esc** (Start on a controller). Solo play pauses. Online play continues.
+## Two keys, the same in every game
+| Key | Opens | Who has it |
+|---|---|---|
+| **Esc** (Start on a controller) | The pause menu: Resume, Settings, Friends when you can play together, Save and Load when there are saves, Quit. Solo play pauses. Online play continues | Every player |
+| **F10** | The developer menu, over the running game. F10 or Esc closes it | Test builds, and moderators (below) |
 
-**For every player, stays in the finished game**
-- Resume, settings, reset to normal, quit
-- Mouse and stick sensitivity, flip up/down look, field of view
-- Sound levels, text size, screen shake
+Nothing for testing stands under Esc, and nothing else uses F10. An older game with its test tools under Esc moves them to F10 with its next menu job.
 
-**For testing, left out of the finished game**
+**Settings** are the whole list in `.team/settings.md`, from the first version on: keyboard and mouse, key binds, controller, display, graphics, sound and game.
+
+**F10, for testing, left out of the finished game**
 
 | Group | What's in it |
 |---|---|
@@ -23,8 +25,12 @@ Press **Esc** (Start on a controller). Solo play pauses. Online play continues.
 | **Game** | Slow motion and fast forward, spawn an enemy or object, enemies on or off, restart the area |
 | **Show** | Frame rate and milliseconds, position, collision shapes, what the enemies see |
 | **Report** | "Something's wrong here" (below) |
+| **All settings** | Every setting there will ever be: on, waiting or not here, and why (`.team/settings.md`) |
 
-Put in only what the game has. No weather in the game, no weather slider.
+Put in only what the game has. No weather in the game, no weather slider. A search box once there are more than 30.
+
+**Moderators, only online and only when the owner asks for it**
+The finished game has none of the test tools. For a server with friends it can have a small separate F10 page: who's here, send away and let back in, a message to everybody, save now, restart politely, and time or weather if the owner wants that. It's its own code, not the test menu with parts hidden. The server decides who is a moderator from the launcher's list (`.team/launcher.md`), checks every action itself and writes down who did what. Everyone else presses F10 and nothing happens.
 
 ## Fitting it to the game
 The menu is three layers. The Lead puts the list together, so the owner doesn't have to think of it:
@@ -61,7 +67,7 @@ Most useful first means: what he'll touch every time he plays. Sliders that chan
 One button saves a picture and a short text file: build name and commit, map, position and where he's looking, time, weather, camera, frame rate, and everything changed from normal. It also copies the text, so he can paste it to the Lead. Nobody has to describe where the bug is, and the tester can go to the exact spot.
 
 ## How to build it
-- **First version small:** pause, time of day, camera, go to, reset, frame rate. One medium job. Add the rest as the game needs it.
+- **First version:** two medium jobs. Esc with the bold settings in `.team/settings.md`, then F10 with time of day, camera, go to, reset, frame rate and All settings. Add the rest as the game needs it.
 - **Changes show right away,** while the menu is open. Let the sky and water update even though the game is paused.
 - **One list of settings in code:** name, group, lowest, highest, normal value, what it changes. The menu draws itself from that list, so adding a slider is one entry, not a new screen.
 - **Same controls as console commands,** like `dev.time 18.5` or `dev.goto camp`. Then scripts can set up a test or a picture without clicking, which saves usage.
@@ -73,6 +79,7 @@ One button saves a picture and a short text file: build name and commit, map, po
 - It costs nothing while closed: no work every frame.
 
 ## Check it
+- Esc and F10 each open only their own menu, and never both at once
 - Opens and closes everywhere: walking, in a vehicle, in water, while dying
 - Every control does something you can see, and reset undoes all of it
 - Go to never drops you under the ground or inside a wall

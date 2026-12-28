@@ -4,6 +4,8 @@ My own AI game studio. I talk to one Lead in plain words. The Lead hands the wor
 
 **To use it:** drop this link into a Claude or Codex chat that's open on a game, and say "use this team."
 
+**New here?** [SETUP.md](SETUP.md) starts from zero, with a message to paste to your AI.
+
 <details>
 <summary><b>For the AI that was given this link</b></summary>
 
@@ -15,6 +17,8 @@ The owner isn't a developer. Plain words, and he shouldn't have to run or paste 
 4. Run `.team/run.cmd check_setup.py` in the game and fix anything marked FIX. No board yet? Make and fill it with `.team/board.md`.
 5. Open a pull request. The game's own rules decide who merges.
 6. Read `.team/lead.md` and act as the Lead from there, or tell him to start a new thread and type `/team`.
+
+Someone new, without GitHub or the tools? Use `team/skills/team-setup/SKILL.md` first.
 
 Not in a game at all? Then he's asking about the team or changing it. Read `AGENTS.md`.
 
@@ -35,6 +39,9 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | `/team-style` | Helps me pick an art style, mood and game type, and shows a test scene first |
 | "How much usage is left?" | Codex's numbers right away. For Claude, I type `/usage-limits` |
 | "60% Claude and 40% Codex left, resets Friday" | The Lead checks capacity for the work and its review |
+| "Push it to friends" | The checked version goes to everybody through the launcher |
+| "Read my new scenes" | The Lead reads my notes app and lists what's new. Nothing is built from it until I say go |
+| "Set me up" | Setup from zero, one click at a time |
 | `/team-new-game` | Takes a new idea to a first playable test |
 | `/team-slice` | Plans one playable section with a meaningful choice, a reason to return and a test before expanding |
 | `/team-netplay` | Plans who hosts, who decides shared outcomes, and tests for lag, reconnects and fair rewards |
@@ -95,7 +102,22 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 - **Approved models have a page** in `docs/models/`: why it works, what I turned down, how it was made, and its measurements. A variation has to match them.
 - **I never wait for tests.** Changes reach my gaming PC in a quick build over the home network. The full checks run later, for a whole batch at once.
 - **Up to three jobs** build at once by default, over all PCs and games together. A swarm is only for when I ask.
-- **Every game gets a pause and test menu** early: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest of the menu is fitted to the kind of game.
+- **The same two keys in every game.** Esc is the pause menu, with [full settings](team/shared/settings.md) from the start. F10 is the developer menu: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest is fitted to the kind of game.
+- **[One launcher](team/shared/launcher.md) for all my games.** Test versions reach my own PCs by themselves. Friends get a version when I say so.
+
+## What changed in 1.12
+
+**[One launcher](team/shared/launcher.md):** every game, also a new one, looks for my launcher and goes into it. Who may play what stays on its admin page.
+
+**[Full settings](team/shared/settings.md):** every setting is on the list from day one. Players see the ones that work. F10 > All settings shows me the rest and what each one waits for.
+
+**[Esc and F10](team/shared/dev-menu.md):** Esc is for playing, F10 for testing, the same in every game.
+
+**[Notes app](team/shared/notes-app.md):** the team reads my story where I write it.
+
+**[Progress page](team/shared/showcase.md):** each game keeps a few lines and pictures ready for one page that updates itself, with a side that's safe to show on a stream.
+
+**[Setup from zero](SETUP.md):** for someone who has never used GitHub.
 
 ## What changed in 1.11
 
@@ -153,7 +175,7 @@ The installer refreshes its marked section of AGENTS.md and its manifest. It kee
 
 - `team/roster.json`: who's on the team, and which model each one uses
 - `team/roles/`: what each specialist knows
-- `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), tool list
+- `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), menus and settings, launcher, progress page, notes app, tool list
 - `team/skills/`: the slash commands
 - `team/*.py`: small free helpers: the board, directions, model book, branch check, usage left, local model, clean-up, team check
 - `starter/`: the pages a brand-new game starts with
