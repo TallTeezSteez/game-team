@@ -10,6 +10,7 @@ How the owner wants the team to work in this game. Change a word under "Yours", 
 | Decide for me | small things | small things, most things, ask me everything | What the team decides by itself and tells you afterwards. "Ask first" in `.team/rules.md` always holds |
 | Jobs at once | 3 | 1 to 3 | A swarm is separate: you ask for it each time |
 | Folders | keep mine | keep mine, developer folder | One tidy place for all your projects (`.team/folders.md`) |
+| Smallest PC | typical | small, typical, strong | The weakest PC your players may have. "Small": an old or thin laptop with 4 GB on the card. "Typical": 8 GB on the card and 16 GB of memory. "Strong": 12 GB or more. The team picks the art and the lowest graphics for it (`.team/pc-check.md`) |
 | Progress page | none | none, this PC, home server | Save Point: one page over all your projects, with the cheat sheet (`.team/showcase.md`) |
 | Clean up by itself | list only | list only, yes | Asked again for each game, never copied from another. "Yes": each sent build clears the old ones, old test runs and old logs, in every work copy on that PC |
 | Saves in old builds | keep | keep, clear | "Keep": an old build or test with saved games in it stays, and the list says so. "Clear": it goes like the rest. The game's own `Saved/SaveGames` is never touched. Not copied from another game either |

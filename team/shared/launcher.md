@@ -32,6 +32,7 @@ Do it with the first quick build, so the owner's play PC gets the game from day 
 ## What the game has to do
 - **Saves outside the game's folder,** where the launcher says, so an update can never touch them. Test and official versions keep separate saves.
 - **Close politely** when asked, saving first. The launcher swaps versions only while the game is closed.
+- **Say what PC it needs:** `docs/pc-needs.md`, so the launcher can tell a player before the download how it will run (`.team/pc-check.md`).
 - **Know its own version** and show it on the title, in Settings and in every report.
 - **What's new:** one plain line for each new thing, "Short name | what it is and how to see it".
 - **Playing together** uses the launcher's names, order and codes, the same in every game. A player never sees or types an address, a port or a password. Codes never go on a command line.

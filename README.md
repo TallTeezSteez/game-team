@@ -53,6 +53,7 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | "The gaming PC is free until 5" | It works through jobs of its own beside my main PC |
 | "I need my gaming PC" | It saves and stops, aiming for ten minutes, and another PC finishes the work. It warns me if something is still on that PC only |
 | "Show my PCs" | Which are working, ready, paused or offline, and what each can do |
+| "Make sure it runs on a smaller PC" | The launcher tells players before the download how it will run, and the first start picks graphics that fit their PC |
 | "Add this PC as Laptop" | A third or fourth computer on the list |
 | `/team-cleanup` | A list of junk on the PC: old builds, tests, logs, copies. Nothing is deleted until I pick |
 
@@ -117,6 +118,10 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 **[Questions with answers](team/shared/board.md):** the Lead writes the choices beside each question, so I tap instead of type.
 
 **[All my PCs](team/shared/pcs.md):** one list of my computers, as many as I have: working, ready, mine or offline, with Unreal, Blender and graphics card. I hand one over when I go to bed and take it back when I want to play. What it was doing gets finished on another one.
+
+**[A PC check for players](team/shared/pc-check.md):** the launcher says before the download how a game will run, and the first start picks graphics that run smoothly on that PC. A setting says how small a PC my games have to reach.
+
+**[Art styles, worlds and kinds of games](savepoint/cheat-sheet.html):** the cheat sheet draws one small place in 18 art styles, 8 worlds and from 8 cameras, and explains 30 kinds of games.
 
 **[Mocap at home](team/shared/mocap.md):** I act a move out in front of my phone and the team turns it into an animation. The cheat sheet says what to get and how to film.
 

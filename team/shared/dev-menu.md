@@ -23,7 +23,7 @@ Nothing for testing stands under Esc, and nothing else uses F10. An older game w
 | **Go to** | Named places, back to start, save this spot, go to my saved spot |
 | **Player** | Can't be hurt, fly or walk through walls, full health, give items, faster walking |
 | **Game** | Slow motion and fast forward, spawn an enemy or object, enemies on or off, restart the area |
-| **Show** | Frame rate and milliseconds, position, collision shapes, what the enemies see |
+| **Show** | Pretend a smaller PC (`.team/pc-check.md`), frame rate and milliseconds, position, collision shapes, what the enemies see |
 | **Report** | "Something's wrong here" (below) |
 | **All settings** | Every setting there will ever be: on, waiting or not here, and why (`.team/settings.md`) |
 
@@ -48,17 +48,17 @@ Show him the list in plain words, at most 12 to start, the most useful first. Af
 | Third-person action adventure, Open world | Jump to any place or chapter, unlock abilities, show climbable spots, reveal the map, loading distance |
 | Story adventure | Jump to any scene, see and change past choices, skip or repeat a line, text speed, unlock all endings |
 | Role-playing (RPG) | Set level and skills, give gold and gear, start or finish any quest, what people think of you |
-| Soulslike, Melee action | Boss health, pick the enemy's next move, show hit shapes and timing windows, endless stamina, fight speed |
+| Soulslike, Melee action, Fighting | Boss health, pick the enemy's next move, show hit shapes and timing windows, endless stamina, fight speed |
 | Stealth | Show what guards see and hear, how alert they are, be invisible, reset the alarm |
 | Horror | Trigger a scare, where the monster is, darkness, flashlight battery, turn the monster off |
 | Naval and vehicle | Wave height, wind strength and direction, speed, weight and steering, flip upright, damage and repair, refuel |
 | Racing | Any car and track, grip, engine and brakes, put back on the track, skip to the last lap, rivals' skill, ghost car |
-| Simulation and tycoon | Money, skip a day or a month, number of customers, staff mood, set off an event, unlock everything |
-| Strategy | Resources, reveal the map, instant building, control either side, skip turns, show what the computer plans |
-| Roguelike | Pick any upgrade, jump to any floor, set the random seed, replay the same run, start at any difficulty |
-| Platformer | Run speed, jump height, gravity, jump to any checkpoint, show the path of the last jump |
-| Puzzle | Jump to any puzzle, solve it, undo, show the answer, reset only this one |
-| Co-op | Add a pretend second player, switch between players, make the connection worse, bring everyone to me |
+| Simulation and tycoon, Cozy life | Money, skip a day or a month, number of customers, staff mood, set off an event, unlock everything |
+| Strategy, Tower defense | Resources, reveal the map, instant building, control either side, skip turns, show what the computer plans |
+| Roguelike, Card game | Pick any upgrade, jump to any floor, set the random seed, replay the same run, start at any difficulty |
+| Platformer, Metroidvania | Unlock any ability, run speed, jump height, gravity, jump to any checkpoint, show the path of the last jump |
+| Puzzle, Rhythm | Jump to any puzzle or song, solve it, undo, show the answer, reset only this one |
+| Co-op, Party, MMO | Add a pretend second player, switch between players, make the connection worse, bring everyone to me |
 | Sandbox | Spawn anything, endless resources, freeze moving things, clear everything, save and load a setup |
 
 Most useful first means: what he'll touch every time he plays. Sliders that change how it **feels** (speed, jump, steering, recoil) beat ones that only skip ahead, because that's how the game gets good.

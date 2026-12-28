@@ -2,7 +2,7 @@
 
 Agents: search for the style you need, don't read it all. To pick or change a game's style, use the `team-style` skill. The choice is written in the game's `docs/style.md`, and every role follows that page.
 
-A look has two parts: a **style** (how it's drawn) and a **mood** (how it feels). Any style goes with any mood. The "known from" games only help the owner picture it. Never copy them.
+A look has three parts: a **style** (how it's drawn), a **world** (what's in it) and a **mood** (how it feels). They mix freely. The owner can try the styles, worlds and cameras together under "Art styles" on the cheat sheet, and copy the words from there. The "known from" games only help the owner picture it. Never copy them.
 
 ## Quick list
 
@@ -15,14 +15,17 @@ A look has two parts: a **style** (how it's drawn) and a **mood** (how it feels)
 | Hand-painted | Brush strokes painted on every model | World of Warcraft, Torchlight | High |
 | Cel-shaded | Flat bands of colour, anime look | Wind Waker, Genshin Impact | Medium |
 | Comic book | Ink outlines, dots, bold shadows | Borderlands, XIII | Medium |
+| Hand-drawn 2D | Drawn frame by frame, like an old cartoon | Cuphead, Hollow Knight | High |
 | Painterly | A moving painting or watercolour | Okami, Dordogne | Medium to high |
 | Low-poly | Simple flat-sided shapes, clean colour | Superhot, Grow Home | Low |
 | Voxel | Built from blocks | Minecraft, Teardown | Low to medium |
 | Retro 3D | Late-90s console: chunky, wobbly, grainy | Crow Country, Dusk | Low |
+| Pixel art | Drawn in small squares with few colours | Stardew Valley, Terraria, Celeste | Medium |
 | Pixel and 3D mix | Pixel characters in a lit 3D world | Octopath Traveler | Medium |
 | Handmade | Clay, felt, paper or wood models | The Neverhood, Tearaway | Medium to high |
 | Silhouette | Dark shapes against glowing light | Limbo, Inside | Low to medium |
 | Clean minimal | Few shapes, big empty space, soft colour | Journey, Monument Valley | Medium |
+| One ink | Two colours, dots for the shades between | Return of the Obra Dinn | Medium |
 
 ## How to build each one
 
@@ -91,6 +94,15 @@ Each entry: **Shapes / Surfaces / Light and sky / Movement / Effects and water /
 - **Screens:** panels, slanted boxes, lettering.
 - **Watch out:** thin lines shimmer when you move; test in motion.
 
+### Hand-drawn 2D
+- **Shapes:** drawn outlines with a slight wobble; one line width for characters, a thinner one behind.
+- **Surfaces:** flat colour on paper texture, one shadow shape.
+- **Light and sky:** drawn into the background layers, which move at different speeds.
+- **Movement:** drawn frames, 12 to 24 a second; hold strong poses.
+- **Effects and water:** drawn loops of 4 to 8 frames.
+- **Screens:** hand lettering and paper.
+- **Watch out:** every new move is drawn by hand. Count the moves before promising them.
+
 ### Painterly
 - **Shapes:** soft, with edges that break up.
 - **Surfaces:** brush or watercolour texture that stays steady on the object.
@@ -127,6 +139,15 @@ Each entry: **Shapes / Surfaces / Light and sky / Movement / Effects and water /
 - **Screens:** pixel font, low resolution.
 - **Watch out:** old look, modern controls. Shake and grain need an off switch.
 
+### Pixel art
+- **Shapes:** clear outlines at one fixed height, like a 32-pixel character.
+- **Surfaces:** a palette of 16 to 64 colours, dots only where they help.
+- **Light and sky:** colour swaps for time of day; glow only as a soft extra.
+- **Movement:** few frames with strong poses; move in whole pixels.
+- **Effects and water:** small sprite loops in the same palette.
+- **Screens:** a pixel font that stays readable, with a smooth one as a choice.
+- **Watch out:** never mix pixel sizes, and scale only by whole numbers.
+
 ### Pixel and 3D mix
 - **Shapes:** flat pixel characters in a small 3D set.
 - **Surfaces:** pixel textures, all at one pixel size.
@@ -162,6 +183,30 @@ Each entry: **Shapes / Surfaces / Light and sky / Movement / Effects and water /
 - **Effects and water:** sand, cloth and light as the main show.
 - **Screens:** hidden where possible.
 - **Watch out:** empty isn't the same as calm. Every object has to earn its place.
+
+### One ink
+- **Shapes:** strong outlines, big clear forms.
+- **Surfaces:** two colours; shade comes from dot patterns that stay steady.
+- **Light and sky:** strong light from one side; empty sky.
+- **Movement:** slow and few things at once.
+- **Effects and water:** lines and dots, never blur.
+- **Screens:** the same two colours, like a printed page.
+- **Watch out:** dots shimmer when the camera moves and can tire the eyes. Offer a calmer pattern and other colour pairs.
+
+## Worlds
+
+| World | What's in it | Known from |
+|---|---|---|
+| Countryside | Fields, small houses, open sky | Stardew Valley, Firewatch |
+| Fantasy | Magic, castles, creatures, own rules | Skyrim, Zelda |
+| Cyberpunk | High tech and low life: neon, rain, huge cities, big companies | Cyberpunk 2077, Stray |
+| Steampunk | Brass, steam and gears | BioShock Infinite, SteamWorld Dig |
+| After the fall | The world ended and nature took over | Fallout, The Last of Us |
+| Western | Dust, wood, big skies, little law | Red Dead Redemption, Desperados III |
+| Deep space | Other planets, ships, quiet | No Man's Sky, Mass Effect |
+| Gothic horror | Night, fog, old houses | Bloodborne, Castlevania |
+
+A starting point, not a list to stay inside. A real place and time the owner knows well makes a game more its own than any of these.
 
 ## Moods (pick one or two on top)
 
