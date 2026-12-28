@@ -28,7 +28,9 @@ import argparse
 import base64
 import contextlib
 import datetime
+import fnmatch
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -43,9 +45,20 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from definition import BRAND_FILE, BUILD, GAME_FILE, KEYS, SIGNED, Brand, Game, Wrong, brand_in, free, look as looks, need, public, read, write
+from definition import BRAND_FILE, BUILD, GAME_FILE, KEYS, Brand, Game, Wrong, brand_in, free, look as looks, need, public, read, write
 
 HERE = Path(__file__).resolve().parent
+
+
+def beside(name):
+    """A part of the team's own tools, loaded by its place: both folders have a launcher.py."""
+    plan = importlib.util.spec_from_file_location(name, HERE.parent / "team" / f"{name}.py")
+    made = importlib.util.module_from_spec(plan)
+    plan.loader.exec_module(made)
+    return made
+
+
+gives_away = beside("keys_in").gives_away  # the same answer as for the second copy
 NOTE = Path(os.environ.get("LAUNCHER_NOTE") or Path.home() / ".game-launcher")    # where the owner's launcher folder and this file are. Every game on this PC finds them through it
 BUILDS = Path(os.environ.get("LAUNCHER_BUILDS") or Path.home() / ".game-builds")  # one line: the folder all of the owner's PCs can open. share_build.py uses it too
 KEEP = 2         # so many versions in the owner's folder can still be downloaded
@@ -57,13 +70,9 @@ SKIP = re.compile(r"(^|/)Manifest_[^/]*$|\.pdb$|\.log$|^[^/]+/Saved/|^(whats-new
 PRIVATE = re.compile(r"(?i)(^|/)(\.env([._-][^/]*)?|\.(npmrc|yarnrc|pypirc|netrc|pgpass|git-credentials|htpasswd)|id_(rsa|dsa|ecdsa|ed25519)[^/]*|owner\.(json|part)|key\.txt|(library|people)\.sqlite)$"
                      r"|(^|/)\.(git|ssh|aws|azure|gnupg|kube|docker|team)/|\.(key|p8|p12|pfx|ppk|jks|keystore|kdbx)$"
                      r"|(secret|credential|passwd|password|api.?key|private.?key|service.?account)[^/]*\.(json|txt|ini|cfg|conf|toml|ya?ml|xml|csv|config|properties|pem|md)$")
-# and by a line in a settings file, like api_key=...
-SETTINGS = re.compile(r"(?i)(\.(json|ini|cfg|conf|toml|ya?ml|xml|properties|config|txt|env)|(^|/)[^./]+)$")
-SCRIPTS = re.compile(r"(?i)\.(m?js|cjs|ts|py|lua|gd|bat|cmd|ps1|sh)$")
-NAMED = re.compile(r"(?i)(?:(?:api|access|secret|private|client|signing|auth|webhook|owner)[_ -]?(?:key|token|secret)|passw(?:or)?d|passphrase)(?P<quote>[\"']?)\s{0,9}(?:[:=]|>)\s{0,9}[\"']?(?![\"'\s${<%*]|null\b|none\b|true\b|false\b)[^\s\"'<,;}]{4}")
-NAMED_CODE = re.compile(r"(?i)(?:(?:api|access|secret|private|client|signing|auth|webhook|owner)_?(?:key|token|secret)|passw(?:or)?d)[\"']?\s{0,9}[:=]\s{0,9}[\"'](?=[^\s\"']{0,99}\d)[^\s\"']{8}")  # in code only a value in quotes
 MARKS = ("k_live_", "k_test_", "whsec_", "ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_", "glpat-", "AKIA", "AIza", "xoxb-", "xoxp-", "sk-ant-", "sk-proj-", "api/webhooks/", "PRIVATE KEY-----")
 LOOK_IN = 64 << 20  # a program is read whole, anything else up to here. Bigger files are the game's packed pictures and sounds, nobody looks into those
+TEXTS = 16 << 20  # and as text up to here
 COLOURS = ("#D9A441", "#6FB7A8", "#A77BE0", "#E07A5F", "#6C9BD9", "#8DB85A", "#D97BA6", "#C9B27C")
 
 
@@ -480,11 +489,9 @@ def kept_back(mine, folder, programs=True):
             if KEYS.search(text) or codes.search(text):
                 found.append((name, "holds a key or a code", False))
                 continue
-        way = NAMED if SETTINGS.search(name) else NAMED_CODE if SCRIPTS.search(name) else None
-        if way and not PRIVATE.search(name):
-            text = data.replace(b"\0", b"").decode("utf-8", "replace")
-            strict = way is NAMED and name.lower().endswith(".json")  # there a name stands in quotes. "Say the password: please" is only talk
-            if any(not strict or hit["quote"] for hit in way.finditer(text)) or way is NAMED and SIGNED.search(text):
+        wide = data[:2] in (b"\xff\xfe", b"\xfe\xff")
+        if not program and len(data) <= TEXTS and (wide or b"\0" not in data[:4096]) and not PRIVATE.search(name):
+            if gives_away(data.decode("utf-16" if wide else "utf-8", "replace").replace("\0", ""), file.suffix.lower()):
                 found.append((name, "seems to hold a password or a key", True))
     return found
 
@@ -492,7 +499,7 @@ def kept_back(mine, folder, programs=True):
 def clean(mine, options, folder, players=True):
     """Nothing private goes into a version for others. On the owner's own PCs it only says so."""
     fine = {one.replace("\\", "/") for one in getattr(options, "fine", None) or []}
-    bad = [one for one in kept_back(mine, folder, players) if not (one[2] and one[0] in fine)]
+    bad = [one for one in kept_back(mine, folder, players) if not (one[2] and any(fnmatch.fnmatchcase(one[0], each) for each in fine))]
     if not bad:
         return
     lines = "\n".join(f"  {name} {why}" for name, why, _ in bad[:12]) + (f"\n  and {len(bad) - 12} more" if len(bad) > 12 else "")
@@ -544,17 +551,20 @@ def has(exe, game, entry):
     return found
 
 
-def listed(mine, place, index, now=None):
+def listed(mine, place, index, now=None):  # now: the entry of the game that comes out, as it was when its release began
     """The games in the owner's order, and which version of each is out. On the owner's own PCs the rest comes from games.json as it is today.
     Everywhere else a game that is out stays exactly as it was sent, its price too: only the one that comes out now is made anew, and it keeps
-    the price it had. What the owner changes for a Test version is nobody else's business yet."""
+    the price it had. What the owner changes for a Test version is nobody else's business yet, also when that happens while this one is packed."""
     home = place.channel == "test" and not isinstance(place, Locked)
     out, games = {one["id"]: one for one in index["games"]}, []
     for one in mine.games():
         before = out.get(one["id"], {})
-        if not home and one["id"] != now and before.get("build"):
-            games.append(before)
-            continue
+        if not home and not (now and one["id"] == now["id"]):
+            if before.get("build"):
+                games.append(before)
+            continue  # nobody hears of a game before its first version
+        if not home:
+            one = now
         entry = {key: value for key, value in one.items() if key not in ("test", "ports")}
         if home:
             entry.update(one.get("test", {}))
@@ -641,9 +651,10 @@ def for_servers(mine, game, build, folder):
     now = next((one for one in place.read()["games"] if one["id"] == game.id), {})
     with packed(mine, place, game, build, folder, now) as (facts, made):
         place.bring(made, game.id, build, "", "")
-    index = place.read()
-    index["games"] = [one for one in index["games"] if one["id"] != game.id] + [{"id": game.id, "build": build, "files": place.address(game.id, build) + "/files.txt", "sha256": facts["sha256"]}]
-    place.offer(index, "")
+    with mine.alone():
+        index = place.read()
+        index["games"] = [one for one in index["games"] if one["id"] != game.id] + [{"id": game.id, "build": build, "files": place.address(game.id, build) + "/files.txt", "sha256": facts["sha256"]}]
+        place.offer(index, "")
     place.tidy(game.id)
     say(f"{game.server['name']} gets it by itself")
 
@@ -655,7 +666,7 @@ def bring(mine, options):
     number = "" if test else options.number or ""
     need(test or re.fullmatch(r"\d{1,3}(\.\d{1,3}){1,2}", number), "An Official version needs its number: --number 1.0")
     need(not (test and options.testers) or mine.brand.locked, "Invited testers need your own server. Without one, Test versions stay on your own PCs")
-    game, _ = add(mine, options)
+    game, entry = add(mine, options)
     need(not (test and options.testers) or "{saves}" in game.words, "This game keeps its saves in a folder of its own, so a Test for somebody else would use the saves of their Official game. Let it take the folder the launcher gives it first")
     place, folder = Home(mine) if test and not options.testers else Locked(mine, "test") if test else official(mine), options.folder
     apart = isinstance(place, Locked)
@@ -701,12 +712,14 @@ def bring(mine, options):
         keys(mine)  # the owner's PCs know by it that they are the owner's
         index = place.read()  # another game may have come out meanwhile, or this one's price or server changed
         now = next((one for one in index["games"] if one["id"] == game.id), {})
+        need(now.get("build", "") <= build, f"{now.get('build')} came out meanwhile and is newer. This one wasn't offered")
         fresh.update({key: now[key] for key in ("server", "price") if key in now})
         index["games"] = [one for one in index["games"] if one["id"] != game.id] + [fresh]
-        place.offer(listed(mine, place, index, game.id), title)
+        index = listed(mine, place, index, entry)
+        place.offer(index, title)
+        costs = next((one for one in index["games"] if one["id"] == game.id), {}).get("price", game.price)  # what the list says now, not what was meant
     place.tidy(game.id)
     say(f"{title} is out: {place.name}. {time.monotonic() - begun:.0f} s")
-    costs = now.get("price", game.price)
     if not test and (costs["amount"] or game.price["amount"]):
         say(f"It costs {money(costs)}" + (f", as before. {GAME_FILE} says {money(game.price)}: python launcher.py price changes it" if costs != game.price else ""))
     if "invite" in game.modes:

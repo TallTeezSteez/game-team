@@ -268,13 +268,50 @@ class Command(unittest.TestCase):
                 self.assertIn("before it was 5.00 USD", self.run_("price", game=folder))
                 self.assertEqual((0, NEXT), (there()[0]["price"]["amount"], there()[0]["build"]))
 
+    def test_a_test_version_in_the_middle_of_a_release_changes_nothing_in_it(self):
+        """The first Official version is being packed, and another window sends a Test version that is free, with another line and other start words."""
+        for more in (("--service", "https://games.example.com", "--access", "locked"), ()):
+            with self.subTest(more=more):
+                shutil.rmtree(self.root / "shared")
+                (self.root / "shared").mkdir()
+                for old in ("mine", "River Town"):
+                    shutil.rmtree(self.root / old, ignore_errors=True)
+                self.setup_(*more)
+                folder = self.game("River Town", price={"amount": 500, "currency": "usd"}, line="For everybody")
+                told = {**json.loads((folder / "launcher.json").read_text()), "price": {"amount": 0, "currency": "usd"}, "line": "Only a test", "words": '--saves "{saves}" --trying'}
+                note = self.root / "shared" / "begun"
+                (self.root / "packer.py").write_text(f"""import pathlib, subprocess, sys
+if not pathlib.Path({str(note)!r}).exists():
+    pathlib.Path({str(note)!r}).touch()
+    pathlib.Path({str(folder / 'launcher.json')!r}).write_text({json.dumps(told)!r})
+    code = "import launcher, sys; launcher.Mine.packer = lambda self: [sys.executable, {str(self.root / 'packer.py')!r}]; sys.argv[1:] = ['test', 'done', '--build', '{NEXT}']; launcher.main()"
+    subprocess.run([sys.executable, "-c", code], cwd={str(folder)!r}, check=True, stdout=subprocess.DEVNULL)
+""" + PACKER)
+                self.assertIn("5.00 USD", self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder))
+                self.assertTrue(note.exists())
+                there = json.loads((self.home / ("library/official" if more else "official") / "index.json").read_text(encoding="utf-8"))["games"][0]
+                self.assertEqual((500, "For everybody", '--saves "{saves}"'), (there["price"]["amount"], there["line"], there["play"]))
+                self.assertEqual((0, "Only a test"), (self.listed()[0]["price"]["amount"], self.listed()[0]["line"]))
+
+    def test_an_older_version_never_replaces_a_newer_one_that_came_out_meanwhile(self):
+        self.setup_()
+        folder, note = self.game("River Town"), self.root / "shared" / "begun"
+        (self.root / "packer.py").write_text(f"""import pathlib, subprocess, sys
+if not pathlib.Path({str(note)!r}).exists():
+    pathlib.Path({str(note)!r}).touch()
+    code = "import launcher, sys; launcher.Mine.packer = lambda self: [sys.executable, {str(self.root / 'packer.py')!r}]; sys.argv[1:] = ['official', 'done', '--number', '1.1', '--build', '{NEXT}']; launcher.main()"
+    subprocess.run([sys.executable, "-c", code], cwd={str(folder)!r}, check=True, stdout=subprocess.DEVNULL)
+""" + PACKER)
+        self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder, wrong="came out meanwhile")
+        self.assertEqual("1.1", self.listed("official")[0]["number"])
+
     def test_nothing_private_goes_into_a_version(self):
         self.setup_()
         folder = self.game("River Town")
         done, own = folder / "done", json.loads((self.home / "owner.json").read_text())["key"]
         send = lambda *more, **wrong: self.run_("official", "done", "--number", "1.0", "--build", BUILD, *more, game=folder, **wrong)
         key = "rk_" + "live_" + "a1b2c3d4e5f6"
-        for name, text in ((".env", "A=1"), ("owner.json", '{"key": "made-up", "code": "made-up"}'), ("Data/.env.live", "A=1"), (".git/config", "[core]"), ("settings.json", '{"api_key": 12345}'), ("server.ini", "Password=swordfish"),
+        for name, text in ((".env", "A=1"), ("owner.json", '{"key": "made-up", "code": "made-up"}'), ("Data/.env.live", "A=1"), (".git/config", "[core]"), ("settings.json", '{"api_key": 12345}'), ("server.ini", "Password=swordfish"), ("a.ini", "password=$ecret"), ("b.ini", "API_KEY=123"), ("Data/c.dat", "token: 7"), ("d.cfg", "url=https://sam:$ecret@host/x"),
                            ("readme.txt", "Stripe: " + key), ("Data/level.dat", "x" + own), ("play.js", 'const apiKey = "abc12345x"'), ("codes.csv", "riv-" + "0a" * 16), ("a.pem", "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n")):
             file = done / name
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -298,7 +335,8 @@ class Command(unittest.TestCase):
         send("--fine", "story.json", "--fine", "note.txt", wrong="note.txt holds a key")
         (done / "note.txt").unlink()
         self.assertIn("nobody else may get it", self.run_("test", "done", "--build", BUILD, game=folder))
-        send("--fine", "story.json")
+        send("--fine", "story.json", wrong="strings.json seems")
+        send("--fine", "st*.json")
         self.assertEqual(1, len(self.listed("official")))
 
     def test_nothing_private_goes_into_a_server_or_whats_new(self):
@@ -329,15 +367,17 @@ class Definitions(unittest.TestCase):
             Game({"format": 1, "id": "official", "name": "A", "engine": "other", "exe": "a.exe"}, Brand(BRAND))
         game = lambda **more: Game({"format": 1, "id": "a", "name": "A", "engine": "other", "exe": "a.exe", **more}, Brand(BRAND))
         for words in ("-password=x", "--token={who}", "{code}", "--apiKey abc", "--api-key=abc", "--API_KEY abc", "--code 1234", "--password x", "--pwd=x", "-AccessCode=x", "/key:abc", "-ini:Engine:[A]:ClientSecret=x", "Map?Password=x",
-                      "--auth abc", "-joinkey=x", "--passFile a", "--id rk_" + "test_abcdef12", "--host https://sam:pw1@host", "--user " + "0a" * 16):
+                      "--auth abc", "-joinkey=x", "--passFile a", "--id rk_" + "test_abcdef12", "--host https://sam:pw1@host", "--host https://sam:$ecret@host", "--host https://sam:p{w@host", "--host https://sam:p#w@host", "--host https://sam:p/w@host", "--host https://sam@host", "--url=ftp://sam:p%41@host", "--to sam:pw@host", "--user " + "0a" * 16):
             for more in ({"words": f'--saves "{{saves}}" {words}'}, {"open": f'--slot "{{slot}}" {words}'},
                          {"multiplayer": {"server": True, "most": 8, "reach": ["home"]}, "server": {"exe": "s.exe", "name": "Pond", "port": 7777, "asking": 7778, "words": words.split(" ")}}):
                 with self.assertRaises(Wrong, msg=(words, more)) as no:
                     game(**more)
                 self.assertNotIn("abcdef12", str(no.exception))
-        for words in ("-nosound", "-UserDir={saves}", "--keyboard=us", "-HostPrivate", "--difficulty=hard", "--KeyBindings a.json", "-ResX=1920 -windowed", "--monkeys 12", "/Game/Maps/Town?listen"):
+        for words in ("-nosound", "-UserDir={saves}", "--keyboard=us", "-HostPrivate", "--difficulty=hard", "--KeyBindings a.json", "-ResX=1920 -windowed", "--monkeys 12", "/Game/Maps/Town?listen", "--home https://example.com:8080/a@b", "--to 127.0.0.1:7777"):
             game(words=f'--saves "{{saves}}" {words}', open=f'--slot "{{slot}}" {words}')
-        for more in ({"line": "Try rk_" + "live_abcdef123456"}, {"story": ["https://sam:pw1@example.com"]}):
+        for fine in ("https://example.com/@river", "Made for 2 @ home", "https://example.com:8080/a@b", "https://example.com/?from=a@b"):
+            game(line=fine)
+        for more in ({"line": "See https://sam:$ecret@example.com"}, {"story": ["https://sam:p<w@example.com/x"]}, {"line": "Try rk_" + "live_abcdef123456"}, {"story": ["https://sam:pw1@example.com"]}):
             with self.assertRaises(Wrong):
                 game(**more)
 

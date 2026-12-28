@@ -22,7 +22,8 @@ CHANNELS = ("official", "test")
 # Keys and sign-ins that show by themselves, wherever they stand
 KEYS = re.compile(r"\b[rs]k_(?:live|test)_\w{6}|\bwhsec_\w{6}|\bgh[oprsu]_\w{20}|\bgithub_pat_\w{20}|\bglpat-[\w-]{16}|\bAKIA[0-9A-Z]{16}|\bAIza[\w-]{30}|\bxox[abeoprs]-[\w-]{10}"
                   r"|\bsk-(?:ant-|proj-)?\w{20}|discord(?:app)?\.com/api/webhooks/\d|PRIVATE KEY-----(?:\\[nr]|\s){1,4}[\w+/=:,-]{10}")
-SIGNED = re.compile(r"://[^\s/:@\"'<>]{0,64}:[^\s/@\"'<>{$]{1,128}@")  # https://name:password@...
+# https://name:password@place, whatever is in the password. Nothing that everybody can read has a sign-in in an address
+SIGNED = re.compile(r"://(?:[^\s/?#]{0,300}|[^\s/:@?#]{1,200}:(?!\d{1,5}(?:[/?#\"'\\]|\s|$))[^\s@]{0,300})@")
 # The name of an option, as "--name", "/name" or "name=". Which words in it speak of a secret, anywhere or as the last one
 OPTION = re.compile(r"(?<![^\s\"',])(?:-{1,2}|/|\+)([A-Za-z][\w.-]*)|([A-Za-z_][\w.-]*)[\"']?\s{0,9}=")
 SECRET = re.compile(r"passw|passwd|passphrase|passcode|secret|token|ticket|credential|(?:api|access|private|auth|steam|user|license|sign|signing|join|server|host|client|account|encryption"
@@ -53,6 +54,8 @@ def tells(words):
     is public. "" when there is nothing."""
     if KEYS.search(words) or SIGNED.search(words) or re.search(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{24,}(?![0-9A-Za-z])", words):
         return "a value in them"
+    if re.search(r"(?<!\S)[\"']?[^\s:@/\"'=]{1,100}:(?!//)[^\s@]{1,100}@[\w.-]+", words):  # name:password@place without the https
+        return "a sign-in in them"
     if "{code}" in words.lower():
         return "{code}"
     for hit in OPTION.finditer(words):
