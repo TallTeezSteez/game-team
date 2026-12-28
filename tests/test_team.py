@@ -34,6 +34,7 @@ class GameCase(unittest.TestCase):
         self.game = Path(temp.name).resolve() / "game"
         self.game.mkdir()
         git(self.game, "init", "-b", "main")
+        git(self.game, "config", "maintenance.auto", "false")  # Git tidies in the background, which changed files during a test
 
     def put(self, rel, text="x", days_old=0):
         path = self.game / rel
