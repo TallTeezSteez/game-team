@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#14151b">
+<title>Team settings</title>
+<!-- Works by itself: double-click it. Nothing is saved or sent. It only writes the message you paste to your AI. The choices are the ones in team/shared/my-team.md, a test compares them. -->
+<style>
+:root{color-scheme:dark;--bg:#101116;--sheet:#191b22;--up:#22242e;--line:#30323d;--ink:#fafaff;--dim:#b7bac9;--accent:#bca5ff;--good:#76dfba;--warm:#ffcf8e;font:16px/1.5 "Segoe UI Variable","Segoe UI",Inter,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);padding-bottom:150px}[hidden]{display:none!important}
+header,main{max-width:1120px;margin:0 auto;padding-inline:clamp(16px,4vw,40px)}header{padding-top:38px}
+h1{font-size:clamp(34px,5vw,54px);line-height:1.05;letter-spacing:-.035em;font-weight:720;margin:0 0 .3em}h2{font-size:24px;line-height:1.2;letter-spacing:-.02em;font-weight:680;margin:0}p{margin:0}
+.lead{font-size:18px;color:var(--dim);max-width:64ch}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.which{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:26px 0 0}
+.which button,.pick button{text-align:start;background:var(--sheet);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;line-height:1.35}
+.which button{padding:18px 20px}.which b,.pick b{display:block;font-weight:640}.which b{font-size:19px}.which span,.pick span{display:block;color:var(--dim);font-size:14.5px;margin-top:3px}
+.which button:hover,.pick button:hover{background:var(--up)}[aria-pressed=true]{border-color:var(--accent)!important;background:#2b2640!important}
+section{margin-top:46px}section>p{color:var(--dim);margin-top:4px;max-width:66ch}
+.q{border-top:1px solid var(--line);padding:22px 0;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:12px 34px}.q:first-of-type{margin-top:16px}
+.q h3{font-size:18px;line-height:1.3;font-weight:640;margin:0}.q h3+p{color:var(--dim);font-size:15px;margin-top:4px}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-content:start}
+.pick em{font-style:normal;color:var(--good);font-weight:600;font-size:13.5px;margin-inline-start:7px;white-space:nowrap}
+input,textarea{width:100%;min-height:48px;border-radius:10px;border:1px solid #4a4d5b;background:#121319;padding:10px 12px;font-size:16px}
+table{border-collapse:collapse;width:100%;margin-top:14px}td,th{border-top:1px solid var(--line);padding:11px 14px 11px 0;text-align:start;vertical-align:top;font-weight:400}th{font-weight:640;width:30%}td:last-child{color:var(--dim);width:26%}
+.bar{position:fixed;inset:auto 0 0;background:#1c1a29f7;border-top:1px solid #6f5bb0;padding:14px max(16px,calc((100vw - 1040px)/2)) max(14px,env(safe-area-inset-bottom));display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
+.bar p{flex:1 1 300px}.bar button{min-height:50px;border-radius:12px;padding:4px 22px;font-weight:660;border:1px solid #3a3d49;background:var(--up)}.bar .main{background:var(--accent);border-color:var(--accent);color:#1b1230}
+#text{margin-top:16px;min-height:330px;line-height:1.5;font-size:15px;resize:vertical}
+@media(max-width:760px){.q{grid-template-columns:minmax(0,1fr)}.which{grid-template-columns:1fr}.pick{grid-template-columns:1fr}.bar button{flex:1 1 auto}th,td{display:block;width:auto!important;border:0;padding:0 0 4px}tr{display:block;border-top:1px solid var(--line);padding:11px 0}}
+</style></head><body>
+<header><h1>How should your AI team work?</h1>
+<p class="lead">Tap what you want. Then copy the message at the bottom and paste it to your AI. It does the rest.</p>
+<div class="which" id="which" role="group" aria-label="What do you want to do?">
+<button data-mode="new"><b>Set me up</b><span>I'm new here, or this is a new PC.</span></button>
+<button data-mode="change"><b>Change my settings</b><span>The team is in my game already. Only what you tap changes.</span></button></div></header>
+<main id="main"></main>
+<div class="bar"><p id="said" role="status"></p><button id="undo">Start over</button><button class="main" id="copy">Copy the message</button></div>
+<script>
+"use strict";
+const REPO="https://github.com/TallTeezSteez/game-team";
+// [key, question, why, [[value, name, what it means]...], text?]  The first choice is the normal one.
+const START=[
+ ["pc","Which computer will you build on?","",[["Windows","Windows"],["Mac","Mac"],["Linux","Linux"]]],
+ ["game","Do you have a game already?","",[["No, a new one","A new game"],["Yes, it is in a folder on this PC","I have one","Nothing in it changes until you said yes."]]],
+ ["engine","What will it be made with?","The engine is the program that runs your game.",[["Unreal","Unreal","Big, realistic 3D worlds. A very large download."],["Godot","Godot","Small and quick. Good for 2D and simple 3D."],["Unity","Unity","Phones, 2D and 3D."],["You pick after I told you my idea","You pick","I'll tell my AI the idea first."]]],
+ ["ai","Which AI do you have?","One is enough. With two, one checks the other's work.",[["Claude","Claude"],["Codex","Codex"],["Claude and Codex","Both"]]],
+ ["play","Who should be able to play it?","",[["Windows","Windows"],["Windows, Mac and Linux","All three","A Mac version needs a Mac to make it."],["Not sure yet","Not sure"]]],
+ ["launcher","Want your own game launcher?","One program with all your games in it. A new game shows up by itself.",[["yes","Yes","Built on a Windows PC, for Windows."],["later","Later"]]],
+];
+const TEAM=[
+ ["How it talks and decides","",[
+  ["Answers","How should it talk to you?","",[["short","Short"],["teach me","Teach me","Explains each new word, and why."],["full","Everything","All the details."]]],
+  ["Decide for me","What may it decide alone?","Buying, deleting and going public always wait for you.",[["small things","Small things"],["most things","Most things"],["ask me everything","Ask me everything"]]],
+  ["Jobs at once","How many jobs at the same time?","More is faster and uses your AI plan up sooner.",[["3","Three"],["2","Two"],["1","One"]]]]],
+ ["Your games","",[
+  ["Look across games","Should your games look alike?","Story and rules are always each game's own.",[["its own","Each its own"],["house style","My house style","They share one look on purpose."],["ask me","Ask me each time"]]],
+  ["House style page","Which game has the look you like best?","Only for a house style.",null],
+  ["Smallest PC","How small a PC should it run on?","The team picks the graphics for it.",[["typical","A typical gaming PC"],["small","An old or thin laptop"],["strong","Only strong PCs"]]]]],
+ ["Folders and pages","",[
+  ["Folders","Where do your projects live?","",[["keep mine","Leave my folders"],["developer folder","One tidy folder","Games, Apps, Websites and Tools in one place."]]],
+  ["Progress page","Want Save Point?","One page that shows how all your projects are going, with a cheat sheet of game words.",[["none","Not now"],["this PC","On this PC"],["home server","On my home server","So your phone can open it too."]]]]],
+ ["Clean-up and safety","The team never deletes your game or your current saves.",[
+  ["Clean up by itself","May old builds, tests and logs go by themselves?","",[["list only","Show me the list first"],["yes","Yes"]]],
+  ["Saves in old builds","What about saves inside old builds?","",[["keep","Keep them"],["clear","They can go too"]]],
+  ["Second copy","A second copy of what GitHub doesn't have?","Name a folder on another disk or your home server.",null]]],
+ ["Fine tuning","Most people never touch these.",[
+  ["Builds kept","How many old builds stay?","",[["2","Two"],["5","Five"],["10","Ten"]]],
+  ["Test runs kept, days","How long do test pictures stay?","",[["3","3 days"],["14","2 weeks"]]],
+  ["Unreal logs kept, days","How long do Unreal's logs stay?","",[["7","A week"],["30","A month"]]],
+  ["Building log kept, days","How long does the building log stay?","The team learns from it.",[["30","A month"],["90","3 months"]]],
+  ["Also copy","More to put in the second copy?","Folders outside the game, with commas.",null],
+  ["Build folders","Where does this game keep its builds?","Leave it alone if you aren't sure.",null]]]];
+const NEEDS=a=>{const win=a.pc==="Windows",ue=a.engine==="Unreal";return[
+ ["Git and Git LFS","Saves every version of your game, big files too","Small"],
+ ["The GitHub tool","Keeps a copy online. You sign in once","Small"],
+ ["Python","Runs the team's small helpers","Small"],
+ ue&&["Unreal Engine","You sign in to Epic and press Install, your AI tells you where. The longest download, so it starts first","Very big, keep 100 GB free"],
+ ue&&["The C++ tools"+(win?" (Visual Studio)":a.pc==="Mac"?" (Xcode)":""),"Unreal needs them to build games with their own code","Several GB"],
+ a.engine==="Godot"&&["Godot","The engine","Small"],a.engine==="Unity"&&["Unity Hub and Unity","The engine. You sign in to Unity","Several GB"],
+ a.engine!=="You pick after I told you my idea"&&["Blender","For your own 3D models. Free. A 2D game doesn't need it","About 1 GB"],
+ a.launcher==="yes"&&win&&["Your launcher","Made from this repo in about a minute","Tiny"]].filter(Boolean)};
+let mode=location.hash==="#change"?"change":"new",picked={},game="";
+const $=(tag,more={},...kids)=>{const one=document.createElement(tag);for(const[k,v]of Object.entries(more))k==="on"?one.addEventListener("click",v):k in one&&k!=="list"?one[k]=v:one.setAttribute(k,v);one.append(...kids.filter(k=>k!==null));return one};
+const value=q=>picked[q[0]]??(mode==="new"&&q[3]?q[3][0][0]:undefined);
+const line=q=>{const box=$("div",{className:"q"},$("div",{},$("h3",{textContent:q[1]}),$("p",{textContent:q[2]})));
+ if(!q[3]){box.append($("input",{value:picked[q[0]]||"",maxLength:200,ariaLabel:q[1],oninput:e=>{const v=e.target.value.replace(/[|\r\n]/g," ").trim();v?picked[q[0]]=v:delete picked[q[0]];write()}}));return box}
+ const now=value(q);box.append($("div",{className:"pick",role:"group",ariaLabel:q[1]},...q[3].map(([v,name,what],at)=>$("button",{ariaPressed:String(now===v),on:()=>{mode==="change"&&picked[q[0]]===v?delete picked[q[0]]:picked[q[0]]=v;draw([q[0],at])}},$("b",{textContent:name},at===0?$("em",{textContent:"normal"}):null),what?$("span",{textContent:what}):null))));return box};
+function message(){
+ const team=TEAM.flatMap(g=>g[2]),of=q=>q[0]+": "+value(q);
+ if(mode==="change"){const own=team.filter(q=>picked[q[0]]);return own.length?`Change my team settings${game?" for "+game:""}. Put these in .team/my-team.md, leave every other line as it is, and tell me in one line what is different now:\n\n${own.map(q=>"- "+of(q)).join("\n")}`:""}
+ const a=Object.fromEntries(START.map(q=>[q[0],value(q)]));
+ return `Set me up with this team of AI helpers for making games:\n${REPO}\n\nRead SETUP.md and team/skills/team-setup/SKILL.md there, and do as much as you can for me. I'm not a developer: plain words, and tell me what I should see when something worked.\n\n1. Look at what this PC has already. Install nothing yet.\n2. Show me ONE list of everything that's missing: what it's for, how big it is and whether it costs money.\n3. After my one yes, download and install all of it now, at the start, the biggest first. Don't stop to ask for each one.\n4. Then take me through what only I can do, one thing at a time: signing in, Windows asking for permission, buttons in another program. I type passwords and codes myself, never in this chat.\n5. Check that everything works, and fix what doesn't.\n6. Then ask me about my first idea.\n\nMy answers, so you don't have to ask again:\n- I build on: ${a.pc}\n- A game already: ${a.game}\n- Engine: ${a.engine}\n- My AI: ${a.ai}\n- Players have: ${a.play}\n- My own launcher: ${a.launcher}\n\nMy team settings, for .team/my-team.md:\n${team.filter(q=>value(q)).map(q=>"- "+of(q)).join("\n")}`}
+function write(){const text=message(),box=document.getElementById("text");if(box)box.value=text||"Tap something above, and the message shows up here.";document.getElementById("copy").disabled=!text;
+ const many=Object.keys(picked).filter(k=>TEAM.some(g=>g[2].some(q=>q[0]===k))).length;document.getElementById("said").textContent=mode==="new"?"Ready. You can change any of this later.":many?many+(many===1?" change":" changes")+", ready to copy.":"Tap what should be different."}
+function draw(focus){
+ for(const one of document.querySelectorAll("#which button"))one.setAttribute("aria-pressed",one.dataset.mode===mode);
+ const main=document.getElementById("main"),groups=mode==="new"?TEAM.slice(0,4):TEAM;main.replaceChildren();
+ if(mode==="new"){main.append($("section",{},$("h2",{textContent:"First, about you"}),...START.map(line)));
+  const a=Object.fromEntries(START.map(q=>[q[0],value(q)]));
+  main.append($("section",{},$("h2",{textContent:"What your AI will get for you"}),$("p",{textContent:"It checks what you have first, shows you one list, and gets everything at the start after one yes. All of it is free to download. Your AI plan costs money, and some engines ask for a share once a game earns a lot."}),$("table",{},$("tbody",{},...NEEDS(a).map(r=>$("tr",{},$("th",{textContent:r[0],scope:"row"}),$("td",{textContent:r[1]}),$("td",{textContent:r[2]})))))))}
+ else main.append($("section",{},$("h2",{textContent:"Which game?"}),$("div",{className:"q"},$("div",{},$("h3",{textContent:"Its name"}),$("p",{textContent:"Leave it empty if you paste this in that game's own chat."})),$("input",{value:game,maxLength:60,ariaLabel:"The game's name",oninput:e=>{game=e.target.value.trim();write()}}))));
+ for(const[name,why,list]of groups)main.append($("section",{},$("h2",{textContent:name}),why?$("p",{textContent:why}):null,...list.map(line)));
+ main.append($("section",{},$("h2",{textContent:"The message for your AI"}),$("p",{textContent:"Open Claude Code or Codex in an empty folder, or in your game's folder. A chat website can't do it, it can't reach your PC."}),$("textarea",{id:"text",readOnly:true,ariaLabel:"The message for your AI"})));write();
+ if(focus){const all=[...document.querySelectorAll(".pick")],qs=(mode==="new"?START:[]).concat(groups.flatMap(g=>g[2])).filter(q=>q[3]);all[qs.findIndex(q=>q[0]===focus[0])]?.children[focus[1]]?.focus({preventScroll:true})}}
+for(const one of document.querySelectorAll("#which button"))one.onclick=()=>{mode=one.dataset.mode;picked={};draw()};
+document.getElementById("undo").onclick=()=>{picked={};game="";draw();scrollTo(0,0)};
+document.getElementById("copy").onclick=async()=>{const text=message(),said=document.getElementById("said"),box=document.getElementById("text");let ok=false;try{await navigator.clipboard.writeText(text);ok=true}catch{box.focus();box.select();ok=document.execCommand("copy")}said.textContent=ok?"Copied. Now paste it to your AI.":"Mark the text above and copy it by hand."};
+draw();
+</script></body></html>
