@@ -46,7 +46,7 @@ class SecondCopy(GameCase):
             os.chdir(here)
 
     def there(self):
-        return sorted(p.relative_to(self.home).as_posix().split("/", 2)[2] for p in self.home.rglob("*") if p.is_file())
+        return sorted(p.relative_to(self.home).as_posix().split("/", 2)[2] for p in self.home.rglob("*") if p.is_file() and p.name != second_copy.RECORD)
 
     def test_it_finds_changed_new_ignored_and_filmed_files(self):
         self.put("Source/ship.cpp", "new")
@@ -76,11 +76,14 @@ class SecondCopy(GameCase):
         self.assertTrue(any("/older/" in p.as_posix() and p.read_text() == "first" for p in self.home.rglob("hat.blend")))
 
     def test_keys_stay_home_and_a_secret_door_goes_along(self):
-        for name in (".env.local", "server.pem", "passwords.txt", "Art/SecretDoor.blend"):
+        kept = ("Art/SecretDoor.blend", "Art/keyframes.json", "Art/monkey.txt", "Notes/plan.txt")
+        for name in (".env.local", "server.pem", "passwords.txt", "api-key.txt", "keys.json", ".npmrc", "ApiKey.cs", ".ssh/config", *kept):
             self.put(name, "x")
+        self.put("Notes/how to sign in.txt", "use github_pat_" + "a" * 40)
         said, _ = self.run_it("--copy")
-        self.assertEqual([place.split("/", 1)[1] for place in self.there()], ["Art/SecretDoor.blend"])
+        self.assertEqual([place.split("/", 1)[1] for place in self.there()], sorted(kept))
         self.assertIn("passwords.txt", said)
+        self.assertIn("how to sign in.txt", said)
 
     def test_every_work_copy_and_unpushed_step_counts(self):
         other = self.game.parent / "other"
@@ -111,7 +114,53 @@ class SecondCopy(GameCase):
             said, ended = self.run_it("--copy")
         self.assertEqual(ended, 1)
         self.assertIn("it changed while it was copied", said)
-        self.assertEqual([p.read_text() for p in self.home.rglob("*") if p.is_file()], ["first"])
+        self.assertEqual([p.read_text() for p in self.home.rglob("*.*") if p.is_file() and p.name != second_copy.RECORD], ["first"])
+
+    def test_a_change_with_the_same_size_and_date_is_copied(self):
+        hat = self.put("Art/hat.blend", "one")
+        when = hat.stat()
+        self.run_it("--copy")
+        for record in (True, False):  # also when its own list is gone
+            hat.write_text("two" if record else "six")
+            os.utime(hat, ns=(when.st_atime_ns, when.st_mtime_ns))
+            if not record:
+                next(self.home.rglob(second_copy.RECORD)).unlink()
+            said, ended = self.run_it("--copy")
+            self.assertEqual(ended, 0, said)
+            self.assertIn("Copied and read back: 1 files", said)
+        self.assertEqual({p.read_text() for p in self.home.rglob("*.blend")}, {"one", "two", "six"})
+        self.assertIn("Copied and read back: 0 files", self.run_it("--copy")[0])
+
+    def test_a_link_in_the_second_copy_leads_nowhere(self):
+        self.put("Art/hat.blend", "first")
+        self.run_it("--copy")
+        art = next(self.home.rglob("hat.blend")).parent
+        elsewhere = self.game.parent / "elsewhere"
+        art.rename(elsewhere)
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(elsewhere), str(art))
+        else:
+            art.symlink_to(elsewhere, target_is_directory=True)
+        self.put("Art/hat.blend", "second one")
+        self.put("Art/new/coat.blend", "x")
+        said, ended = self.run_it("--copy")
+        self.assertEqual(ended, 1)
+        self.assertIn("leads somewhere else", said)
+        self.assertEqual([(p.name, p.read_text()) for p in elsewhere.rglob("*") if p.is_file()], [("hat.blend", "first")])
+        self.assertFalse((elsewhere / "new").exists())
+
+    def test_a_file_called_half_is_just_a_file(self):
+        self.put("Art/hat.blend", "first")
+        self.put("Art/hat.blend.half.blend", "mine")
+        self.put("Notes/plan.txt", "x")
+        self.put("Notes/plan.txt.half", "mine too")
+        self.run_it("--copy")
+        self.put("Art/hat.blend", "second one")
+        self.put("Notes/plan.txt", "changed")
+        self.run_it("--copy")
+        self.assertEqual([p.read_text() for p in self.home.rglob("*.half")], ["mine too"])
+        self.assertEqual([p.name for p in self.home.rglob(".copying-*")], [])
 
 
 if __name__ == "__main__":

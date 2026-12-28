@@ -35,6 +35,8 @@ One list says which computers build, which one the owner is using, and what each
 
 ## Good to know
 - **"On" is what a PC said last.** It checks in when a job starts or ends, during builds, and every ten minutes with `--stay` (the button "Keep this PC on the list"). Nobody can wake a sleeping PC from here: the owner turns off sleep for the nights they want it.
+- **GitHub away?** The scripts go by what the list said last, and never heard anything means stop. A PC that was taken off the list builds nothing until it's added again.
+- **"Ready to compile" is still work on that PC.** It counts as put away at "Ready for Lead at COMMIT", "Stopped halfway, pushed at COMMIT" or "Nothing started".
 - A pause is read at the next step, not in the middle of one. In a hurry the owner says "wrap up now" in the chat on that PC.
 - The list holds names, versions, free space, job names and chat links. No addresses, sign-ins or codes.
 - `~/.game-pc` on each PC holds its name and its open jobs. Not in Git.

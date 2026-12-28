@@ -42,6 +42,6 @@ Settings starts with every PC on your list: working, ready, yours or offline, wh
 
 ## Good to know
 - Your own things live in `data/`, `art/` and `snapshot.json`. Git ignores them. Never put them in a public repo.
-- A line shows on stream unless you hid it, used one of your secret words, or it says `(spoiler)` or `(private)` on the board. Look at Settings once before the first stream. Pictures aren't checked.
+- A line shows on stream unless you hid it, used one of your secret words, or it says `(spoiler)` or `(private)` on the board. Look at Settings once before the first stream. A project with a secret word in its name stays off too. What's in a picture isn't checked, but viewers only get pictures of projects that are on stream.
 - Update: stop it, copy `data/` somewhere safe, replace the other files, start it.
 - `node savepoint/test.mjs` checks it with made-up boards.

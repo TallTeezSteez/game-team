@@ -17,7 +17,7 @@ One page over every game, app and website the owner makes, like a game's load sc
 - **A question with its answers:** `--ask "Keep the barn lines? They belong to the opening. Answers: Keep them / Change them"`. First the question, then one line of why. Up to four answers.
 - **Links to the chats:** in T3 Code, `board.py` keeps a `Chats:` line at the top by itself, with a link to each chat that has a job. The T3 Code buttons use it, so keep your thread's name the same as in the table. In another app, a line `Lead chat: <link>` above Goal does it for the Lead.
 - **Issue numbers:** put the job's issue in brackets in its name, and mention the job's number in a question about it, like `(#12)`. Then both buttons open the right place.
-- **`(spoiler)` or `(private)`** in a question or job keeps it off the stream.
+- **`(spoiler)` or `(private)`** in a question, job, goal, step or milestone keeps it off the stream.
 
 ## Storyboard and notes
 The owner can link pages from a notes folder, like the storyboard and scene list, and show them full screen, one slide at a time. A frame on a board is a slide. A page is cut at `---` lines, or else at its headings. Start a scene's heading with its number, like `07 · The bridge`, and name its frame the same way: then the scene shows its picture.

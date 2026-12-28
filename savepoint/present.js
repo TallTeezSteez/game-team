@@ -79,6 +79,7 @@ async function present(p,n,button){
  const link=p.links[n],at=`/api/page/${p.id}/${n}`;button?.setAttribute('aria-busy','true');let x;
  try{const r=await fetch(at,{signal:AbortSignal.timeout(20000)});if(!r.ok)throw 0;x=await r.json()}catch{x=null}
  button?.removeAttribute('aria-busy');
+ if(air||S?.stream)return; // the page went on stream while this was loading
  if(!x||!x.text.trim()&&!x.board){if(button)button.textContent=x?'This page is empty':'Can’t open it right now';return}
  deck={at,name:link.name,project:p.name,url:link.url,art:x.art||[],board:x.board,text:x.text,words:cut(x.text),all:false};
  const frames=x.board?x.board.frames.length?x.board.frames.map(f=>({frame:f})):[{frame:null}]:[];

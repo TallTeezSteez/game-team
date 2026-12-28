@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readAll,key,chat} from './boards.mjs';
+import {readAll,works,key,chat,MARK} from './boards.mjs';
 import {locate,readPage,readPicture,frameArt} from './pages.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
@@ -51,7 +51,10 @@ export function openStore(file){
   },
   hide(x){
    if(!/^[0-9a-f]{16}$/.test(x?.id)||typeof x.hidden!=='boolean')return 400;
-   const s=store.settings(),set=new Set(s.hidden);x.hidden?set.add(x.id):set.delete(x.id);s.hidden=[...set].slice(-2000);store.saveSettings(s);return 200
+   const s=store.settings(),set=new Set(s.hidden);
+   // A job's issue goes along: once it's finished it may come back under the issue's own name.
+   const ids=[x.id],f=store.feed().projects;for(const p of store.projects())for(const j of f[p.id]?.board?.jobs||[])if(j.issue&&idOf(p,j.title)===x.id)ids.push(key(p.id,'issue',String(j.issue)));
+   for(const id of ids){set.delete(id);if(x.hidden)set.add(id)}s.hidden=[...set].slice(-2000);store.saveSettings(s);return 200
   },
   words(x){
    if(!Array.isArray(x?.words)||x.words.length>200||!x.words.every(w=>text(w,80)))return 400;
@@ -87,16 +90,17 @@ const questions=db=>{const f=db.feed();return db.projects().flatMap(p=>(f.projec
 // Everything the page shows. On stream, hidden things are left out here, so they never reach the browser.
 export function view(db,stream,{preview=false,guest=false,pictures=()=>true,page=()=>null}={}){
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
- const clear=x=>!stream||!words.some(w=>String(x||'').toLowerCase().includes(w));
- const items=(p,list)=>(list||[]).map(({issue,chat,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail));
+ const clear=x=>!stream||!MARK.test(x||'')&&!words.some(w=>String(x||'').toLowerCase().includes(w));
+ const off=(p,kind,n)=>n!==undefined&&hidden.has(key(p.id,kind,String(n)));
+ const items=(p,list)=>(list||[]).map(({issue,chat,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
  const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1])).map(x=>stream?x.slice(0,2):x);
- const projects=db.projects().filter(p=>!stream||p.stream!==false).map(p=>{
+ const projects=db.projects().filter(p=>!stream||p.stream!==false&&clear(p.name)).map(p=>{
   const d=feed.projects[p.id]||{},b=d.board,own=(d.pictures||[]).filter(pictures).map(x=>'/pictures/'+x);
   const art=(p.pics||[]).map(x=>`/art/${x}.webp`),asks=items(p,b?.asks);
   return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:clear(p.line)?p.line:'',pics:[...own,...art].slice(0,6),saved:d.saved,release:d.release&&clear(d.release.name)?d.release:undefined,days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:hidden.has(key(p.id,'pull',String(x.number)))})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
-   changes:pairs(d.changes),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
-   board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!/\((?:spoiler|private)\)/i.test(x[0]))),
+   changes:pairs((d.changes||[]).filter(x=>!stream||!off(p,'pull',x[2]))),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
+   board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2]))),
    ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{}})}
  });
  const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));
@@ -143,6 +147,8 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,c
      return reply(200,{...x,art})
     }
     const [,where,name]=at.match(/^\/(art|pictures)\/([a-z0-9-]+\.(?:webp|jpg))$/)||[];
+    // A viewer gets the pictures their own page shows, and the cheat sheet's.
+    if(where&&guest&&!view(db,true,{guest,pictures:x=>fs.existsSync(path.join(folder,x))}).projects.some(p=>p.pics.includes(at))&&!(where==='art'&&/^(style|world|cam)-/.test(name)&&!shipped.projects.some(p=>p.pics?.includes(name.slice(0,-5)))))return reply(404);
     if(where==='art'&&art.has(name))return reply(200,fs.readFileSync(path.join(own,'art',name)),TYPES[path.extname(name)],undefined,'private, max-age=86400');
     if(where==='pictures'&&fs.existsSync(path.join(folder,name)))return reply(200,fs.readFileSync(path.join(folder,name)),TYPES[path.extname(name)],undefined,'private, max-age=86400');
     return reply(404)
@@ -177,7 +183,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
   try{
    const old=db.feed();for(const p of Object.values(old.projects))p.complete=false;
    const data=await fresh(token,old);
-   if(!Object.values(data.projects).some(x=>x.ok))return 422;
+   if(!await works(token,db.projects(),data))return 422;
    const tmp=path.join(dir,randomUUID()+'.tmp');fs.writeFileSync(tmp,token,{mode:0o600,flag:'wx'});fs.renameSync(tmp,file);
    generation++;db.saveFeed(data);return 200
   }finally{busy=false}

@@ -7,21 +7,25 @@
 GitHub already holds what's committed and pushed. This finds the rest, in every work copy of the game on this PC: saved steps that
 weren't pushed, changed and new files, and editable art that Git was told to ignore. "Also copy" on the settings page adds folders
 from outside the game, like filmed movements. Not looked at: Saved, Intermediate and other output, and links.
-It never deletes. A file that is about to be replaced moves to "older" in the second copy first.
+It never deletes. A file that is about to be replaced moves to "older" in the second copy first. "copied.json" there remembers what was
+copied. The list goes by size and date, --copy also reads every file, so no change is missed.
 """
 import argparse
 import hashlib
+import json
 import os
 import platform
 import re
 import shutil
 import sys
+import tempfile
 import time
 from collections import namedtuple
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 import my_team  # noqa: E402
+import precheck  # noqa: E402
 import tidy  # noqa: E402
 import worklog  # noqa: E402
 from cleanup import SKIP, git, is_link, nice, walk  # noqa: E402
@@ -29,9 +33,15 @@ from cleanup import SKIP, git, is_link, nice, walk  # noqa: E402
 ART = {".blend", ".fbx", ".glb", ".gltf", ".obj", ".usd", ".usdc", ".usda", ".usdz", ".abc", ".spp", ".sbs", ".sbsar", ".ztl", ".zpr",
        ".psd", ".kra", ".xcf", ".clip", ".svg", ".exr", ".hdr", ".tga", ".tif", ".tiff", ".wav", ".flac", ".aif", ".aiff", ".rpp", ".flp",
        ".mp4", ".mov", ".mkv", ".uasset", ".umap", ".docx", ".md"}
-KEYS = re.compile(r"(?i)^\.env|^id_(rsa|ed25519|ecdsa)|\.(pem|key|pfx|p12|keystore|jks)$")
-WORDS = re.compile(r"(?i)secret|password|credential|token")  # only in names that aren't art: a secret door is fine
-Found = namedtuple("Found", "path place bytes when")  # place: where it goes in the second copy
+# Keys and sign-ins stay home. Rather one file too many left out, and named in the list, than one key copied.
+KEYS = re.compile(r"(?i)^[._](env|npmrc|yarnrc|pypirc|netrc|pgpass|my\.cnf|git-credentials|htpasswd|dockercfg|s3cfg|boto|vault)"
+                  r"|^id_(rsa|dsa|ed25519|ecdsa)|\.(pem|key|p8|pfx|p12|ppk|keystore|jks|kdbx|gpg|asc|ovpn)$")
+KEY_FOLDERS = {".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".gcloud"}
+# Only in names that aren't art: a secret door is fine. "keys.json" and "ApiKey.txt", not "keyframes.json" or "monkey.txt"
+WORDS = re.compile(r"(?i)secret|passw|credential|token|service.?account|(api|access|private|signing|auth).?keys?|(?<![a-z])keys?(?![a-z])")
+INSIDE = re.compile(precheck.SECRET.pattern + r"|_authToken\s*=|\bglpat-[\w-]{16,}|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}")
+Found = namedtuple("Found", "path place bytes when")  # place: where it goes in the second copy. when: as exact as the disk has it
+RECORD = "copied.json"
 
 
 def short(text):
@@ -52,15 +62,24 @@ def unpushed(root, copies):
     return [(name, int(number)) for name, number in counted if number.isdigit() and int(number)]
 
 
+def private(path, place, size):
+    """May it hold a key or password? By its name, its folder, and for a small file that isn't art by what's in it."""
+    if KEYS.search(path.name) or KEY_FOLDERS & {part.lower() for part in Path(place).parts[1:-1]}:
+        return True
+    if path.suffix.lower() in ART - {".md", ".docx"}:
+        return False
+    return bool(WORDS.search(path.name)) or size <= 1 << 20 and bool(INSIDE.search(path.read_bytes().decode("utf-8", "replace").replace("\0", "")))
+
+
 def add(found, left, path, place):
     try:
         if is_link(path) or not path.is_file():
             return
-        if KEYS.search(path.name) or WORDS.search(path.name) and path.suffix.lower() not in ART - {".md", ".docx"}:
+        info = path.stat()
+        if private(path, place, info.st_size):
             left.append(path)
             return
-        info = path.stat()
-        found.append(Found(path, place, info.st_size, info.st_mtime))
+        found.append(Found(path, place, info.st_size, info.st_mtime_ns))
     except OSError:
         left.append(path)
 
@@ -89,13 +108,36 @@ def files(root, extra):
     return found, left, gone
 
 
-def same(item, target):
-    """Same size and date. Home servers round the date to two seconds."""
+def straight(path, second):
+    """Does this place really lie in the second copy? A link or Windows junction on the way would lead somewhere else."""
+    real = os.path.join(os.path.realpath(second), path.relative_to(second))
+    return os.path.normcase(os.path.realpath(path)) == os.path.normcase(real)
+
+
+def record(top):
+    """{place: [size, date, fingerprint]} of what was copied and read back. Empty when it's missing or damaged: then the files are compared."""
     try:
-        there = target.stat()
+        kept = json.loads((top / RECORD).read_text(encoding="utf-8"))
+        return {place: line for place, line in kept.items() if isinstance(line, list) and len(line) == 3}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def same(item, top, kept, sure=False):
+    """Is this file in the second copy as it is now? sure: read it, don't go by its size and date."""
+    target, line = top / item.place, kept.get(item.place)
+    try:
+        if not straight(target, top.parent.parent) or target.stat().st_size != item.bytes:
+            return False
+        if line and not sure:
+            return line[:2] == [item.bytes, item.when]
+        mine = fingerprint(item.path)
+        if (line[2] if line else fingerprint(target)) != mine:
+            return False
+        kept[item.place] = [item.bytes, item.when, mine]
+        return True
     except OSError:
         return False
-    return there.st_size == item.bytes and abs(there.st_mtime - item.when) <= 2
 
 
 def fingerprint(path):
@@ -103,26 +145,38 @@ def fingerprint(path):
     with path.open("rb") as file:
         for part in iter(lambda: file.read(1 << 20), b""):
             told.update(part)
-    return told.digest()
+    return told.hexdigest()
 
 
-def send(item, top, stamp):
+def send(item, top, stamp, kept):
     """Copy one file, read it back, and only then put it in place. What was there moves to 'older'."""
-    target = top / item.place
+    target, older, second = top / item.place, top / "older" / stamp / item.place, top.parent.parent
+    if not straight(target, second) or not straight(older, second):
+        raise OSError(f"a link in the second copy leads somewhere else, near {target}. Nothing was written there")
     target.parent.mkdir(parents=True, exist_ok=True)
-    half = target.with_name(target.name + ".half")
+    handle, half = tempfile.mkstemp(prefix=".copying-", dir=target.parent)  # a name nothing else has
+    os.close(handle)
+    half = Path(half)
     try:
         shutil.copy2(item.path, half)
-        now = item.path.stat()
-        if (now.st_size, now.st_mtime) != (item.bytes, item.when) or fingerprint(half) != fingerprint(item.path):
+        now, mark = item.path.stat(), fingerprint(item.path)
+        if (now.st_size, now.st_mtime_ns) != (item.bytes, item.when) or fingerprint(half) != mark:
             raise OSError("it changed while it was copied. Run this again when the program that uses it is closed")
         if target.exists():
-            older = top / "older" / stamp / item.place
             older.parent.mkdir(parents=True, exist_ok=True)
             os.replace(target, older)
         os.replace(half, target)
+        kept[item.place] = [item.bytes, item.when, mark]
     finally:
         half.unlink(missing_ok=True)
+
+
+def remember(top, kept):
+    if kept and straight(top / RECORD, top.parent.parent):
+        handle, new = tempfile.mkstemp(prefix=".copying-", dir=top)
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            json.dump(kept, file)
+        os.replace(new, top / RECORD)
 
 
 def place_for(root, value, extra):
@@ -157,7 +211,8 @@ def main():
     extra = [] if named.lower() == "none" else [Path(part.strip()).expanduser() for part in named.split(",") if part.strip()]
     found, left, gone = files(root, extra)
     target, why = place_for(root, values["Second copy"], [folder for folder in extra if folder.is_dir()])
-    waiting = [item for item in found if not (target and same(item, target / item.place))]
+    kept = record(target) if target else {}
+    waiting = [item for item in found if not (target and same(item, target, kept, args.copy))]
 
     print(f"ONLY ON THIS PC, as far as it knows ({len(copies)} work {'copy' if len(copies) == 1 else 'copies'})\n")
     steps = unpushed(root, copies)
@@ -175,7 +230,8 @@ def main():
     if len(waiting) > 15:
         print(f"  and {len(waiting) - 15} smaller ones")
     if left:
-        print(f"\nLeft out, may hold a key or can't be read: {', '.join(str(path) for path in left[:10])}")
+        print(f"\nLeft out, may hold a key or can't be read: {', '.join(str(path) for path in left[:10])}"
+              + (f" and {len(left) - 10} more" if len(left) > 10 else ""))
     for folder in gone:
         print(f"\nNot on this PC: {folder}, from 'Also copy'")
     if why:
@@ -191,11 +247,17 @@ def main():
     if shutil.disk_usage(target.parent.parent).free < sum(item.bytes for item in waiting) * 1.05:
         sys.exit("\nNot enough room in the second copy. Nothing was copied.")
     begun, stamp, bad = time.time(), time.strftime("%Y%m%d-%H%M%S"), []
-    for item in waiting:
-        try:
-            send(item, target, stamp)
-        except OSError as problem:
-            bad.append(f"{item.path}: {problem}")
+    while (target / "older" / stamp).exists():  # twice in one second
+        stamp += "x"
+    try:
+        for item in waiting:
+            try:
+                send(item, target, stamp, kept)
+            except OSError as problem:
+                bad.append(f"{item.path}: {problem}")
+    finally:
+        if target.is_dir():
+            remember(target, kept)
     worklog.note("second copy", not bad, time.time() - begun, root, bad[:1])
     print(f"\nCopied and read back: {len(waiting) - len(bad)} files to {target}")
     if bad:

@@ -12,6 +12,7 @@ from unittest import mock
 from test_board import FakeGitHub, WithHub, board
 from test_team import install
 import pcs
+import worklog
 
 MT = timezone(timedelta(hours=-7))
 NOON = datetime(2026, 1, 10, 12, 0, tzinfo=MT)
@@ -166,6 +167,63 @@ class PCs(WithHub):
         self.hub.at_edit = lambda body: body.replace("| Main PC | main | go |", "| Main PC | main | off |")
         self.run_it("--go", "Gaming PC")
         self.assertEqual([row[1] for row in self.page().values()], ["off", "go"])
+
+    def test_a_go_never_undoes_a_pause_from_the_same_moment(self):
+        self.two()
+        self.run_it("--go")
+        self.hub.at_edit = lambda body: re.sub(r"(\| Gaming PC \| helper \|) [^|]+", r"\1 pause ", body)
+        self.assertIn("Not saved", self.stopped(self.run_it, "--go", "--until", "05:00"))
+        self.assertEqual(self.page()["Gaming PC"][1], "pause")
+        self.run_it("--go")
+        self.hub.at_edit = lambda body: re.sub(r"(\| Gaming PC \| helper \|) [^|]+", r"\1 go until 2036-01-01 05:00 -0700 ", body)
+        self.run_it("--pause")
+        self.assertEqual(self.page()["Gaming PC"][1], "pause")
+
+    def build(self):
+        """Did the wrapper start the build?"""
+        with mock.patch.object(worklog, "run", return_value=0) as started, mock.patch.object(worklog, "git", return_value=str(self.game)):
+            with mock.patch.object(sys, "argv", ["worklog.py", "run", "build", "--", "x"]), redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as end:
+                    worklog.main()
+        return started.called, str(end.exception.code)
+
+    def test_a_build_starts_only_where_the_owner_said_go(self):
+        self.assertTrue(self.build()[0])  # not on a list: as always
+        self.two()
+        self.assertFalse(self.build()[0])  # a helper starts paused
+        self.run_it("--go")
+        self.assertTrue(self.build()[0])
+        with mock.patch.object(board, "gh", side_effect=SystemExit("GitHub didn't answer")):
+            self.assertTrue(self.build()[0])  # the last word was go
+        self.run_it("--pause")
+        self.build()
+        with mock.patch.object(board, "gh", side_effect=SystemExit("GitHub didn't answer")):
+            self.assertFalse(self.build()[0])
+            (pcs.HOME / "says").unlink()
+            self.assertFalse(self.build()[0])  # never heard anything
+        self.run_it("--go")
+        gaming = pcs.HOME
+        self.on("Main PC")
+        self.run_it("--remove", "Gaming PC")
+        self.on("Gaming PC")
+        self.assertEqual(pcs.HOME, gaming)
+        started, why = self.build()
+        self.assertFalse(started)
+        self.assertIn("isn't on the list of PCs any more", why)
+        (gaming / "pc.json").write_text("{", encoding="utf-8")
+        self.assertFalse(self.build()[0])
+
+    def test_ready_to_compile_is_still_work_on_this_pc(self):
+        for words in ("Ready to compile", "Ready, only the build left", "Waiting for the compile", "Waiting on Unreal", "Started", "BLOCKED on Gaming PC"):
+            self.assertFalse(pcs.RESTING.match(words), words)
+        for words in ("Ready", "Ready for Lead at abc1234", "Waiting for the owner", "Stopped halfway, pushed at abc1234", "Nothing started, base abc1234", "Sent abc1234"):
+            self.assertTrue(pcs.RESTING.match(words), words)
+        self.two()
+        self.run_it("--go")
+        self.take()
+        self.run_it("--update", "012", "--by", "Space Game: Gaming PC", "--stands", "Ready to compile", script=board)
+        self.assertIn("still has work open", self.run_it("--pause"))
+        self.assertEqual(self.words()["Gaming PC"], "SAVING")
 
     def test_words_for_every_state(self):
         def word(says, minutes=None, jobs=()):

@@ -40,7 +40,7 @@ Code, approved art and the board. Pushing those is free. What runs out is the bi
 Filmed movements, art still being made and files Git ignores live on one PC. A broken disk takes them. `.team/run.cmd second_copy.py` lists them for every work copy here, with the saved steps nobody pushed. Run it at the end of a week with new art or film, and before a PC is cleaned or replaced.
 - **Push first.** That's free, and it's the best copy for anything finished.
 - **`--copy`** puts the rest in the folder under "Second copy" in `.team/my-team.md`, on another disk or the home server. Ask the owner once where that is. Each PC has its own folder in there. It reads back every file, never deletes, and moves a file it replaces to `older`. The owner clears `older`.
-- It leaves out keys and passwords, `Saved`, and links.
+- It leaves out `Saved`, links, and anything that looks like a key or password by its name or what's in it. The list names those: a harmless one can be renamed.
 - **Once a season, open one:** take a model from the second copy and open it. A copy nobody has opened is a hope.
 
 ## A new build clears the old ones

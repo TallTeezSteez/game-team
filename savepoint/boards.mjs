@@ -2,13 +2,16 @@
 import {createHash} from 'node:crypto';
 export const key=(...x)=>createHash('sha256').update(x.join('\n')).digest('hex').slice(0,16);
 
+// The owner's mark for what never shows on stream. A long text that gets cut keeps it.
+export const MARK=/\(\s*(?:spoiler|private)\s*\)/i;
 // Board text in plain words: no links, issue numbers, code, commit names or folders of a PC.
 export function plain(v,issues=false){
- return String(v).replace(/\(?`?docs\/milestones\.md`?\)?/g,'the milestones page').replace(/!?\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,'').replace(/\*\*|`/g,'')
+ const x=String(v).replace(/\(?`?docs\/milestones\.md`?\)?/g,'the milestones page').replace(/!?\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,'').replace(/\*\*|`/g,'')
  .replace(/\b[A-Za-z]:[\\/]\S+/g,'')
  .replace(/\(\s*(?:[Ss]ee\s+)?#\d+(?:\s*(?:,|and|&)\s*#\d+)*\s*\)/g,'').replace(/#(\d+)\b/g,issues?'issue $1':'#$1').replace(/,?\s*\b(?:in|see|at|on|with)\s+#\d+(?:\s*(?:,|and|&)\s*#\d+)*/gi,'').replace(/#\d+\b/g,'')
  .replace(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/g,'').replace(/\(\s*[,;]*\s*\)/g,'')
- .replace(/\s+/g,' ').replace(/\s+([.,;:?!)])/g,'$1').replace(/,{2,}/g,',').replace(/, (and,? )(?=and\b)/g,' ').replace(/^[\s.,;:|]+/,'').trim().slice(0,650)
+ .replace(/\s+/g,' ').replace(/\s+([.,;:?!)])/g,'$1').replace(/,{2,}/g,',').replace(/, (and,? )(?=and\b)/g,' ').replace(/^[\s.,;:|]+/,'').trim(),short=x.slice(0,650);
+ return MARK.test(x)&&!MARK.test(short)?short.slice(0,640)+' (private)':short
 }
 const none=x=>!x||/^(none|nothing|no questions|no decisions|n\/a)( yet| for now| right now)?\.?$/i.test(x);
 function rows(part){
@@ -22,9 +25,9 @@ const jobName=x=>plain(x.replace(/^\*{0,2}\d{3}[A-Z]?\*{0,2}\s+/,''));
 export function parseAsk(raw){
  const issue=Number(String(raw).match(/#(\d+)\b/)?.[1])||undefined;
  let text=plain(raw,true),answers=text.match(/\s*Answers:\s*(.+?)\.?$/i);
- const secret=/\((?:spoiler|private)\)/i.test(text);
+ const secret=MARK.test(text);
  if(answers)text=text.slice(0,answers.index);
- text=text.replace(/\s*\((?:spoiler|private)\)/ig,'').trim();
+ text=text.replace(/\s*\(\s*(?:spoiler|private)\s*\)/ig,'').trim();
  const parts=text.split(/(?<=[.?!])\s+(?=[A-Z"“0-9])/),at=Math.max(0,parts.findIndex(x=>x.endsWith('?')));
  const title=parts[at]||text,detail=parts.filter((_,i)=>i!==at).join(' ');
  const open=/^(how|what|which|when|where|who|why)\b/i.test(title)||(/\bor\b/i.test(title)&&!/\byes or no\b/i.test(title)&&!/^(is|are|do|does|should|can|may|yes|resume|keep|start|send)\b/i.test(title));
@@ -55,7 +58,7 @@ export function parseBoard(raw){
  return {focus,...(session&&{session}),...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
   steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2])})),
   asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(parseAsk).map(a=>({...a,...link(a.issue,where(a.issue))})),
-  jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:/\((?:spoiler|private)\)/i.test(r[0])})),
+  jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:MARK.test(plain(r[0]))})),
   next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
   done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[jobName(r[1]),plain(r[0]),...[number(r[1])||number(r[2])].filter(Boolean)])}
 }
@@ -125,8 +128,8 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
   if(!issue)throw Error('board');
   return {...parseBoard(issue.body||''),issue:issue.number,updated:issue.updated_at}
  }));
- // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows.
- if(p.board&&(old.saved!==repo.pushed_at||!old.complete))jobs.push(part('closed',async()=>(await get(`${base}/issues?state=closed&sort=updated&direction=desc&per_page=100`)).filter(x=>!x.pull_request&&x.state_reason==='completed'&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>[jobName(x.title.replace(/^\d{3}[A-Z]?\s*[|:]\s*/,'')),day(x.closed_at,zone),x.number])));
+ // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows. Closing one saves nothing to Git, so look every time.
+ if(p.board)jobs.push(part('closed',async()=>(await get(`${base}/issues?state=closed&sort=updated&direction=desc&per_page=${old.complete?30:100}`)).filter(x=>!x.pull_request&&x.state_reason==='completed'&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>[jobName(x.title.replace(/^\d{3}[A-Z]?\s*[|:]\s*/,'')),day(x.closed_at,zone),x.number])));
  // Finished and waiting for a look. Drafts are still being worked on.
  jobs.push(part('pulls',async()=>(await get(`${base}/pulls?state=open&per_page=50`)).filter(x=>!x.draft).map(x=>({number:x.number,title:changeName(x.title),since:x.created_at,who:x.user?.login}))));
  // The rest only changes when something is saved to GitHub.
@@ -136,7 +139,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
    jobs.push(part('news',async()=>parseNews(await get(`${base}/contents/Launcher/whats-new.txt`,'text'))));
   }
   jobs.push(part('changes',async()=>{
-   const pulls=(await get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=20`)).filter(x=>x.merged_at).map(x=>[changeName(x.title),x.merged_at]);
+   const pulls=(await get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=20`)).filter(x=>x.merged_at).map(x=>[changeName(x.title),x.merged_at,x.number]);
    const list=pulls.length?pulls:(await get(`${base}/commits?per_page=6`)).filter(x=>x.parents.length<2).map(x=>[changeName(x.commit.message),x.commit.committer.date]);
    return list.sort((a,b)=>b[1].localeCompare(a[1])).slice(0,12)
   }));
@@ -171,6 +174,11 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
  now.people=Object.fromEntries(Object.entries(people).map(([k,v])=>[k,[...v].filter(x=>x>=from).sort()]).filter(([,v])=>v.length));
 
  return now
+}
+// Does this key open the owner's GitHub? With projects on the page it has to see one of them, without any it only has to be a real key.
+export async function works(token,projects,data,request=fetch){
+ if(projects.some(p=>p.repo))return Object.values(data.projects).some(x=>x.ok);
+ return reader(token,request)('/user').then(x=>!!x.login,()=>false)
 }
 export async function readAll(projects,feed,token,options,request=fetch){
  const get=reader(token,request),out={};let owner=options.owner||feed.owner;

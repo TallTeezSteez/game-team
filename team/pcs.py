@@ -36,7 +36,9 @@ PART = "PCs"
 COLUMNS = ["PC", "Part", "The owner says", "Jobs at once", "T3 Code link"]
 PAGE = board.Page("PCS |", "Which computers build, and when", "pcs.py", (PART,), {PART: COLUMNS}, "--add on each PC")
 HOME = Path.home() / ".game-pc"  # this PC's name, where the list is, and a file for each job under way here. Never in Git
-RESTING = re.compile(r"(?i)(ready|sent|in play|delivered|parked|paused|on hold|waiting|stopped|nothing started)\b")
+# Only words that say nothing of it runs here any more. "Ready to compile" or "waiting for the build" keeps this PC busy.
+RESTING = re.compile(r"(?i)(ready([.!]?$| for (the )?(lead|owner|check|review|batch|train)\b)|waiting (for|on) (the )?(lead|owner|check|review|answer)\b"
+                     r"|(sent|in play|delivered|parked|paused|on hold|stopped|nothing started)\b)")
 CARD = re.compile(r"<!-- pc (\{.*\}) -->")
 SEEN = timedelta(minutes=25)
 EVERY = 600  # seconds between check-ins
@@ -113,6 +115,10 @@ def at(page):
 
 def rows(text):
     return [(i, row) for i, row in board.table(text, PART) if len(row) == len(COLUMNS)]
+
+
+def row_of(text, name):
+    return next((row for _, row in rows(text) if board.key(row[0]) == board.key(name)), None)
 
 
 def find(text, name):
@@ -250,13 +256,35 @@ def check_in(root, fresh=False):
 
 # For the other scripts. A PC that isn't on a list works as always
 
+def heard(root, pc):
+    """What the owner says about this PC, and '' or why that's an older answer. None: it isn't on the list any more."""
+    kept = HOME / "says"
+    try:
+        with at(pc["page"]):
+            page = board.find(root)
+    except SystemExit as problem:  # GitHub is away: go by what the list said last
+        return kept.read_text(encoding="utf-8") if kept.is_file() else "pause", str(problem)
+    row = page and row_of(page["body"], pc["name"])
+    if row:
+        kept.write_text(row[2], encoding="utf-8")
+    return row[2] if row else None, ""
+
+
 def stop(root, new=False):
-    """Why nothing may start on this PC now, or ''. new: a whole new job, which needs half an hour."""
-    pc = me()
+    """Why nothing may start on this PC now, or ''. new: a whole new job, which needs half an hour. Not sure means stop."""
+    try:
+        pc = me()
+    except SystemExit as problem:
+        return str(problem)
     if not pc:
         return ""
-    with at(pc["page"]):
-        says, end = order(find(board.need(root)["body"], pc["name"])[1][2])
+    cell, problem = heard(root, pc)
+    if cell is None:
+        return (f"{pc['name']} isn't on the list of PCs any more. Put it back with pcs.py --add \"{pc['name']}\", "
+                f"or delete {HOME / 'pc.json'} if this PC works without a list.")
+    if problem:
+        print(f"LOOK  Couldn't read the list of PCs, going by what it said last ({cell}): {problem}")
+    says, end = order(cell)
     if says == "off":
         return f"{pc['name']} is off the build list."
     if says == "pause":
@@ -420,7 +448,8 @@ def main():
                 continue
             name = name or pc["name"]
             says = word if not args.until or word != "go" else f"go until {clock(args.until):{TIME}}"
-            board.change(root, by, say(name, says))
+            # A pause or an off always wins. A go stops when the owner said something else at the same moment.
+            board.change(root, by, say(name, says), (lambda text: find(text, name)[1][2]) if word == "go" else None)
             card = cards(root, board.need(root)["number"]).get(board.key(name), (0, {}))[1]
             if word == "go":
                 print(f"{name} may build{says.removeprefix('go')}. Now tell the Lead, so it sends work there. Leave it awake, with T3 Code open.")

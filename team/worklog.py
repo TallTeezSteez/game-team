@@ -167,11 +167,7 @@ def main():
             sys.exit("Like this: worklog.py run build -- Game.cmd quick")
         import pcs
         here = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip() or ".")
-        try:
-            why = pcs.stop(here)
-        except SystemExit as problem:  # GitHub is away: that's no reason to stop a build
-            why = print(f"LOOK  Couldn't read the list of PCs: {problem}")
-        if why:
+        if why := pcs.stop(here):
             sys.exit(f"Not started. {why} Follow \"Wrap up\" in team-second-pc.")
         code = run(sys.argv[2], sys.argv[4:])
         pcs.tick(here)
