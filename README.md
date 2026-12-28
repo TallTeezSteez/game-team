@@ -106,6 +106,14 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 - **The same two keys in every game.** Esc is the pause menu, with [full settings](team/shared/settings.md) from the start. F10 is the developer menu: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest is fitted to the kind of game.
 - **[One launcher](team/shared/launcher.md) for all my games.** Test versions reach my own PCs by themselves. Friends get a version when I say so.
 
+## What changed in 1.13
+
+**[Save Point](savepoint/README.md):** one page over all my games, apps and websites. It shows what waits on me with answers to tap, pull requests, milestones, what's new to try, and the days we built, by project or person. "Go on stream" makes it safe to show. On one PC or a home server, or not at all.
+
+**[Cheat sheet](savepoint/cheat-sheet.html):** game words with moving examples, and GitHub in plain language. Comes with Save Point, or opens by itself.
+
+**[Questions with answers](team/shared/board.md):** the Lead writes the choices beside each question, so I tap instead of type.
+
 ## What changed in 1.12
 
 **[One launcher](team/shared/launcher.md):** every game, also a new one, looks for my launcher and goes into it. Who may play what stays on its admin page.
@@ -116,7 +124,7 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 
 **[Notes app](team/shared/notes-app.md):** the team reads my story where I write it.
 
-**[Progress page](team/shared/showcase.md):** each game keeps a few lines and pictures ready for one page that updates itself, with a side that's safe to show on a stream.
+**[Progress page](team/shared/showcase.md):** each game's board, milestones and pictures are ready for one page that updates itself.
 
 **[Setup from zero](SETUP.md):** for someone who has never used GitHub.
 
@@ -124,7 +132,7 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 
 **[It keeps getting better](team/skills/team-improve/SKILL.md):** snags are written down when they happen, a free script counts what piles up, and once a week the team suggests three changes at most.
 
-**[Your settings](team/shared/my-team.md):** five questions at setup, one page to change later. Each game gets its own look, unless you want your style in all of them.
+**[Your settings](team/shared/my-team.md):** a few questions at setup, one page to change later. Each game gets its own look, unless you want your style in all of them.
 
 **[A building log and a clean-up](team/shared/builds.md):** scripts write down what was slow or failed, and old builds, tests and logs go when you say so.
 
@@ -191,6 +199,7 @@ The installer refreshes its marked section of AGENTS.md and its manifest. It kee
 - `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), menus and settings, platforms, launcher, progress page, notes app, tool list
 - `team/skills/`: the slash commands
 - `team/*.py`: small free helpers: the board, directions, model book, branch check, how the building went, usage left, local model, clean-up, team check
+- `savepoint/`: the progress page and the cheat sheet. Runs from here, never copied into a game
 - `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
 - `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows

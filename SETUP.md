@@ -63,7 +63,7 @@ Making an Unreal game? Install Unreal Engine from the Epic Games Launcher, and B
 ### 4. Put the team in
 Open your AI app in your game's folder and paste this repo's link with "use this team". It shows you what it will add before it does.
 
-### 5. Answer five questions
+### 5. Answer six questions
 Your AI asks these, with a suggestion for each. "You pick" is a fine answer.
 
 | Question | You can say |
@@ -73,6 +73,7 @@ Your AI asks these, with a suggestion for each. "You pick" is a fine answer.
 | How should it talk to you? | **Short**, **teach me** the words as we go, or **everything** |
 | What may it decide alone? | **Small things**, **most things**, or **ask me everything** |
 | May old builds and logs go by themselves? | **Show me the list first** (normal), or **yes** |
+| Want Save Point, one page over all your projects with a cheat sheet? | **Not now** (normal), **on this PC**, or **on my home server** |
 
 The answers are on one page in your game, `.team/my-team.md`. Say "change my settings" whenever you like.
 

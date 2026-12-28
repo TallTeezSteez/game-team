@@ -1,0 +1,185 @@
+import {createServer} from 'node:http';
+import {randomUUID,createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {readAll,key,chat} from './boards.mjs';
+
+const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
+const own=path.resolve(process.env.SAVEPOINT_OWN||root),read=name=>fs.readFileSync(path.join(root,name));
+// snapshot.json and art/ are the owner's own: their projects, a first reading and pictures. Without them the page starts empty.
+export const shipped={zone:process.env.TZ||Intl.DateTimeFormat().resolvedOptions().timeZone,words:[],projects:[],feed:{projects:{}},...(fs.existsSync(path.join(own,'snapshot.json'))?JSON.parse(fs.readFileSync(path.join(own,'snapshot.json'),'utf8')):{})};
+const KINDS=['Games','Apps','Websites and tools'],COLOURS=['#f0a35a','#a98bff','#43c7d9','#6fd08c','#e8d26a','#ff8f8f','#76dfba','#8cbeff'];
+const REPO=/^(?:[A-Za-z0-9-]{1,40}\/)?[A-Za-z0-9._-]{1,100}$/;
+export const link=x=>typeof x==='string'&&x.length<=600&&(/^https:\/\/[^\s"<>]+$/.test(x)||/^drift:\/\/(?:open|search)\?[^\s"<>]+$/.test(x));
+const text=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
+
+export function openStore(file){
+ const db=new DatabaseSync(file);
+ // feed row 1 and the notes belong to the first Savepoint and stay as they are, so going back always works.
+ db.exec(`PRAGMA busy_timeout=4000; PRAGMA journal_mode=WAL;
+ CREATE TABLE IF NOT EXISTS feed(id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY, game TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, archived INTEGER NOT NULL, revision INTEGER NOT NULL, modified TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS answers(id TEXT PRIMARY KEY, project TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, modified TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, data TEXT NOT NULL)`);
+ const row=(table,id,other)=>{const x=db.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);return x?JSON.parse(x.data):structuredClone(other)};
+ const put=(table,id,data)=>db.prepare(`INSERT INTO ${table} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`).run(id,JSON.stringify(data));
+ const store={
+  feed:()=>row('feed',2,shipped.feed),saveFeed:x=>put('feed',2,x),
+  settings:()=>row('settings',1,{words:shipped.words,hidden:[],projects:{}}),saveSettings:x=>put('settings',1,x),
+  projects(){
+   const mine=store.settings().projects,ids=new Set(shipped.projects.map(p=>p.id));
+   return [...shipped.projects.map(p=>({...p,...mine[p.id]})),...Object.entries(mine).filter(([id])=>!ids.has(id)).map(([id,p])=>({...p,id,added:true}))]
+    .filter(p=>!p.removed).sort((a,b)=>KINDS.indexOf(a.kind)-KINDS.indexOf(b.kind))
+  },
+  notes:()=>db.prepare('SELECT * FROM notes ORDER BY modified DESC').all(),
+  answers:()=>Object.fromEntries(db.prepare('SELECT id,answer FROM answers').all().map(x=>[x.id,x.answer])),
+  note(x){
+   if(!store.projects().some(p=>p.id===x?.game)||!['Idea','Decision','Playtest','Question'].includes(x.kind)||!text(x.body,4000)||typeof x.archived!=='boolean')return 400;
+   const vals=[x.game,x.kind,x.body.trim(),Number(x.archived),new Date().toISOString()];
+   if(x.id===undefined){db.prepare('INSERT INTO notes(game,kind,body,archived,modified,id,revision) VALUES (?,?,?,?,?,?,1)').run(...vals,randomUUID());return 201}
+   if(typeof x.id!=='string'||!Number.isSafeInteger(x.revision))return 400;
+   return db.prepare('UPDATE notes SET game=?,kind=?,body=?,archived=?,modified=?,revision=revision+1 WHERE id=? AND revision=?').run(...vals,x.id,x.revision).changes?200:409
+  },
+  answer(x){
+   if(!/^[0-9a-f]{16}$/.test(x?.id)||typeof x.answer!=='string'||x.answer.length>4000)return 400;
+   if(!x.answer.trim()){db.prepare('DELETE FROM answers WHERE id=?').run(x.id);return 200}
+   const ask=questions(store).find(q=>q.id===x.id);if(!ask)return 409;
+   db.prepare('INSERT INTO answers VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET answer=excluded.answer,modified=excluded.modified').run(x.id,ask.project,ask.title,x.answer,new Date().toISOString());return 200
+  },
+  hide(x){
+   if(!/^[0-9a-f]{16}$/.test(x?.id)||typeof x.hidden!=='boolean')return 400;
+   const s=store.settings(),set=new Set(s.hidden);x.hidden?set.add(x.id):set.delete(x.id);s.hidden=[...set].slice(-2000);store.saveSettings(s);return 200
+  },
+  words(x){
+   if(!Array.isArray(x?.words)||x.words.length>200||!x.words.every(w=>text(w,80)))return 400;
+   const s=store.settings();s.words=[...new Set(x.words.map(w=>w.trim()))];store.saveSettings(s);return 200
+  },
+  project(x){
+   const s=store.settings(),known=store.projects().find(p=>p.id===x?.id);
+   if(x?.id===undefined){
+    if(!text(x?.name,60)||!KINDS.includes(x.kind)||!REPO.test(x.repo||'')||/(^|\/)\.+$/.test(x.repo))return 400;
+    if(store.projects().some(p=>p.repo?.toLowerCase()===x.repo.toLowerCase()))return 409;
+    const back=shipped.projects.find(p=>p.repo?.toLowerCase()===x.repo.toLowerCase());
+    // A new project stays off the stream until the owner turns it on.
+    s.projects[back?.id||'p'+key(x.repo.toLowerCase())]={name:x.name.trim(),kind:x.kind,repo:x.repo,line:text(x.line,140)?x.line.trim():'',board:x.kind==='Games',stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
+   }else{
+    if(!known)return 400;
+    const change={};
+    if(typeof x.stream==='boolean')change.stream=x.stream;
+    if(x.removed===true)change.removed=true;
+    if(x.lead!==undefined){if(x.lead!==''&&!chat(x.lead))return 400;change.lead=x.lead}
+    if(x.links!==undefined){if(!Array.isArray(x.links)||x.links.length>12||!x.links.every(l=>text(l?.name,60)&&link(l.url)))return 400;change.links=x.links.map(l=>({name:l.name.trim(),url:l.url}))}
+    if(!Object.keys(change).length)return 400;
+    s.projects[x.id]={...s.projects[x.id],...change};if(change.removed&&known.added)delete s.projects[x.id];
+   }
+   store.saveSettings(s);return 200
+  },
+  close:()=>db.close()
+ };
+ return store
+}
+const idOf=(p,title)=>key(p.id,title);
+const questions=db=>{const f=db.feed();return db.projects().flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};
+
+// Everything the page shows. On stream, hidden things are left out here, so they never reach the browser.
+export function view(db,stream,{preview=false,guest=false,pictures=()=>true}={}){
+ const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
+ const clear=x=>!stream||!words.some(w=>String(x||'').toLowerCase().includes(w));
+ const items=(p,list)=>(list||[]).map(({issue,...x})=>({...x,...(stream?{}:{issue}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail));
+ const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1]));
+ const projects=db.projects().filter(p=>!stream||p.stream!==false).map(p=>{
+  const d=feed.projects[p.id]||{},b=d.board,own=(d.pictures||[]).filter(pictures).map(x=>'/pictures/'+x);
+  const art=(p.pics||[]).map(x=>`/art/${x}.webp`),asks=items(p,b?.asks);
+  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:clear(p.line)?p.line:'',pics:[...own,...art].slice(0,6),saved:d.saved,release:d.release&&clear(d.release.name)?d.release:undefined,days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
+   pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:hidden.has(key(p.id,'pull',String(x.number)))})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
+   changes:pairs(d.changes),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
+   board:b&&{focus:clear(b.focus)?b.focus:'',paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs),done:pairs(b.done),updated:b.updated},
+   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:p.links||[],ok:!!d.ok,problems:d.problems||{}})}
+ });
+ const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));
+ const answers=Object.fromEntries(Object.entries(db.answers()).filter(([id,a])=>shown.has(id)&&(!stream||options.has(id+a))));
+ const known=new Set(shipped.projects.map(p=>p.repo).concat(db.projects().map(p=>p.repo)).filter(Boolean).map(x=>x.toLowerCase()));
+ const gone=new Set(shipped.projects.filter(p=>p.repo&&!db.projects().some(x=>x.id===p.id)).map(p=>p.repo.toLowerCase()));
+ return {stream,guest,preview,checked:feed.checked,every:EVERY,zone:shipped.zone,projects,answers,
+  ...(stream?{}:{me:owner,words:set.words,notes:db.notes(),others:(feed.others||[]).filter(x=>!known.has(x.toLowerCase())||gone.has(x.toLowerCase()))})}
+}
+const TYPES={'.webp':'image/webp','.jpg':'image/jpeg'};
+// local: only this PC, no sign-in. viewers: other sign-ins that get the stream page and can't change anything.
+export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,connect}){
+ if(!preview&&!local&&(!owner||!url||!/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/.test(url)))throw Error('Configure the private URL and owner first.');
+ const page=read('template.html'),app=read('app.js'),sheet=fs.existsSync(path.join(root,'cheat-sheet.html'))?read('cheat-sheet.html'):null;
+ const hash=sheet&&[...sheet.toString().matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
+ const art=new Set(fs.existsSync(path.join(own,'art'))?fs.readdirSync(path.join(own,'art')):[]),folder=path.join(dir,'pictures');
+ const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project'};
+ return async(req,res)=>{
+  function reply(status=200,data={},type='application/json; charset=utf-8',script="'self'",cache='private, no-store'){
+   res.writeHead(status,{'Content-Type':type,'Cache-Control':cache,'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',
+   'Content-Security-Policy':`default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`});
+   res.end(typeof data==='string'||Buffer.isBuffer(data)?data:JSON.stringify(data))
+  }
+  try{
+   if(req.socket.remoteAddress!=='127.0.0.1')return reply(403);
+   const who=req.headers['tailscale-user-login']?.toLowerCase(),alone=preview||local;
+   if(alone&&req.headers.host!=='127.0.0.1:'+PORT)return reply(403);
+   const guest=!alone&&who!==owner.toLowerCase();
+   if(guest&&(!who||!viewers.some(v=>v.toLowerCase()===who)))return reply(403);
+   if(req.headers.origin&&req.headers.origin!==url)return reply(403);
+   const at=req.url.split('?')[0];
+   if(req.method==='GET'){
+    if(at==='/')return reply(200,page,'text/html; charset=utf-8');
+    if(at==='/app.js')return reply(200,app,'text/javascript; charset=utf-8');
+    if(at==='/cheat-sheet'&&sheet)return reply(200,sheet,'text/html; charset=utf-8',hash);
+    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,pictures:x=>fs.existsSync(path.join(folder,x))}));
+    const [,where,name]=at.match(/^\/(art|pictures)\/([a-z0-9-]+\.(?:webp|jpg))$/)||[];
+    if(where==='art'&&art.has(name))return reply(200,fs.readFileSync(path.join(own,'art',name)),TYPES[path.extname(name)],undefined,'private, max-age=86400');
+    if(where==='pictures'&&fs.existsSync(path.join(folder,name)))return reply(200,fs.readFileSync(path.join(folder,name)),TYPES[path.extname(name)],undefined,'private, max-age=86400');
+    return reply(404)
+   }
+   const action=at.slice(5);if(guest)return reply(403);
+   if(req.method!=='POST'||!at.startsWith('/api/')||!(Object.hasOwn(writes,action)||action==='connect'))return reply(405);
+   if(req.headers.origin!==url||req.headers['content-type']!=='application/json'||req.headers['x-savepoint']!==action)return reply(403);
+   let body='';req.setEncoding('utf8');
+   for await(const chunk of req){body+=chunk;if(body.length>24576)return reply(413)}
+   try{body=JSON.parse(body)}catch{return reply(400)}
+   if(action==='connect'){
+    if(preview||!connect)return reply(403);
+    if(typeof body?.token!=='string'||!/^github_pat_[A-Za-z0-9_]{30,240}$/.test(body.token))return reply(400);
+    return reply(await connect(body.token))
+   }
+   return reply(db[writes[action]](body))
+  }catch(e){console.error('Request failed:',e.message);return res.headersSent?res.end():reply(500)}
+ }
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ const preview=process.argv.includes('--preview'),local=process.argv.includes('--local');
+ const dir=path.resolve(process.env.SAVEPOINT_DATA||path.join(root,preview?'preview-data':'data'));
+ fs.mkdirSync(path.join(dir,'pictures'),{recursive:true,mode:0o700});
+ const config=preview||local?{url:'http://127.0.0.1:'+PORT,owner:''}:JSON.parse(fs.readFileSync(path.join(dir,'settings.json'),'utf8').replace(/^\uFEFF/,''));
+ const db=openStore(path.join(dir,'savepoint.db')),file=path.join(dir,'github.token');
+ const savePicture=(name,data)=>fs.writeFileSync(path.join(dir,'pictures',name),data);
+ const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,savePicture});
+ let generation=0,busy=false,timer;
+ async function connect(token){
+  if(busy)return 409;busy=true;
+  try{
+   const old=db.feed();for(const p of Object.values(old.projects))p.complete=false;
+   const data=await fresh(token,old);
+   if(!Object.values(data.projects).some(x=>x.ok))return 422;
+   const tmp=path.join(dir,randomUUID()+'.tmp');fs.writeFileSync(tmp,token,{mode:0o600,flag:'wx'});fs.renameSync(tmp,file);
+   generation++;db.saveFeed(data);return 200
+  }finally{busy=false}
+ }
+ async function refresh(){
+  clearTimeout(timer);
+  try{
+   const mine=generation,token=fs.existsSync(file)?fs.readFileSync(file,'utf8').trim():'';
+   if(token&&!preview){const data=await fresh(token,db.feed());if(generation===mine)db.saveFeed(data);
+    console.log(data.checked,Object.entries(data.projects).map(([k,d])=>k+' '+(d.ok?Object.entries(d.problems).map(x=>x.join(':')).join(',')||'ok':d.problems.repo)).join(' | '))}
+  }catch(e){console.error('Refresh failed, keeping the saved data:',e.message)}
+  timer=setTimeout(refresh,EVERY);timer.unref()
+ }
+ const server=createServer({requestTimeout:15000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,dir,preview,local,connect}));
+ server.listen(PORT,'127.0.0.1',()=>{console.log('Savepoint is listening on loopback. Open '+config.url);refresh()});
+}

@@ -10,6 +10,7 @@ How the owner wants the team to work in this game. Change a word under "Yours", 
 | Decide for me | small things | small things, most things, ask me everything | What the team decides by itself and tells you afterwards. "Ask first" in `.team/rules.md` always holds |
 | Jobs at once | 3 | 1 to 3 | A swarm is separate: you ask for it each time |
 | Folders | keep mine | keep mine, developer folder | One tidy place for all your projects (`.team/folders.md`) |
+| Progress page | none | none, this PC, home server | Save Point: one page over all your projects, with the cheat sheet (`.team/showcase.md`) |
 | Clean up by itself | list only | list only, yes | Asked again for each game, never copied from another. "Yes": each sent build clears the old ones, old test runs and old logs, in every work copy on that PC |
 | Saves in old builds | keep | keep, clear | "Keep": an old build or test with saved games in it stays, and the list says so. "Clear": it goes like the rest. The game's own `Saved/SaveGames` is never touched. Not copied from another game either |
 | Build folders | Saved | folders in `Saved`, with commas | Where this game keeps its `Builds`, `Releases`, `Friends`, `Delivery` and `Runs`. The clean-up looks nowhere else |

@@ -19,6 +19,7 @@ SETTINGS = {
     "Decide for me": ("small things", ("small things", "most things", "ask me everything")),
     "Jobs at once": ("3", (1, 3)),
     "Folders": ("keep mine", ("keep mine", "developer folder")),
+    "Progress page": ("none", ("none", "this pc", "home server")),
     "Clean up by itself": ("list only", ("list only", "yes")),
     "Saves in old builds": ("keep", ("keep", "clear")),
     "Build folders": ("Saved", None),

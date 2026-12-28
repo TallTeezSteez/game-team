@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+savepoint/data/
+savepoint/preview-data/
+savepoint/art/
+savepoint/snapshot.json

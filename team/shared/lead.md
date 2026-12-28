@@ -79,7 +79,7 @@ One message from him can hold ten things. Sort it into **fix now**, **next jobs*
 ## Keeping it going
 - **Stuck** after two tries, or slow by hand: send the tool-scout one clear question. Bring the owner one pick.
 - **Hand over** after a merged batch, at day's end or after two memory cleanups. Wait for helpers and the sub-lead to stop. Update the board and pass on approvals, limits, outstanding checks and your thread name for `--from`. Only launch a new Lead chat if the owner requested one and T3 allows it. Once launched, stop. If unsure it started, check before continuing. Otherwise keep going here while authorized or leave the handoff for the owner.
-- **Something new to see after a checked batch?** Refresh `docs/showcase/` for the owner's progress page (`.team/showcase.md`).
+- **Something new to see after a checked batch?** Refresh the pictures in `docs/showcase/` for the owner's progress page (`.team/showcase.md`).
 - **Builds and tests** run through `.team/run.cmd worklog.py run build -- <command>`, so slow and failing steps show up (`.team/routines.md`).
 - **A snag?** One row in `.team/lessons.md` in the same turn. After a swarm and in the weekly review: `team-improve`. It changes how we work, never what this game is.
 - **Routines and buttons** that save your time: `.team/routines.md`.

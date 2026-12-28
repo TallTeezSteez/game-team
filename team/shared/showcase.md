@@ -1,28 +1,24 @@
-# The progress page
+# Save Point, the progress page
 
-The owner can have one good-looking page that shows the progress of every game, app and website they make, for themselves and for people watching a stream. It reads each game's board and showcase folder by itself. **Nobody types progress into it,** and it never replaces the board.
+One page over every game, app and website the owner makes, like a game's load screen. The code is in the game-team repo, folder `savepoint/`, with its own README. It comes with the cheat sheet: game words with examples, and GitHub in plain language. It's a choice, made at setup or later (`Progress page` in `.team/my-team.md`).
 
-## What each game keeps ready
-- **The board** (`.team/board.md`), with its headings unchanged, because the page reads them.
-- **`docs/showcase/now.md`**, written for viewers, 60 words at most: `Working on:`, `New:`, `Next:`, one sentence each. No spoilers unless the owner says so.
-- **Up to three pictures** beside it, JPG, 1920 wide, under 500 KB, newest first: `1.jpg`, `2.jpg`, `3.jpg`, each with one line in `now.md`. Taken in the game, or marked "concept art". Keep them out of Git LFS, so a page can load them: put `docs/showcase/*.jpg -filter -diff -merge` last in `.gitattributes`.
+**Nobody types progress into it,** and it never replaces the board. It reads GitHub with a key that can only read, which the owner makes and enters.
 
-- **`docs/showcase/story.md`**, if the owner wants the story on it: `Safe:` for what anybody may know, `Spoilers:` for the rest. The owner decides what is safe.
+## What it takes from each game
+- **The board** (`.team/board.md`): goal, questions, jobs and what's done. Keep its headings unchanged.
+- **`docs/milestones.md`:** the table with `Milestone`, `You can` and `State`. A state that starts with "Done" counts.
+- **`Launcher/whats-new.txt`:** what's new to try, one `Name | what to do` per line.
+- **`docs/showcase/`:** up to three pictures, `1.jpg` to `3.jpg`, newest first, 1920 wide, under 500 KB. Taken in the game, or concept art the owner approved. Keep them out of Git LFS: put `docs/showcase/*.jpg -filter -diff -merge` last in `.gitattributes`. The Lead refreshes them when a checked batch changes something you can see.
+- **Pull requests:** the ones that aren't drafts show as waiting for the owner. Give them a title a player would understand.
 
-The Lead refreshes the folder when a checked batch changes something you can see. Nothing to show? Leave it.
+## Write the board so the page works well
+- **A question with its answers:** `--ask "Keep the barn lines? They belong to the opening. Answers: Keep them / Change them"`. First the question, then one line of why. Up to four answers.
+- **A link to the Lead's chat:** a line `Lead chat: <link>` above Goal, when your app can copy a link to the chat (T3 Code: Copy link in the thread's menu). The answer button then opens the right chat. A new Lead replaces it.
+- **`(spoiler)` or `(private)`** in a question or job keeps it off the stream.
 
-## Two views
-| For the owner | For viewers |
-|---|---|
-| Goal and steps, doing now, next, done, and **what's waiting on them**, over all games | The picture, the lines from `now.md`, and how many goal steps are done |
-| Behind the owner's own sign-in, at home | On a stream, or as a saved copy |
+## On a stream
+The owner shows the same page with "Go on stream" on. Boards are plain words anyway: no keys, addresses or people's private things. Not sure whether something gives the story away? Mark it `(spoiler)`.
 
-- **The viewer side takes only `now.md`, its pictures and the count of steps.** Never raw board rows: those hold names, PCs, branches and plans.
-- **Spoilers are off** each time the viewer side opens, and turning them on takes a second click. A spoiler never sits hidden in the page's code while it's off.
-- Real pictures and real counts only. No made-up percentages or dates. Old news shows its date.
-- An answer the owner types there is a draft until it's on the board (`--answered`).
+Answers the owner taps are a draft until the Lead puts them on the board (`--answered`).
 
-## Before building one
-Ask whether the owner has a page already, and add the game to it. It reads GitHub with a key that can only read, that the owner makes and enters. A new project is one line in its list: name, kind (game, app, website), colour, repo. An app without a board can show its latest merged pull requests and release, in plain words.
-
-Keep it apart from the owner's private to-do app. That one holds family, work and people; this one is made to be shown. A link from one to the other is enough.
+Keep the page apart from a private to-do app: that one holds family, work and people. A new game joins under Settings on the page. An owner who has a progress page already keeps that one.

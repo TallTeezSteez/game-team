@@ -25,6 +25,7 @@ Ask them as cards or one short message, with your pick for each, and "you pick" 
 3. **Answers:** short, or do you want to learn the words and the why as we go?
 4. **Decisions:** what may the team decide by itself?
 5. **Clean-up:** may old builds, test pictures and logs go by themselves after each new build, or do you want to see the list first?
+6. **Save Point:** want one page that shows all your projects, what waits for you and a cheat sheet of game words? On this PC, on a home server, or not now? (`savepoint/README.md` in the game-team repo. One page for all games: have it already? Add this game to it.)
 
 The rest of that page has normal values that suit most people. Say that it's there, and that "change my settings" is enough to come back to it.
 

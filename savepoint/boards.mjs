@@ -1,0 +1,140 @@
+// Reads GitHub, never writes to it. Never downloads or runs game code.
+import {createHash} from 'node:crypto';
+export const key=(...x)=>createHash('sha256').update(x.join('\n')).digest('hex').slice(0,16);
+
+// Board text in plain words: no links, issue numbers, code, commit names or folders of a PC.
+export function plain(v,issues=false){
+ return String(v).replace(/\(?`?docs\/milestones\.md`?\)?/g,'the milestones page').replace(/!?\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,'').replace(/\*\*|`/g,'')
+ .replace(/\b[A-Za-z]:[\\/]\S+/g,'')
+ .replace(/\(\s*(?:[Ss]ee\s+)?#\d+(?:\s*(?:,|and|&)\s*#\d+)*\s*\)/g,'').replace(/#(\d+)\b/g,issues?'issue $1':'#$1').replace(/,?\s*\b(?:in|see|at|on|with)\s+#\d+(?:\s*(?:,|and|&)\s*#\d+)*/gi,'').replace(/#\d+\b/g,'')
+ .replace(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/g,'').replace(/\(\s*[,;]*\s*\)/g,'')
+ .replace(/\s+/g,' ').replace(/\s+([.,;:?!)])/g,'$1').replace(/,{2,}/g,',').replace(/, (and,? )(?=and\b)/g,' ').replace(/^[\s.,;:|]+/,'').trim().slice(0,650)
+}
+const none=x=>!x||/^(none|nothing|no questions|no decisions|n\/a)( yet| for now| right now)?\.?$/i.test(x);
+function rows(part){
+ const lines=part.split('\n').map(x=>x.trim()).filter(x=>x.startsWith('|'));
+ if(lines.length<2||!lines[1].includes('---'))return [];
+ return lines.slice(2).map(x=>x.replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(c=>c.trim()))
+}
+const jobName=x=>plain(x.replace(/^\*{0,2}\d{3}[A-Z]?\*{0,2}\s+/,''));
+
+// "Keep the barn lines? They belong to the opening. Answers: Keep them / Change them"
+export function parseAsk(raw){
+ const issue=Number(String(raw).match(/#(\d+)\b/)?.[1])||undefined;
+ let text=plain(raw,true),answers=text.match(/\s*Answers:\s*(.+?)\.?$/i);
+ const secret=/\((?:spoiler|private)\)/i.test(text);
+ if(answers)text=text.slice(0,answers.index);
+ text=text.replace(/\s*\((?:spoiler|private)\)/ig,'').trim();
+ const parts=text.split(/(?<=[.?!])\s+(?=[A-Z"“0-9])/),at=Math.max(0,parts.findIndex(x=>x.endsWith('?')));
+ const title=parts[at]||text,detail=parts.filter((_,i)=>i!==at).join(' ');
+ const open=/^(how|what|which|when|where|who|why)\b/i.test(title)||(/\bor\b/i.test(title)&&!/\byes or no\b/i.test(title)&&!/^(is|are|do|does|should|can|may|yes|resume|keep|start|send)\b/i.test(title));
+ const options=answers?answers[1].split(/\s+\/\s+/).map(x=>x.trim()).filter(Boolean).slice(0,4):open?[]:title.endsWith('?')?['Yes','No']:['Yes, go','Not yet'];
+ return {title,detail,options:[...options,...(answers?[]:['You pick'])],secret,...(issue&&{issue})}
+}
+// A T3 Code thread link, as its "Copy thread" gives it.
+export const chat=x=>/^https:\/\/app\.t3\.codes\/(?:threads\/)?[\w.~%-]+\/[\w.~%-]+$/.test(x||'')?x:undefined;
+export function parseBoard(raw){
+ const s={};let at='';
+ for(const line of raw.replaceAll('\r','').split('\n')){
+  if(line.startsWith('## ')){at=line.slice(3).trim().toLowerCase().replace(/^waiting on .+$/,'waiting');if(Object.hasOwn(s,at))throw Error('format');s[at]=''}
+  else if(at)s[at]+=line+'\n'
+ }
+ for(const k of ['goal','waiting','doing now','next','done'])if(!Object.hasOwn(s,k))throw Error('format');
+ const goal=s.goal.replaceAll('**',''),list=(part,re)=>[...part.matchAll(re)].map(m=>m[1]).filter(x=>!none(plain(x)));
+ const focus=plain(goal.match(/^goal for now:\s*(.+)/im)?.[1]||goal.trim().split('\n')[0]);
+ const note=s['doing now'].split('\n').filter(x=>x.trim()&&!x.trim().startsWith('|')).join(' ').slice(0,160);
+ // The Lead may put a link to its own chat on the board, so an answer goes to the right place.
+ const lead=chat(raw.match(/^Lead chat:\s*<?(https:\/\/\S+?)>?\s*$/im)?.[1]);
+ return {focus,...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
+  steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2])})),
+  asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(parseAsk),
+  jobs:rows(s['doing now']).filter(r=>!none(plain(r[0]))).map(r=>({title:jobName(r[0]),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:/\((?:spoiler|private)\)/i.test(r[0])})),
+  next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
+  done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[jobName(r[1]),plain(r[0])])}
+}
+export const parseMilestones=raw=>{
+ const lines=raw.split(/^## /m)[0],head=lines.split('\n').find(x=>x.trim().startsWith('|'))||'',state=head.split('|').map(x=>x.trim().toLowerCase()).indexOf('state')-1;
+ return rows(lines).filter(r=>/^\**\d+/.test(r[0])&&r[1]).map(r=>({title:plain(r[1]),can:plain(r[2]||''),done:state>0&&/^done\b/i.test(plain(r[state]||''))}))
+};
+export const parseNews=raw=>raw.split('\n').map(x=>x.split('|').map(plain)).filter(x=>x.length>1&&x[0]&&x[1]).slice(0,4).map(x=>x.slice(0,2));
+const changeName=x=>plain(x.split('\n')[0]).replace(/^(feat|fix|chore|docs|refactor|style|perf|test|build|ci)(\([^)]*\))?!?:\s*/i,'').replace(/^./,c=>c.toUpperCase());
+export const day=(when,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(when));
+
+export function reader(token,request=fetch){
+ return async(path,kind='json')=>{
+  if(!token)throw Error('setup');
+  let r;
+  try{r=await request('https://api.github.com'+path,{method:'GET',redirect:kind==='file'||kind==='text'?'error':'follow',signal:AbortSignal.timeout(12000),
+   headers:{Authorization:'Bearer '+token,Accept:kind==='json'||kind==='page'?'application/vnd.github+json':'application/vnd.github.raw','User-Agent':'progress-page'}})}
+  catch{throw Error('network')}
+  if(!r.ok)throw Error(r.status===404?'missing':r.status===429||r.headers?.get('x-ratelimit-remaining')==='0'?'busy':[401,403].includes(r.status)?'access':'network');
+  if(kind==='page')return {list:await r.json(),next:r.headers?.get('link')?.match(/<https:\/\/api\.github\.com([^>]+)>;\s*rel="next"/)?.[1]};
+  return kind==='json'?r.json():kind==='text'?r.text():Buffer.from(await r.arrayBuffer())
+ }
+}
+// One project. What can't be read keeps its last good copy, and says why.
+export async function readProject(p,old={},get,{zone,owner,savePicture}){
+ const base=`/repos/${p.repo?.includes('/')?p.repo:owner+'/'+p.repo}`,now={...old,problems:{}};
+ if(!p.repo)return {...now,ok:false,problems:{repo:'none'}};
+ let repo;
+ try{repo=await get(base)}catch(e){return {...now,ok:false,problems:{repo:e.message}}}
+ now.ok=true;now.saved=repo.pushed_at;now.read=new Date().toISOString();
+ const from=day(Date.now()-40*864e5,zone),people=Object.fromEntries(Object.entries(old.people||{}).map(([k,v])=>[k,new Set(v)])),add=(who,t)=>(people[who]??=new Set()).add(day(t,zone));
+ const part=async(name,fn)=>{try{now[name]=await fn()}catch(e){if(e.message==='missing'){delete now[name]}else now.problems[name]=e.message}};
+ const jobs=[];
+ if(p.board)jobs.push(part('board',async()=>{
+  const isBoard=x=>x&&!x.pull_request&&x.state==='open'&&x.title?.startsWith('BOARD |');let issue;
+  if(Number.isSafeInteger(old.board?.issue))try{const x=await get(`${base}/issues/${old.board.issue}`);if(isBoard(x))issue=x}catch(e){if(e.message!=='missing')throw e}
+  for(let page=1;!issue&&page<=10;page++){const x=await get(`${base}/issues?state=open&per_page=100&page=${page}`);issue=x.find(isBoard);if(x.length<100)break}
+  if(!issue)throw Error('board');
+  return {...parseBoard(issue.body||''),issue:issue.number,updated:issue.updated_at}
+ }));
+ // Finished and waiting for a look. Drafts are still being worked on.
+ jobs.push(part('pulls',async()=>(await get(`${base}/pulls?state=open&per_page=50`)).filter(x=>!x.draft).map(x=>({number:x.number,title:changeName(x.title),since:x.created_at,who:x.user?.login}))));
+ // The rest only changes when something is saved to GitHub.
+ if(old.saved!==repo.pushed_at||!old.complete){
+  if(p.board){
+   jobs.push(part('milestones',async()=>parseMilestones(await get(`${base}/contents/docs/milestones.md`,'text'))));
+   jobs.push(part('news',async()=>parseNews(await get(`${base}/contents/Launcher/whats-new.txt`,'text'))));
+  }
+  jobs.push(part('changes',async()=>{
+   const pulls=(await get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=20`)).filter(x=>x.merged_at).map(x=>[changeName(x.title),x.merged_at]);
+   const list=pulls.length?pulls:(await get(`${base}/commits?per_page=6`)).filter(x=>x.parents.length<2).map(x=>[changeName(x.commit.message),x.commit.committer.date]);
+   return list.sort((a,b)=>b[1].localeCompare(a[1])).slice(0,12)
+  }));
+  jobs.push(part('release',async()=>{const x=(await get(`${base}/releases?per_page=5`)).find(x=>!x.draft&&x.published_at);return x?{name:plain(x.name||x.tag_name),when:x.published_at}:undefined}));
+  // Who saved something, on which day, on any branch. Only what came after the last reading.
+  jobs.push(part('activity',async()=>{
+   const stop=old.activity||new Date(Date.now()-15*864e5).toISOString();let next=`${base}/activity?time_period=month&per_page=100`,newest=stop;
+   for(let page=0;next&&page<20;page++){
+    const x=await get(next,'page');
+    for(const a of x.list){if(a.timestamp>newest)newest=a.timestamp;if(a.timestamp>stop&&a.actor?.login&&a.activity_type!=='branch_deletion')add(a.actor.login,a.timestamp)}
+    next=x.list.some(a=>a.timestamp<=stop)?null:x.next
+   }
+   return newest
+  }));
+  if(savePicture)jobs.push(part('pictures',async()=>{
+   const files=(await get(`${base}/contents/docs/showcase`)).filter(x=>x.type==='file'&&/^[1-3]\.jpg$/.test(x.name)&&x.size<1500000).sort((a,b)=>a.name.localeCompare(b.name));
+   const out=[];
+   for(const f of files){const name=`${p.id}-${f.sha.slice(0,12)}.jpg`;if(!(old.pictures||[]).includes(name)){const data=await get(`${base}/contents/docs/showcase/${f.name}`,'file');if(data[0]!==0xff||data[1]!==0xd8)continue;savePicture(name,data)}out.push(name)}
+   return out
+  }));
+ }
+ await Promise.all(jobs);
+ if(now.problems.activity&&repo.pushed_at)add(owner,repo.pushed_at);
+ // How long a question waits: the day this page first saw it.
+ const was=new Map((old.board?.asks||[]).map(a=>[a.title,a.since]));now.board?.asks.forEach(a=>{a.since??=was.get(a.title)||new Date().toISOString()});
+ now.complete=!Object.keys(now.problems).some(x=>x!=='board');
+ now.people=Object.fromEntries(Object.entries(people).map(([k,v])=>[k,[...v].filter(x=>x>=from).sort()]).filter(([,v])=>v.length));
+
+ return now
+}
+export async function readAll(projects,feed,token,options,request=fetch){
+ const get=reader(token,request),out={};let owner=options.owner||feed.owner;
+ if(!owner)try{owner=(await get('/user')).login}catch{}
+ options={...options,owner};
+ await Promise.all(projects.map(async p=>{out[p.id]=await readProject(p,feed.projects?.[p.id],get,options)}));
+ let others=feed.others||[];
+ try{others=(await get('/user/repos?affiliation=owner&sort=pushed&per_page=100')).filter(x=>!x.archived&&!x.fork).map(x=>x.name).slice(0,100)}catch{}
+ return {checked:new Date().toISOString(),owner,projects:out,others}
+}
