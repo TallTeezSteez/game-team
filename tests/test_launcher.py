@@ -77,9 +77,12 @@ class Command(unittest.TestCase):
         self.mine, self.home = self.root / "mine", self.root / "shared" / "River"
         (self.root / "shared").mkdir()
 
+    def typed(self, *words):
+        """What a person types, as Python code that uses the made-up packer."""
+        return f"import launcher, sys; launcher.Mine.packer = lambda self: [sys.executable, {str(self.root / 'packer.py')!r}]; sys.argv[1:] = {list(map(str, words))!r}; launcher.main()"
+
     def run_(self, *words, game=None, wrong=None):
-        code = f"import launcher, sys; launcher.Mine.packer = lambda self: [sys.executable, {str(self.root / 'packer.py')!r}]; sys.argv[1:] = {list(map(str, words))!r}; launcher.main()"
-        done = subprocess.run([sys.executable, "-c", code], cwd=game or self.root, env={**self.env, "PYTHONPATH": str(KIT)}, capture_output=True, text=True, encoding="utf-8")
+        done = subprocess.run([sys.executable, "-c", self.typed(*words)], cwd=game or self.root, env={**self.env, "PYTHONPATH": str(KIT)}, capture_output=True, text=True, encoding="utf-8")
         if wrong:
             self.assertNotEqual(0, done.returncode, done.stdout)
             self.assertIn(wrong, done.stderr)
@@ -284,7 +287,7 @@ class Command(unittest.TestCase):
 if not pathlib.Path({str(note)!r}).exists():
     pathlib.Path({str(note)!r}).touch()
     pathlib.Path({str(folder / 'launcher.json')!r}).write_text({json.dumps(told)!r})
-    code = "import launcher, sys; launcher.Mine.packer = lambda self: [sys.executable, {str(self.root / 'packer.py')!r}]; sys.argv[1:] = ['test', 'done', '--build', '{NEXT}']; launcher.main()"
+    code = {self.typed('test', 'done', '--build', NEXT)!r}
     subprocess.run([sys.executable, "-c", code], cwd={str(folder)!r}, check=True, stdout=subprocess.DEVNULL)
 """ + PACKER)
                 self.assertIn("5.00 USD", self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder))
@@ -299,7 +302,7 @@ if not pathlib.Path({str(note)!r}).exists():
         (self.root / "packer.py").write_text(f"""import pathlib, subprocess, sys
 if not pathlib.Path({str(note)!r}).exists():
     pathlib.Path({str(note)!r}).touch()
-    code = "import launcher, sys; launcher.Mine.packer = lambda self: [sys.executable, {str(self.root / 'packer.py')!r}]; sys.argv[1:] = ['official', 'done', '--number', '1.1', '--build', '{NEXT}']; launcher.main()"
+    code = {self.typed('official', 'done', '--number', '1.1', '--build', NEXT)!r}
     subprocess.run([sys.executable, "-c", code], cwd={str(folder)!r}, check=True, stdout=subprocess.DEVNULL)
 """ + PACKER)
         self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder, wrong="came out meanwhile")
