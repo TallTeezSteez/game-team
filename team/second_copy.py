@@ -39,12 +39,21 @@ KEYS = re.compile(r"(?i)^[._](env|npmrc|yarnrc|pypirc|netrc|pgpass|my\.cnf|git-c
 KEY_FOLDERS = {".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".gcloud"}
 # Only in names that aren't art: a secret door is fine. "keys.json" and "ApiKey.txt", not "keyframes.json" or "monkey.txt"
 WORDS = re.compile(r"(?i)secret|passw|credential|token|service.?account|(api|access|private|signing|auth).?keys?|(?<![a-z])keys?(?![a-z])")
-NAMED = r"[\w.-]*(?:(?:api|access|secret|private|auth|signing|client)[_-]?(?:key|token|secret)|passw(?:or)?d|credentials?|token|secret)"
-INSIDE = re.compile(precheck.SECRET.pattern + r"|_authToken\s*=|\bglpat-[\w-]{16,}|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}"
-                    # "api_key": "..." in any settings file, and API_KEY=... on a line of its own. Not a key that code only looks up
-                    rf"|(?i:[\"']?{NAMED}[\"']?\s*[:=]\s*[\"'][^\s\"'{{}}$<>]{{8,}}[\"'])|(?i:[\"']auth[\"']\s*:\s*[\"'][\w+/=]{{8,}}[\"'])"
-                    rf"|(?im:^[ \t]*(?:export[ \t]+)?{NAMED}[ \t]*[:=][ \t]*[\w+/=.-]{{16,}}[ \t]*\r?$)")
+# Keys that show by themselves. Every repeat in here has an end or can't start twice, so a long file takes no longer than its length
+INSIDE = re.compile(precheck.SECRET.pattern + r"|_authToken\s{0,9}=|\bglpat-[\w-]{16}|\bxox[a-z]-[\w-]{10}|\bAIza[\w-]{30}"
+                    r"|(?i:\bbearer[ \t]{1,9}[\w.~+/-]{12})|://[^\s/:@\"'<>]{0,64}:[^\s/@\"'<>$({]{1,128}@"
+                    r"|(?i:[\"']auth[\"']\s{0,9}:\s{0,9}[\"'][\w+/=]{8})")
+# "api_key": "...", ClientSecret=..., password: ... The value is looked at by gives_away()
+NAMED = re.compile(r"(?i)(?P<word>(?:api|access|secret|private|auth|signing|client|encryption|license)[_-]?(?:keys?|tokens?|secrets?)|passw(?:or)?d|passphrase"
+                   r"|credentials?|(?P<weak>token|secret))(?:[_-]?\d{1,4}|[_-](?:prod|live|dev|test|main|value|id))?"
+                   r"(?:\\?[\"'`]|\*\*)?(?:\s{0,9}[:=]\s{0,9}(?:\*\*[ \t]{0,3})?[\[(]?\s{0,9}|>|[\"']?\s{1,9}value\s{0,3}=\s{0,3})")
+# What isn't a key yet: a place where one is filled in, or nothing
+EMPTY = re.compile(r"(?i)\$\{\{.*\}\}|\$\{[^{}]*\}|\{\{.*\}\}|\{[\w.]*\}|<[^<>]*>|%\w+%|\*+|\.{3}|null|none|nil|true|false|yes|no|undefined|~|[{\[(]*|")
+CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".cs", ".cpp", ".cc", ".c", ".h", ".hpp", ".inl", ".java", ".kt", ".go", ".rs", ".lua",
+        ".rb", ".php", ".swift", ".gd", ".ps1", ".psm1", ".usf", ".ush", ".hlsl", ".glsl", ".css", ".html"}
+PROSE = {".md", ".txt", ".rst"}
 Found = namedtuple("Found", "path place bytes when")  # place: where it goes in the second copy. when: as exact as the disk has it
+LOOK_IN = 8 << 20  # a settings file is never bigger
 RECORD = ".second-copy.json"  # a name of our own. Anything else that has it is left alone
 
 
@@ -72,7 +81,43 @@ def private(path, size):
         return True
     if path.suffix.lower() in ART - {".md", ".docx"}:
         return False
-    return bool(WORDS.search(path.name)) or size <= 1 << 20 and bool(INSIDE.search(path.read_bytes().decode("utf-8", "replace").replace("\0", "")))
+    if WORDS.search(path.name):
+        return True
+    return size <= LOOK_IN and gives_away(path.read_bytes().decode("utf-8", "replace").replace("\0", ""), path.suffix.lower())
+
+
+def gives_away(text, kind=""):
+    """Is there a key or password in this text? kind: the file's ending. In code only what stands in quotes, or alone on its line, is one."""
+    if INSIDE.search(text):
+        return True
+    for hit in NAMED.finditer(text):
+        rest = text[hit.end():hit.end() + 400]
+        quoted = re.match(r"""\\?(["'`])((?:(?!\\?\1).){0,398})""", rest, re.S)
+        weak = hit["weak"] and not re.search(r"[A-Za-z0-9][_-]?$", text[max(0, hit.start() - 2):hit.start()])  # just "token", not "myToken"
+        if quoted:
+            value = quoted[2].strip()
+            if not EMPTY.fullmatch(value) and not (weak and re.search(r"\s", value)):  # "secret": "The well is deep" is a story
+                return True
+            continue
+        if re.search(r"[\r\n]", hit[0]):  # nothing on its own line
+            continue
+        value = re.split(r"[\r\n]|<|[ \t][#;]|[,;}\])]*[ \t]*(?:[\r\n]|$)", rest, maxsplit=1)[0].strip().strip("*`").strip()
+        if EMPTY.fullmatch(value):
+            continue
+        if kind in CODE:  # Token = ReadToken() only looks it up
+            before = text[max(0, hit.start() - 200):hit.start()]
+            alone = re.fullmatch(r"[ \t]*(?:export[ \t]+)?[\w.-]*", re.split(r"[\r\n]", before)[-1])
+            if alone and re.fullmatch(r"[\w+/=-]{16,}", value) and re.search(r"\d", value):
+                return True
+        elif value.isdigit():
+            if hit["word"].lower().startswith("pass"):
+                return True
+        elif kind in PROSE:
+            if not re.search(r"\s", value) and len(value) > 3 and (not hit["weak"] or re.search(r"\d", value)):
+                return True
+        elif not (weak and re.search(r"\s", value)):
+            return True
+    return False
 
 
 def add(found, left, path, place):

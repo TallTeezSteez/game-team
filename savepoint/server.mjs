@@ -88,11 +88,20 @@ export function openStore(file){
 // Something hidden stays hidden under a new title. With an issue it's known by that. Without one, whatever is new on that list stays hidden
 // too until the owner shows it: rather one too many than a secret on stream.
 export function carry(set,projects,was,now){
- const hidden=new Set(set.hidden),before=hidden.size;
- for(const p of projects)for(const part of ['jobs','asks']){
-  const old=was.projects?.[p.id]?.board?.[part]||[],fresh=now.projects?.[p.id]?.board?.[part]||[],names=list=>new Set(list.map(x=>x.title));
-  const left=names(fresh),there=names(old),gone=old.filter(x=>!left.has(x.title)&&(hidden.has(idOf(p,x.title))||part==='jobs'&&x.issue&&hidden.has(key(p.id,'issue',String(x.issue)))));
-  for(const x of fresh)if(!there.has(x.title)&&gone.some(g=>!g.issue||g.issue===x.issue))hidden.add(idOf(p,x.title));
+ const hidden=new Set(set.hidden),before=hidden.size,issue=(p,n)=>key(p.id,'issue',String(n)),names=list=>new Set(list.map(x=>x.title));
+ for(const p of projects){
+  const a=was.projects?.[p.id],b=now.projects?.[p.id];let lost=false;
+  for(const part of ['jobs','asks']){
+   const old=a?.board?.[part]||[],fresh=b?.board?.[part]||[],left=names(fresh),there=names(old);
+   const gone=old.filter(x=>!left.has(x.title)&&(hidden.has(idOf(p,x.title))||part==='jobs'&&x.issue&&hidden.has(issue(p,x.issue))));
+   for(const x of fresh)if(!there.has(x.title)&&gone.some(g=>!g.issue||g.issue===x.issue))hidden.add(idOf(p,x.title));
+   // A hidden job that has an issue by now is known by it from here on.
+   if(part==='jobs'){for(const x of fresh)if(x.issue&&hidden.has(idOf(p,x.title)))hidden.add(issue(p,x.issue));lost=gone.some(g=>!g.issue)}
+  }
+  // The same for finished work. A hidden job that left the board without an issue may be any of what is new there, so all of that waits for the owner.
+  const old=new Set((a?.history||[]).map(x=>x[0])),done=b?.history||[],fresh=done.filter(x=>!old.has(x[0]));
+  if(lost&&a?.history&&!fresh.some(x=>hidden.has(idOf(p,x[0]))))for(const x of fresh)hidden.add(idOf(p,x[0]));
+  for(const x of done)if(x[2]&&hidden.has(idOf(p,x[0])))hidden.add(issue(p,x[2]));
  }
  return hidden.size>before?{...set,hidden:[...hidden].slice(-2000)}:set
 }
@@ -104,14 +113,16 @@ export function view(db,stream,{preview=false,guest=false,pictures=()=>true,page
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
  const clear=x=>!stream||!MARK.test(x||'')&&!words.some(w=>String(x||'').toLowerCase().includes(w));
  const off=(p,kind,n)=>n!==undefined&&hidden.has(key(p.id,kind,String(n)));
+ // A pull request goes with its own switch, and with the job it belongs to. A commit without a number could be anybody's.
+ const mine=(p,n,all)=>off(p,'pull',n)||[n,...(all||[])].some(x=>x&&(off(p,'issue',x)||off(p,'pull',x)));
  const items=(p,list,jobs)=>(list||[]).map(({issue,chat,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||!!jobs&&off(p,'issue',issue)})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
  const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1])).map(x=>stream?x.slice(0,2):x);
  const projects=db.projects().filter(p=>!stream||p.stream!==false&&clear(p.name)).map(p=>{
   const d=feed.projects[p.id]||{},b=d.board,own=(d.pictures||[]).filter(pictures).map(x=>'/pictures/'+x);
   const art=(p.pics||[]).map(x=>`/art/${x}.webp`),asks=items(p,b?.asks);
   return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:clear(p.line)?p.line:'',pics:[...own,...art].slice(0,6),saved:d.saved,release:d.release&&clear(d.release.name)?d.release:undefined,days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
-   pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:hidden.has(key(p.id,'pull',String(x.number)))})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
-   changes:pairs((d.changes||[]).filter(x=>!stream||!off(p,'pull',x[2])&&(x[2]||d.made===MADE||!hidden.size))),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
+   pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
+   changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]&&d.made===MADE||!hidden.size))),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
    board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2]))),
    ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{}})}
  });

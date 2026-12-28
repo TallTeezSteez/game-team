@@ -2,6 +2,7 @@
 import io
 import os
 import sys
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -99,6 +100,25 @@ class SecondCopy(GameCase):
         said, _ = self.run_it("--copy")
         self.assertEqual([place.split("/", 1)[1] for place in self.there()], [".team/my-team.md", *sorted(kept)])
         self.assertIn("settings.json", said)
+
+    def test_what_is_a_key_and_what_only_sounds_like_one(self):
+        """Short keys, keys with signs in them, keys in any kind of settings file. A story, an empty place and code that looks one up stay."""
+        for text, kind in (('{"api_key": "abc1234"}', ".json"), ('{"password": "abc$def$ghi$jkl"}', ".json"), ("password=pa$$word\n", ".ini"), ("- password: hunter2\n", ".md"),
+                           ('{"password": 12345678}', ".json"), ("<password>abc123</password>", ".xml"), ('<add key="ApiKey" value="abc1234"/>', ".config"),
+                           ('{\\"password\\":\\"abc\\"}', ".json"), ("db: postgres://sam:pw1@host/x", ".yaml"), ('string ApiKey = "abc1234";', ".cs"),
+                           ("password: correct horse battery", ".yaml"), ('{"token": "abc1234"}', ".json"), ("Authorization: Bearer abcdefghijkl123", ".txt")):
+            self.assertTrue(second_copy.gives_away(text, kind), text)
+        for text, kind in (('{"secret": "The well is deep"}', ".json"), ('{"api_key": "${API_KEY}"}', ".json"), ("token: ${{ secrets.X }}", ".yml"), ("password: \nuser: x", ".yaml"),
+                           ('{"password": ""}', ".json"), ('{"maxTokens": 4096}', ".json"), ("Password: ask the owner", ".md"), ("token: coin", ".md"),
+                           ('password = input("Type it")', ".py"), ('api_key = os.environ["X"]', ".py"), ("see https://example.com:8080/a", ".md")):
+            self.assertFalse(second_copy.gives_away(text, kind), text)
+
+    def test_a_long_file_takes_no_longer_than_its_length(self):
+        """A picture inside a settings file once made this take four times as long for twice the length."""
+        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:"):
+            begun = time.perf_counter()
+            second_copy.gives_away('{"img": "' + piece * ((1 << 20) // len(piece)) + '"}', ".json")
+            self.assertLess(time.perf_counter() - begun, 5, piece)
 
     def test_a_damaged_copy_is_noticed_and_made_again(self):
         self.put("Art/hat.blend", "first")
