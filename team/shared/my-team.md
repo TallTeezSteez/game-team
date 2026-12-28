@@ -10,7 +10,8 @@ How the owner wants the team to work in this game. Change a word under "Yours", 
 | Decide for me | small things | small things, most things, ask me everything | What the team decides by itself and tells you afterwards. "Ask first" in `.team/rules.md` always holds |
 | Jobs at once | 3 | 1 to 3 | A swarm is separate: you ask for it each time |
 | Folders | keep mine | keep mine, developer folder | One tidy place for all your projects (`.team/folders.md`) |
-| Clean up by itself | list only | list only, yes | "Yes": each sent build clears the old ones, old test runs and old logs, in every work copy on that PC |
+| Clean up by itself | list only | list only, yes | Asked again for each game, never copied from another. "Yes": each sent build clears the old ones, old test runs and old logs, in every work copy on that PC |
+| Build folders | Saved | folders in `Saved`, with commas | Where this game keeps its `Builds`, `Releases`, `Friends`, `Delivery` and `Runs`. The clean-up looks nowhere else |
 | Builds kept | 2 | 2 to 20 | The newest ones. Checked, held and running builds stay as well |
 | Test runs kept, days | 3 | 1 to 60 | Pictures and logs of tests. With a `keep.txt` at least 14 |
 | Unreal logs kept, days | 7 | 1 to 90 | Unreal's own logs. Crash reports stay at least 14 |

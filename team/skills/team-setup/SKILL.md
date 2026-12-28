@@ -18,7 +18,7 @@ They may never have opened a terminal. One step per message, the exact clicks, w
 9. **Hand over:** what's installed, where the game is on the PC and online, the three things to say first ("Show me the board", "What's next?", an idea in their own words), and what's left.
 
 ## The questions
-Ask them as cards or one short message, with your pick for each, and "you pick" as an answer to all of them. They have another game with the team? Copy its `.team/my-team.md`, show it, and ask only what's different here.
+Ask them as cards or one short message, with your pick for each, and "you pick" as an answer to all of them. They have another game with the team? Copy its `.team/my-team.md`, but set "Clean up by itself" back to `list only` and "Build folders" to `Saved`. Show it, ask what's different here, and ask question 5 again: a yes for one game never counts for another.
 
 1. **Look:** should each game look like nothing else you made, or do you have a style you want in all of them? (A house style needs a page: take the `docs/style.md` of the game they like best, or make one with `team-style`.)
 2. **Folders:** keep your own places, or one tidy Developer folder? (`.team/folders.md`. Making folders moves nothing.)

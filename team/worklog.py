@@ -4,7 +4,7 @@
     .team/run.cmd worklog.py                              the last 7 days in a few lines
     .team/run.cmd worklog.py run build -- Game.cmd quick  run something, show its output as always, and log it
 
-It lives in Saved/TeamLog of the game's main folder, one for all work copies on this PC, and never goes to GitHub.
+It lives in .git/team-log of the game's main folder: one for all work copies on this PC, and nothing in there can go to GitHub.
 Checks, sent builds and clean-ups log themselves. A game's own script can do: import worklog; worklog.note("cook", True, 412)
 """
 import argparse
@@ -28,18 +28,27 @@ FULL = 2_000_000  # bytes a day. More than that is a loop, not a log
 OURS = re.compile(r"\d{4}-\d\d-\d\d\.jsonl")
 ERROR = re.compile(r"\berror\b|\bfatal\b|\bexception\b|\btraceback\b|\bfailed\b", re.I)
 FINE = re.compile(r"\b(?:0|no) (?:errors?|failed|fatal)|errors?: 0\b|failed: 0\b", re.I)
-SECRET = re.compile(r"(?i)(token|password|passwd|secret|api[-_ ]?key|authorization)(\W+(?:bearer\s+)?)\S+|\bgh[pousr]_\w+|\bsk-[\w-]+")
+KEY = re.compile(r"(?i)((?:[\w-]*(?:token|password|passwd|pwd|secret|api[-_ ]?key|access[-_ ]?key|private[-_ ]?key|credential|authorization|cookie)s?"
+                 r")\b)\W+\S.*")
+SHAPES = re.compile(r"(?i:\b(?:bearer|basic)\s+[\w+/=.-]{6,})|(?<=\?)[\w.-]+=\S+|\bgithub_pat_\w+|\bgh[a-z]_\w+|\bglpat-[\w-]+|\bsk-[\w-]+|\bhf_\w+|\bxox[a-z]-[\w-]+|\bA[KS]IA[A-Z0-9]{12,}|\bAIza[\w-]+"
+                    r"|\beyJ[\w-]+(?:\.[\w-]*)*|-----BEGIN.*|(?<=://)[^/\s@]+(?=@)"
+                    r"|(?=[\w+=-]*[a-z])(?=[\w+=-]*[A-Z])(?=[\w+=-]*\d)[\w+=-]{32,}")
 
 
-def folder(root):
-    """The log's folder in the main copy, or None outside a game."""
+def folder(root, make=False):
+    """The log's own folder, or None outside a game, or when a link would lead somewhere else."""
     common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
-    return Path(common).parent / "Saved/TeamLog" if common and Path(common).name == ".git" else None
+    if not common or Path(common).name != ".git" or is_link(Path(common)):
+        return None
+    here = Path(common).resolve() / "team-log"
+    if make and not here.exists():
+        here.mkdir()
+    return None if is_link(here) or here.resolve() != here else here
 
 
 def plain(text):
-    """Without this PC's user name, and without anything that looks like a key."""
-    text = SECRET.sub(lambda m: f"{m[1]}{m[2]}(hidden)" if m[1] else "(hidden)", text.strip())
+    """Without this PC's user name. After a word like token or password, the rest of the line goes too."""
+    text = SHAPES.sub("(hidden)", KEY.sub(lambda m: f"{m[1]} (hidden)", text.strip()))
     return re.sub(re.escape(str(Path.home())), "~", text, flags=re.I)[:200]
 
 
@@ -47,7 +56,7 @@ def clear(here, days):
     """Removes days that are too old. Only files this script made."""
     gone = 0
     for path in here.glob("*.jsonl"):
-        if OURS.fullmatch(path.name) and not is_link(path) and path.stat().st_mtime < time.time() - days * DAY:
+        if OURS.fullmatch(path.name) and path.is_file() and not is_link(path) and path.stat().st_mtime < time.time() - days * DAY:
             path.unlink(missing_ok=True)
             gone += 1
     return gone
@@ -57,18 +66,17 @@ def note(what, ok, seconds=0, root=None, errors=(), detail=""):
     """One line in the log. It never stops the job it writes about."""
     try:
         root = Path(root or Path.cwd())
-        here = folder(root)
-        if here is None or is_link(here):
+        here = folder(root, make=True)
+        if here is None:
             return
-        if not here.is_dir():
-            here.mkdir(parents=True)
-            (here / ".gitignore").write_text("*\n", encoding="ascii")
         today = here / time.strftime("%Y-%m-%d.jsonl")
+        if is_link(today):
+            return
         if not today.exists():
             clear(here, int(my_team.read(root)[0]["Building log kept, days"]))
         elif today.stat().st_size > FULL:
             return
-        line = {"at": time.strftime("%H:%M:%S"), "what": str(what)[:40], "ok": bool(ok), "seconds": round(seconds),
+        line = {"at": time.strftime("%H:%M:%S"), "what": plain(str(what))[:40], "ok": bool(ok), "seconds": round(seconds),
                 "branch": git(root, "branch", "--show-current").strip(), "copy": Path(git(root, "rev-parse", "--show-toplevel").strip()).name}
         if errors:
             line["errors"] = [plain(text) for text in list(errors)[:3]]
@@ -109,7 +117,7 @@ def run(what, command):
 def entries(root, days):
     here = folder(root)
     for path in sorted(here.glob("*.jsonl")) if here and here.is_dir() else ():
-        if not OURS.fullmatch(path.name) or path.stem < time.strftime("%Y-%m-%d", time.localtime(time.time() - (days - 1) * DAY)):
+        if not OURS.fullmatch(path.name) or is_link(path) or path.stem < time.strftime("%Y-%m-%d", time.localtime(time.time() - (days - 1) * DAY)):
             continue
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
@@ -130,7 +138,7 @@ def summary(root, days):
     for entry in entries(root, days):
         kinds[entry["what"]].append(entry)
         # The same fault has other numbers and folders each time.
-        same.update({re.sub(r"\d+", "#", text)[:120] for text in entry.get("errors", ())[:1]})
+        same.update({re.sub(r"\d+", "#", plain(text))[:120] for text in entry.get("errors", ())[:1]})
     if not kinds:
         yield "LOOK", "The building log is empty. Run builds through worklog.py, so there is something to learn from"
         return

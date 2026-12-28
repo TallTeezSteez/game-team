@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from contextlib import redirect_stdout
@@ -25,10 +26,20 @@ def quiet(job, *args):
     return said.getvalue()
 
 
+def aged(top, days=300):
+    """The folder and everything in it, as if nobody touched it for that long."""
+    for path in [*top.rglob("*"), top]:
+        if not path.is_symlink():
+            os.utime(path, (time.time() - days * 86400,) * 2)
+    return top
+
+
 class Tidy(GameCase):
     def setUp(self):
         super().setUp()
         self.put(".gitignore", "Saved/\n__pycache__/\n")
+        self.put("Game.uproject", "{}")
+        self.put(my_team.PAGE, "| Build folders | Saved, Saved/Foundation | |\n")
         git(self.game, "add", "-A")
         self.released = self.commit("in main and play")
         git(self.game, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -54,7 +65,7 @@ class Tidy(GameCase):
             self.put(f"{place}/{name}/keep.txt", note)
         if extra:
             self.put(f"{place}/{name}/{extra}")
-        return self.game / place / name
+        return aged(self.game / place / name)
 
     def going(self):
         return {str(path.relative_to(self.game)).replace("\\", "/") for path, _ in tidy.plan(self.game)[0]}
@@ -113,6 +124,8 @@ class Tidy(GameCase):
             parcel = other / f"Saved/Delivery/Game-20260101-00000{number}-{self.merged}.zip"
             parcel.parent.mkdir(exist_ok=True)
             parcel.write_text("x")
+            aged(path.parents[1])
+            aged(parcel)
         log = other / "Saved/Logs/old.log"
         log.parent.mkdir()
         log.write_text("x")
@@ -127,7 +140,7 @@ class Tidy(GameCase):
             run = self.put(f"Saved/Runs/{name}/shot.png").parent
             if note:
                 (run / "keep.txt").write_text("review")
-            os.utime(run, (time.time() - days * 86400,) * 2)
+            aged(run, days)
             self.assertEqual(f"Saved/Runs/{name}" not in self.going(), stays, name)
 
     def test_links_and_tracked_files_stay(self):
@@ -161,11 +174,122 @@ class Tidy(GameCase):
         self.assertTrue(parcel.exists())
         self.assertEqual([e["what"] for e in worklog.entries(self.game, 1)].count("send build"), 2)
 
+    # The next ones are the cases the review of 1.12 found.
+    def test_saved_games_are_never_on_the_list(self):
+        for place in ("Saved/SaveGames/Runs/slot1", "Saved/Autosaves/Builds/20260101-000001-abc1234", "Saved/Other/Runs/one", "Saved/Runs/SaveGames"):
+            self.put(f"{place}/save.sav")
+        aged(self.game / "Saved")
+        self.put(my_team.PAGE, "| Build folders | Saved, Saved/SaveGames, Saved/../.., C:/Windows, Saved/Autosaves | |\n")
+        going, notes = tidy.plan(self.game)
+        self.assertEqual(going, [])
+        self.assertEqual(sum("Build folders" in text for text in notes), 4)
+        slot = self.game / "Saved/SaveGames/Runs/slot1"
+        self.assertEqual(tidy.clear(self.game, [(slot, "old test run")])[0], 0)
+        self.assertTrue((slot / "save.sav").exists())
+
+    def test_a_build_somebody_played_keeps_its_saves(self):
+        for number in range(1, 5):
+            self.stage(f"20260101-00000{number}-{self.merged}", extra="Windows/Game/Saved/SaveGames/slot.sav" if number == 1 else None)
+        going, notes = tidy.plan(self.game)
+        self.assertEqual([path.name[14] for path, _ in going], ["2"])
+        self.assertTrue(any("saved games" in text for text in notes))
+
+    def test_another_project_at_the_place_of_an_old_work_copy(self):
+        other = self.game.parent / "other"
+        git(self.game, "worktree", "add", "--detach", str(other))
+        run = other / "Saved/Runs/one"
+        run.mkdir(parents=True)
+        aged(run)
+        self.assertEqual([path for path, _ in tidy.plan(self.game)[0]], [run.resolve()])
+        other.rename(self.game.parent / "moved")
+        run.mkdir(parents=True)
+        aged(run)
+        self.assertEqual(tidy.plan(self.game)[0], [])  # nothing there but a folder
+        git(self.game.parent, "init", "-q", str(other))
+        self.assertIn(str(other), cleanup.git(self.game, "worktree", "list").replace("/", os.sep))
+        for env in ({}, {"GIT_DIR": str(self.game / ".git")}):  # also when a Git hook started it
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(tidy.plan(self.game)[0], [])
+                self.assertIn("not ours", tidy.clear(self.game, [(run.resolve(), "old test run")])[1][0])
+        self.assertTrue(run.exists())
+
+    def test_going_in_a_name_proves_nothing(self):
+        art = self.put("Saved/Builds/art.going/keep.txt", "always").parent
+        also = self.put("Saved/Runs/run.going/shot.png").parent
+        aged(art), aged(also)
+        for self.board, self.programs in ((set(), ["x"]), (None, None)):
+            self.assertEqual(self.going(), set())
+        # One it renamed itself and couldn't finish does go, but not while the checks fail, and not when another folder took its place.
+        old = aged(self.put("Saved/Runs/old/shot.png").parent)
+        self.board, self.programs = set(), ["x"]
+        with mock.patch.object(tidy.shutil, "rmtree", side_effect=OSError(13, "in use")):
+            tidy.clear(self.game, [(old, "old test run")])
+        self.assertEqual(self.going(), {"Saved/Runs/old.going"})
+        for self.board, self.programs in ((None, ["x"]), (set(), None), (set(), [str(self.game / "Saved/x").lower()])):
+            self.assertEqual(self.going(), set())
+        self.board, self.programs = set(), ["x"]
+        half = self.game / "Saved/Runs/old.going"
+        half.rename(half.with_name("aside"))
+        self.put("Saved/Runs/old.going/new.png")
+        self.assertNotIn("Saved/Runs/old.going", self.going())
+        shutil.rmtree(half)
+        half.with_name("aside").rename(half)
+        tidy.clear(self.game, tidy.plan(self.game)[0])
+        self.assertFalse(half.exists())
+        self.assertTrue(art.exists() and also.exists())
+        self.assertEqual(tidy.renamed(self.game), {})
+
+    def test_a_program_that_starts_in_between_saves_its_build(self):
+        for number in range(1, 5):
+            self.stage(f"20260101-00000{number}-{self.merged}")
+        going = tidy.plan(self.game)[0]
+        self.assertEqual(len(going), 2)
+        for self.programs in (None, [str(self.game / "Saved/Builds/x/game").lower()]):
+            self.assertEqual(tidy.clear(self.game, going)[0], 0)
+        self.assertEqual(len(list((self.game / "Saved/Builds").iterdir())), 4)
+
+    def test_new_proof_deep_in_an_old_folder_saves_it(self):
+        run = aged(self.put("Saved/Runs/run1/shot.png").parent, 8)
+        self.assertEqual(self.going(), {"Saved/Runs/run1"})
+        self.put("Saved/Runs/run1/Proof/new.png")
+        os.utime(run, (time.time() - 8 * 86400,) * 2)
+        self.assertEqual(self.going(), set())
+        aged(run, 8)
+        with mock.patch.object(cleanup.Path, "iterdir", side_effect=PermissionError):
+            self.assertGreater(cleanup.newest(run), time.time() - 60)
+
+    def test_only_this_games_own_zip_files_go(self):
+        name = f"20260101-000001-{self.merged}"
+        for number in range(1, 5):
+            self.stage(f"20260101-00000{number}-{self.merged}")
+        self.put(f"Saved/Delivery/backup-{name}.zip/notes.txt")
+        self.put(f"Saved/Delivery/Game-20260101-000002-{self.merged}.zip/notes.txt")
+        self.put(f"Saved/Delivery/art-{name}.zip")
+        self.put(f"Saved/Delivery/Game-{name}.zip")
+        aged(self.game / "Saved/Delivery")
+        self.assertEqual({x for x in self.going() if "Delivery" in x}, {f"Saved/Delivery/Game-{name}.zip"})
+
     def test_a_broken_clean_up_never_stops_the_sending(self):
         self.put(my_team.PAGE, "| Clean up by itself | yes | |\n")
         parcel = self.put(f"Saved/Delivery/Game-20260101-000001-{self.merged}.zip")
         with mock.patch.object(tidy, "plan", side_effect=RuntimeError("no")):
             self.assertIn("stopped", quiet(tidy.after_send, parcel))
+
+
+class Running(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Windows gives full paths and won't rename a folder in use")
+    def test_a_program_started_by_a_short_name_is_seen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stage = Path(folder).resolve() / "Saved/Builds/one"
+            stage.mkdir(parents=True)
+            shutil.copy(shutil.which("sleep"), stage / "Game")
+            game = subprocess.Popen(["./Game", "30"], cwd=stage)
+            try:
+                active = tidy.running()
+                self.assertTrue(active is None or tidy.busy_with(Path(folder).resolve(), active))
+            finally:
+                game.kill()
+                game.wait()
 
 
 class Log(GameCase):
@@ -181,6 +305,31 @@ class Log(GameCase):
     def test_secrets_are_hidden(self):
         for text in ("error: token=abcdef", "failed Authorization: Bearer abcdef", "error ghp_abcdef", "password: abcdef"):
             self.assertNotIn("abcdef", worklog.plain(text))
+        for text in ("error: Authorization: Basic EXAMPLEVALUE", "error github_pat_EXAMPLEVALUE", "failed: Bearer EXAMPLEVALUE", "MY_API_KEY = 'x EXAMPLEVALUE'",
+                     "fatal: https://me:EXAMPLEVALUE@example.com/x", "Set-Cookie: a=b; c=EXAMPLEVALUE", "error at https://example.com/x?sig=EXAMPLEVALUE",
+                     "AWS_SECRET_ACCESS_KEY=EXAMPLEVALUE", "error Zx9EXAMPLEVALUEabcdefghijk0123456789", "client-secret EXAMPLEVALUE"):
+            self.assertNotIn("EXAMPLEVALUE", worklog.plain(text), text)
+        useful = "Main.cpp(12): error C2065: 'Speed': undeclared identifier"
+        self.assertEqual(worklog.plain(useful), useful)
+
+    def test_a_link_never_leads_the_log_outside_the_game(self):
+        outside = self.game.parent / "outside"
+        old = outside / "2026-01-01.jsonl"
+        outside.mkdir()
+        old.write_text("x")
+        aged(outside)
+        for link in (".git/team-log", "Saved"):
+            try:
+                os.symlink(outside, self.game / link, target_is_directory=True)
+            except OSError:
+                if os.name != "nt":
+                    raise
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(self.game / link), str(outside)], check=True, capture_output=True)
+            worklog.note("precheck", True, 1, self.game)
+            self.assertEqual([p.name for p in outside.rglob("*")], [old.name], link)
+            if link != "Saved":
+                self.assertEqual(list(worklog.entries(self.game, 400)), [])
+                (self.game / link).rename(self.game.parent / "link")
 
     def test_one_log_for_all_copies_outside_git_that_clears_itself(self):
         self.put("a")
@@ -188,21 +337,23 @@ class Log(GameCase):
         git(self.game, "commit", "-m", "a")
         other = self.game.parent / "other"
         git(self.game, "worktree", "add", "--detach", str(other))
-        old = self.put("Saved/TeamLog/2026-01-01.jsonl", days_old=40)
-        mine = self.put("Saved/TeamLog/notes.txt", days_old=400)
-        (self.game / "Saved/TeamLog/.gitignore").write_text("*\n")
+        old = self.put(".git/team-log/2026-01-01.jsonl", days_old=40)
+        mine = self.put(".git/team-log/notes.txt", days_old=400)
+        theirs = self.put("Saved/TeamLog/2026-01-01.jsonl", days_old=400)
+        git(self.game, "add", "-A")
+        git(self.game, "commit", "-m", "a game with its own TeamLog")
         worklog.note("build", True, 60, other)
         worklog.note("build", False, 600, self.game, errors=["error 12"])
         worklog.note("build", False, 60, self.game, errors=["error 13"])
         self.assertFalse(old.exists())
-        self.assertTrue(mine.exists())
+        self.assertTrue(mine.exists() and theirs.exists())
         self.assertEqual(cleanup.git(self.game, "status", "--porcelain").strip(), "")
         text = "\n".join(line for _, line in worklog.summary(self.game, 7))
         self.assertIn("build: 3 times, 2 failed", text)
         self.assertIn("The same error 2 times: error #", text)
 
     def test_a_broken_line_or_place_stops_nothing(self):
-        self.put(f"Saved/TeamLog/{time.strftime('%Y-%m-%d')}.jsonl", "{half\n" + json.dumps({"what": "test", "ok": True}) + "\n")
+        self.put(f".git/team-log/{time.strftime('%Y-%m-%d')}.jsonl", "{half\n" + json.dumps({"what": "test", "ok": True}) + "\n")
         self.assertEqual(len(list(worklog.entries(self.game, 1))), 1)
         worklog.note("test", True, root=self.game.parent / "nowhere")
 

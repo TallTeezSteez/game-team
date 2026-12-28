@@ -20,6 +20,7 @@ SETTINGS = {
     "Jobs at once": ("3", (1, 3)),
     "Folders": ("keep mine", ("keep mine", "developer folder")),
     "Clean up by itself": ("list only", ("list only", "yes")),
+    "Build folders": ("Saved", None),
     "Builds kept": ("2", (2, 20)),
     "Test runs kept, days": ("3", (1, 60)),
     "Unreal logs kept, days": ("7", (1, 90)),
@@ -40,7 +41,7 @@ def read(root):
             continue
         value, allowed = cells[1], SETTINGS[name][1]
         if allowed is None:
-            values[name] = value or "none"
+            values[name] = value or SETTINGS[name][0]
         elif isinstance(allowed[0], int):
             if re.fullmatch(r"\d{1,3}", value) and allowed[0] <= int(value) <= allowed[1]:
                 values[name] = str(int(value))
