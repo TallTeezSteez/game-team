@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Clear old builds, test runs and logs in every work copy of this game on this PC. Shows the list only, unless you say --do.
+"""Clear old builds, test runs and logs in every work copy of this game on this PC. Shows the list only, unless you give it the list's code.
 
     .team/run.cmd tidy.py         what would go, and what stays and why
-    .team/run.cmd tidy.py --do    clear it
+    .team/run.cmd tidy.py --do 6951a2c0-1f3e5a7b9c   clear exactly the list that showed this code
 
 Sending a build does this by itself once "Clean up by itself" in .team/my-team.md says yes.
 
@@ -14,6 +14,7 @@ build stays. Saved games, autosaves and folders of other projects are never look
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -160,15 +161,16 @@ def busy_with(copy, active):
     return any(saved in same_letters(line) for line in active)
 
 
-def age(name):
+def age(name, now):
     try:
-        return time.time() - time.mktime(time.strptime(name[:15], "%Y%m%d-%H%M%S"))
+        return now - time.mktime(time.strptime(name[:15], "%Y%m%d-%H%M%S"))
     except (ValueError, OverflowError):
         return 0
 
 
-def plan(root, sending=""):
-    """[Item], [notes]. Changes nothing."""
+def plan(root, sending="", now=None):
+    """[Item], [notes]. Removes nothing. It does ask GitHub what is merged. now: count ages from this moment."""
+    now = now or time.time()
     values, notes = my_team.read(root)
     git(root, "fetch", "-q", "origin")
     named, active = on_board(root), running()
@@ -177,7 +179,7 @@ def plan(root, sending=""):
         notes.append("Couldn't read the board or the open programs, so every build stays this time")
     bases, wrong = build_folders(values["Build folders"])
     notes += wrong
-    going, limit = [], time.time() - int(values["Test runs kept, days"]) * DAY
+    going, limit = [], now - int(values["Test runs kept, days"]) * DAY
     saves_too = values["Saves in old builds"] == "clear"
 
     def add(why, paths, before=None):
@@ -215,20 +217,20 @@ def plan(root, sending=""):
             stay |= set(sorted(n for n, paths in builds.items() if any((p / "verified.txt").exists() for p in paths))[-1:])
             for name, paths in sorted(builds.items()):
                 commit = NAME.fullmatch(name)[1]
-                if (name in stay or age(name) < FRESH or any(commit.startswith(c) or c.startswith(commit) for c in named)
+                if (name in stay or age(name, now) < FRESH or any(commit.startswith(c) or c.startswith(commit) for c in named)
                         or any(held(root, p, commit) for p in paths)):
                     continue
-                add("old build", paths, time.time() - FRESH)
+                add("old build", paths, now - FRESH)
         for place in spots(copy, ("Runs",), bases) if not busy and active is not None else ():
             for test in place.iterdir():
-                last = time.time() - NOTED * DAY if (test / "keep.txt").exists() else limit
+                last = now - NOTED * DAY if (test / "keep.txt").exists() else limit
                 if (test.is_dir() and not is_link(test) and test.name.lower() not in NEVER and not test.name.endswith(".going")):
                     add("old test run", [test], min(last, limit))
         if sure and not busy:
             for path in halves(root):
                 if path.is_relative_to(copy):
                     add("half cleared before", [path])
-        old = cleanup.removable(copy, int(values["Unreal logs kept, days"]))
+        old = cleanup.removable(copy, int(values["Unreal logs kept, days"]), now, saves=True)
         for group, why in (("logs", "old log"), ("crashes", "old crash report"), ("pycache", "Python leftovers")):
             for path in old[group]:
                 add(why, [path])
@@ -338,6 +340,12 @@ def clear(root, going):
     return freed, stayed
 
 
+def code(going, now):
+    """Stands for exactly this list: when it was made, and what every item looked like."""
+    lines = sorted(repr((str(item.path), item.why, item.seen.mark, item.seen.print)) for item in going)
+    return f"{int(now):x}-{hashlib.sha256(chr(10).join(lines).encode('utf-8', 'replace')).hexdigest()[:10]}"
+
+
 def after_send(parcel):
     """Called when a build has been sent. It never stops or fails the sending."""
     began = time.monotonic()
@@ -362,26 +370,37 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Clear old builds, test runs and logs in every work copy of this game.")
-    parser.add_argument("--do", action="store_true", help="clear them. Without it, only the list")
+    parser.add_argument("--do", metavar="CODE", help="clear the list that showed this code. Anything else gives a new list")
     args = parser.parse_args()
     top = git(Path(__file__).resolve().parent, "rev-parse", "--show-toplevel").strip() or sys.exit("This isn't inside a Git project.")
     root = Path(top).resolve()
-    began = time.monotonic()
-    going, notes = plan(root)
+    began, now = time.monotonic(), int(time.time())
+    if args.do:
+        made = re.fullmatch(r"([0-9a-f]{8})-[0-9a-f]{10}", args.do)
+        if not made or not 0 <= now - int(made[1], 16) <= DAY:
+            sys.exit("Nothing was removed. A code comes from a list that is less than a day old. Run tidy.py for a new one.")
+        now = int(made[1], 16)  # so nothing that got old in the meantime comes along
+    going, notes = plan(root, now=now)
+    same = args.do == code(going, now)
+    if args.do and not same:
+        now = int(time.time())
+        going, notes = plan(root, now=now)
     for path, why, seen in going:
         print(f"  {nice(seen.bytes):>8}  {why:<18} {path}")
     for text in notes:
         print(f"LOOK  {text}")
     if not going:
         print("Nothing old to clear.")
-    elif args.do:
+    elif same:
         freed, stayed = clear(root, going)
         for text in stayed:
             print(f"Stayed: {text}")
         print(f"Space back: {nice(freed)}")
         worklog.note("clean-up", not stayed, time.monotonic() - began, root, detail=f"{nice(freed)} back")
     else:
-        print(f"\n{nice(sum(item.seen.bytes for item in going))} could go. Nothing was changed. Clear it with --do")
+        print(f"\n{nice(sum(item.seen.bytes for item in going))} could go. Nothing was removed."
+              + (" Something changed since the list with your code, so this is a new one." if args.do else "")
+              + f"\nThe owner says yes to this list? Then: tidy.py --do {code(going, now)}")
 
 
 if __name__ == "__main__":

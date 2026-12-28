@@ -7,6 +7,7 @@
 Only the groups in REMOVABLE can be removed here, and never a file Git is tracking.
 """
 import argparse
+import hashlib
 import os
 import re
 import shutil
@@ -22,7 +23,7 @@ PILE = 300_000_000  # a folder in Saved is worth naming from here
 SKIP = {".git", "Intermediate", "DerivedDataCache", "Binaries", "Saved", "Backups", "node_modules"}
 REMOVABLE = {
     "logs": "Unreal log files older than 7 days",
-    "crashes": "Crash reports older than 14 days",
+    "crashes": "Crash reports older than 14 days, without saved games in them",
     "pycache": "Python leftovers (made again by themselves)",
     "build-cache": "Unreal's build files and cache. Made again, but the next open or build is slow. Only if space is short",
 }
@@ -35,7 +36,9 @@ def clean_env():
 
 
 # mark: this very file or folder. newest: when anything in it last changed. holds: why it may be more than old output
-Look = namedtuple("Look", "mark newest count bytes holds")
+# print: every name, date and size in it, and what its notes say
+Look = namedtuple("Look", "mark newest bytes holds print")
+NOTES = ("keep.txt", "verified.txt")
 
 
 def git(root, *args):
@@ -76,14 +79,17 @@ def nice(number):
 
 def look(path):
     """What it is right now. Two looks are equal only if nothing in it was added, changed or replaced in between."""
-    mark, last, count, total, holds = "", 0, 0, 0, ""
+    mark, last, total, holds, seen = "", 0, 0, "", []
+    top = Path(path)
     todo = [Path(path)]
     try:
         while todo:
             here = todo.pop()
             info = here.lstat()
             mark = mark or f"{stat.S_IFMT(info.st_mode)}-{info.st_dev}-{info.st_ino}"
-            last, count, total = max(last, info.st_mtime), count + 1, total + info.st_size
+            last, total = max(last, info.st_mtime), total + info.st_size
+            seen.append(repr((here.relative_to(top).as_posix(), info.st_mode, info.st_ino, info.st_mtime_ns, info.st_size,
+                              here.read_bytes() if here.name in NOTES and here.is_file() else "")))
             if here.is_dir() and not is_link(here):
                 inside = list(here.iterdir())
                 if inside and here.name.lower() in ("savegames", "autosaves"):
@@ -93,13 +99,13 @@ def look(path):
                 holds = "a Git project"
     except OSError:
         last, holds = time.time(), "something that can't be read"
-    return Look(mark, last, count, total, holds)
+    return Look(mark, last, total, holds, hashlib.sha256("\n".join(sorted(seen)).encode("utf-8", "replace")).hexdigest())
 
 
-def older(folder, days):
+def older(folder, days, now=None):
     if not folder.is_dir() or is_link(folder) or is_link(folder.parent):
         return []
-    limit = time.time() - days * DAY
+    limit = (now or time.time()) - days * DAY
     return [p for p in folder.iterdir() if not is_link(p) and look(p).newest < limit]
 
 
@@ -111,13 +117,15 @@ def walk(root):
             yield Path(folder, name)
 
 
-def removable(root, days=7):
+def removable(root, days=7, now=None, saves=False):
+    """What may go, in groups. Crash reports with saved games in them only if saves says so."""
     caches = [root / "Intermediate", root / "DerivedDataCache"]
     if (root / "Plugins").is_dir():
         caches += [p for p in (root / "Plugins").rglob("Intermediate") if p.is_dir()]
     return {
-        "logs": [p for p in older(root / "Saved" / "Logs", days) if p.is_file() and p.suffix == ".log"],
-        "crashes": [p for p in older(root / "Saved" / "Crashes", max(14, days)) if p.is_dir()],
+        "logs": [p for p in older(root / "Saved" / "Logs", days, now) if p.is_file() and p.suffix == ".log"],
+        "crashes": [p for p in older(root / "Saved" / "Crashes", max(14, days), now)
+                    if p.is_dir() and (saves or not look(p).holds)],
         "pycache": sorted({p.parent for p in walk(root) if p.parent.name == "__pycache__"}),
         "build-cache": [p for p in caches if p.is_dir() and not is_link(p)],
     }
@@ -274,7 +282,11 @@ def remove(root, names):
             if tracked.stdout:
                 print(f"Skipped, Git is tracking it: {path.relative_to(root)}")
                 continue
-            number = size(path)
+            seen = look(path)
+            if seen.holds and name != "build-cache":
+                print(f"Skipped, it holds {seen.holds}: {path.relative_to(root)}")
+                continue
+            number = seen.bytes
             try:
                 shutil.rmtree(path) if path.is_dir() else path.unlink()
                 total += number

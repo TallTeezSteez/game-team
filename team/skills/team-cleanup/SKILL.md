@@ -10,7 +10,7 @@ Two scripts, both only look until told otherwise. `tidy.py` finds old builds, te
 1. Run `.team/run.cmd tidy.py`, then `.team/run.cmd cleanup.py`.
 2. Give the owner a short list: what it is in plain words, how big, and your advice (remove, keep, or look first). Biggest first. Skip anything tiny.
 3. Wait. Remove only what he names.
-   - Everything on the first list: `.team/run.cmd tidy.py --do`. He wants that by itself from now on? Set "Clean up by itself" to yes in `.team/my-team.md`.
+   - Everything on the first list: `.team/run.cmd tidy.py --do <code>`, with the code under the list he said yes to. It clears that list and nothing else. "This is a new one"? Something changed, so show him the new list and ask again. He wants that by itself from now on? Set "Clean up by itself" to yes in `.team/my-team.md`.
    - For groups marked "safe to remove": `.team/run.cmd cleanup.py --remove <name> <name>`
    - Finished work copies: `git worktree remove <path>`. Never add `--force`: a refusal means there is unsaved work in it.
    - Files in the repo: on a branch with a pull request, so they can be brought back. Check nothing uses them first.

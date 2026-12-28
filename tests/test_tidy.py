@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -302,6 +302,65 @@ class Tidy(GameCase):
         self.assertEqual(len(stayed), 5)
         self.assertFalse(gone.exists() or builds[2].exists() or parcels[2].exists())  # what didn't change does go
 
+    def test_a_note_that_changed_without_a_trace_saves_its_build(self):
+        for number in range(1, 4):
+            self.stage(f"20260101-00000{number}-{self.merged}", "task 1")
+        build = self.game / f"Saved/Builds/20260101-000001-{self.merged}"
+        newer = self.put(f"Saved/Builds/{build.name}/Windows/new.txt")
+        aged(build)
+        os.utime(newer, (time.time() - 200 * 86400,) * 2)
+        note = build / "keep.txt"
+        for same_date in (False, True):
+            note.write_text("task 1")
+            os.utime(note, (time.time() - 300 * 86400,) * 2)
+            before = note.stat()
+            going = tidy.plan(self.game)[0]
+            self.assertEqual([i.path for i in going], [build])
+            note.write_text("always")
+            os.utime(note, ns=(before.st_atime_ns, before.st_mtime_ns - (0 if same_date else 86400 * 10**9)))
+            self.assertIn("changed", tidy.clear(self.game, going)[1][0])
+            self.assertEqual(self.going(), set())
+        self.assertTrue(note.exists())
+
+    def test_do_clears_the_list_the_owner_saw_and_nothing_else(self):
+        def tidy_up(*args):
+            with mock.patch.object(sys, "argv", ["tidy.py", *args]), mock.patch.object(tidy, "__file__", str(self.game / ".team/tidy.py")):
+                return quiet(tidy.main)
+        first = aged(self.put("Saved/Runs/first/shot.png").parent, 4)
+        second = self.put("Saved/Runs/second/shot.png").parent
+        for path in (second / "shot.png", second):
+            os.utime(path, (time.time() - 3 * 86400 + 60,) * 2)  # a minute too young
+        said = tidy_up()
+        self.assertTrue("first" in said and "second" not in said and "Nothing was removed" in said)
+        code = said.split("--do ")[1].strip()
+        real = time.time
+        with mock.patch.object(tidy.time, "time", lambda: real() + 120):
+            tidy_up("--do", code)
+            self.assertTrue(second.exists() and not first.exists())
+            third = aged(self.put("Saved/Runs/third/shot.png").parent, 4)
+            said = tidy_up("--do", code)  # not the list with this code any more
+            self.assertIn("this is a new one", said)
+            self.assertTrue(second.exists() and third.exists())
+            for wrong in ("yes", "00000000-0123456789", f"{int(real()) - 90000:x}-0123456789"):
+                with self.assertRaises(SystemExit):
+                    tidy_up("--do", wrong)
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                tidy_up("--do")
+            self.assertTrue(second.exists() and third.exists())
+
+    def test_the_other_clean_up_keeps_crash_reports_with_saves_too(self):
+        for name in ("SaveGames/slot.sav", "Autosaves/map.umap", "log.txt"):
+            self.put(f"Saved/Crashes/{name.split('.')[0].replace('/', '-')}/{name}")
+        aged(self.game / "Saved")
+        crashes = cleanup.removable(self.game)["crashes"]
+        self.assertEqual([p.name for p in crashes], ["log"])
+        self.assertEqual(self.going(), {"Saved/Crashes/log"})
+        late = self.put("Saved/Crashes/log/SaveGames/late.sav", days_old=300)  # after the list was made
+        with mock.patch.object(cleanup, "unreal_open", return_value=False), mock.patch.object(cleanup, "removable", return_value={"crashes": crashes}):
+            self.assertIn("saved games", quiet(cleanup.remove, self.game, ["crashes"]))
+        self.assertTrue(late.exists())
+        self.assertEqual(len(list((self.game / "Saved/Crashes").iterdir())), 3)
+
     def test_a_file_that_slips_in_during_the_renaming_saves_the_folder(self):
         run = aged(self.put("Saved/Runs/run/shot.png").parent)
         real = Path.rename
@@ -315,7 +374,7 @@ class Tidy(GameCase):
         self.assertTrue((run / "late.png").exists())
         self.assertEqual(tidy.renamed(self.game), {})
 
-    def test_the_list_alone_writes_nothing(self):
+    def test_the_list_alone_makes_no_files(self):
         aged(self.put("Saved/Runs/run/shot.png").parent)
         before = {p for p in self.game.rglob("*") if "objects" not in p.parts and p.name != "FETCH_HEAD"}
         self.assertEqual(self.going(), {"Saved/Runs/run"})
@@ -368,7 +427,7 @@ class Running(unittest.TestCase):
                     mock.patch.object(tidy.subprocess, "run", return_value=told):
                 fake.name = system
                 self.assertEqual(tidy.running(), answer, out)
-        self.assertTrue(tidy.busy_with(Path("/x/cafe\u0301"), ["/X/caf\u00e9/saved/builds/one/game"]))
+        self.assertTrue(tidy.busy_with(Path("/x/cafe\u0301"), [str(Path("/X/caf\u00e9/saved/builds/one/game"))]))
 
     @unittest.skipIf(os.name == "nt", "Linux only")
     def test_a_process_linux_wont_show(self):
