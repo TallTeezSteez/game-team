@@ -8,7 +8,8 @@ fs.mkdirSync(path.join(own,'art'));fs.writeFileSync(path.join(own,'art','one-1.w
 const past={ok:true,saved:'2026-12-20T00:00:00Z',board:{focus:'Old goal',paused:false,steps:[],asks:[],jobs:[],done:[],issue:3,updated:'2026-12-20T00:00:00Z'},milestones:[{title:'First',can:'Walk',done:false}],problems:{}};
 fs.writeFileSync(path.join(own,'snapshot.json'),JSON.stringify({owner:'Somebody',zone:'America/Denver',words:[],projects:[{id:'one',name:'Hidden Valley',kind:'Games',repo:'one',board:true,c:'#fff',pics:['one-1']},{id:'two',name:'Second Game',kind:'Games',repo:'two',board:true,c:'#fff'},{id:'app',name:'Kit List',kind:'Apps',repo:'kit',c:'#fff'},{id:'home',name:'Home Budget',kind:'Apps',repo:'home',c:'#fff',stream:false}],feed:{checked:'2026-12-20T00:00:00Z',projects:{one:past,two:past}}}));
 const {openStore,handler,view,shipped,link}=await import('./server.mjs');
-const board=`Lead chat: https://app.t3.codes/threads/env-1/abc-2
+import {locate,readPage,readPicture,frameArt} from './pages.mjs';
+const board=`Chats: [Game: Lead (9)](https://app.t3.codes/threads/env-1/abc-1) · [Game: Lead (10)](https://app.t3.codes/threads/env-1/abc-2) · [Bad](https://evil.com/threads/a/b)
 ## Goal
 A game.
 **Goal for now:** Try a second computer
@@ -22,9 +23,9 @@ A game.
 ## Doing now
 | Job | Where it stands | Next step | Branch | Thread |
 |---|---|---|---|---|
-| **017** Goat pen (#3) | Sent 22fbaaf0. | Test | secret/branch | Lead (10) |
+| **017** Goat pen (#3) | Sent 22fbaaf0. | Test | secret/branch | Game: Lead (9) |
 | Sound | Parked at aa2834f2 | - | b | c |
-| Map | On C:/Unreal/x | - | b | c |
+| Map | #4. On C:/Unreal/x | - | b | game lead 10 |
 ## Next
 1. New item
 ## Done
@@ -35,7 +36,7 @@ A game.
 - Save game`;
 const b=parseBoard(board);
 assert.equal(b.focus,'Try a second computer');assert.deepEqual(b.steps.map(x=>x.done),[true,false]);assert.equal(b.paused,false);
-assert.deepEqual(b.asks[0],{title:'Keep the barn?',detail:'It came first.',options:['Keep it','Change it'],secret:false,issue:4});
+assert.deepEqual(b.asks[0],{title:'Keep the barn?',detail:'It came first.',options:['Keep it','Change it','You pick'],secret:false,issue:4,chat:'https://app.t3.codes/threads/env-1/abc-2'});
 assert.equal(b.asks.length,3);assert.equal(b.lead,'https://app.t3.codes/threads/env-1/abc-2');for(const x of ['https://evil.com/threads/a/b','https://app.t3.codes/new?prompt=x','javascript:1'])assert.equal(chat(x),undefined);assert.equal(b.asks[1].secret,true);assert(!b.asks[1].title.includes('spoiler'));assert.deepEqual(b.asks[2].options,['You pick']);
 assert.deepEqual(b.jobs.map(x=>[x.title,x.state]),[['Goat pen','sent'],['Sound','hold'],['Map','open']]);
 assert(!/secret\/branch|22fbaaf0|Unreal|Lead/.test(JSON.stringify(b)));assert.throws(()=>parseBoard('nope'));
@@ -43,7 +44,9 @@ assert.equal(parseBoard(board.replace('## Doing now','## Doing now\n**Paused sin
 assert.deepEqual(parseAsk('Yes to all?').options,['Yes','No','You pick']);assert.equal(plain('Sent 509b2fd1 in #42, 2026 see [here](https://x.y)'),'Sent, 2026 see here');
 assert.deepEqual(parseMilestones('| | Milestone | You can | State |\n|---|---|---|---|\n| 1 | **One** | Go | Done, May |\n| 2 | Two | Run | Not done |').map(x=>x.done),[true,false]);
 assert.deepEqual(parseNews('Boots | Walk.\nnonsense'),[['Boots','Walk.']]);
-console.log('Passed: boards, questions, milestones');
+assert.deepEqual(b.jobs.map(x=>[x.issue,x.chat?.slice(-1)]),[[3,'1'],[undefined,undefined],[4,'2']],'each job and its question know their issue and their chat');
+assert.equal(parseBoard(board.replace(/^Chats.*/,'Lead chat: https://app.t3.codes/threads/e/t')).lead,'https://app.t3.codes/threads/e/t');assert.deepEqual(b.done,[['Farm','2026-12-26',3]]);
+console.log('Passed: boards, questions, chats, milestones');
 
 // A key that sees one project only: the others keep their last good copy.
 const calls=[],remote=async(url,o)=>{
@@ -52,6 +55,7 @@ const calls=[],remote=async(url,o)=>{
  if(u.startsWith('/user/repos'))return J([{name:'one'},{name:'newthing'},{name:'old',archived:true}]);
  if(!u.startsWith('/repos/Somebody/one'))return new Response('{}',{status:404});
  const x=u.slice('/repos/Somebody/one'.length);
+ if(x.startsWith('/issues?state=closed'))return J([{title:'012 | Old well',closed_at:'2026-12-22T03:00:00Z',state_reason:'completed',number:5},{title:'farm',closed_at:'2026-12-26T09:00:00Z',state_reason:'completed',number:3},{title:'Dropped idea',closed_at:'2026-12-22T09:00:00Z',state_reason:'not_planned',number:6},{title:'A pull',pull_request:{},closed_at:'2026-12-22T09:00:00Z',state_reason:'completed',number:8}]);
  if(x==='')return J({pushed_at:'2026-12-27T05:00:00Z'});if(x==='/issues/7')return J(issue);if(x.startsWith('/issues?'))return J([{...issue,pull_request:{}},issue]);
  if(x.startsWith('/contents/docs/showcase/'))return new Response(Buffer.from([0xff,0xd8,1]));
  if(x==='/contents/docs/showcase')return J([{type:'file',name:'1.jpg',size:9,sha:'a'.repeat(40)},{type:'file',name:'evil.html',size:9,sha:'b'.repeat(40)}]);
@@ -61,9 +65,10 @@ const calls=[],remote=async(url,o)=>{
  if(x.startsWith('/activity')){const old=x.includes('after=');return new Response(JSON.stringify(old?[{timestamp:'2026-12-20T20:00:00Z',actor:{login:'Friend'},activity_type:'push'}]:[{timestamp:'2026-12-27T05:00:00Z',actor:{login:'Somebody'},activity_type:'push'},{timestamp:'2026-12-25T06:30:00Z',actor:{login:'Friend'},activity_type:'push'}]),{headers:old?{}:{link:'<https://api.github.com/repos/Somebody/one/activity?after=x>; rel="next"'}})}
  return J([])};
 const saved=[],opts={zone:'America/Denver',owner:'Somebody',savePicture:n=>saved.push(n)};
-const first=structuredClone(shipped.feed);delete first.projects.one.people;first.projects.one.activity='2026-12-18T00:00:00Z';first.projects.one.saved='';
+const first=structuredClone(shipped.feed);delete first.projects.one.people;first.projects.one.activity='2026-12-18T00:00:00Z';first.projects.one.saved='';first.projects.one.history=[['Goat fence','2026-12-19'],['Hidden cellar (spoiler)','2026-12-18']];
 const one=await readAll(shipped.projects,first,'t',opts,remote),bell=one.projects.one;
 assert(bell.ok);assert.equal(bell.board.issue,7);assert.deepEqual(bell.changes,[['A bridge','2026-12-26T01:00:00Z']]);
+assert.deepEqual(bell.history,[['Farm','2026-12-26',3],['Old well','2026-12-21',5],['Goat fence','2026-12-19'],['Hidden cellar (spoiler)','2026-12-18']],'finished work only grows');
 assert.deepEqual(bell.people,{Somebody:['2026-12-26'],Friend:['2026-12-20','2026-12-24']},'days follow the owner’s time zone');assert.equal(bell.activity,'2026-12-27T05:00:00Z');assert.deepEqual(bell.pulls.map(x=>x.number),[12]);assert(bell.board.asks[0].since);
 assert.deepEqual(saved,['one-aaaaaaaaaaaa.jpg']);assert.equal(bell.problems.milestones,'access');assert.equal(bell.milestones.length,shipped.feed.projects.one.milestones.length);
 assert.equal(one.projects.two.ok,false);assert.deepEqual(one.projects.two.board,shipped.feed.projects.two.board);assert.deepEqual(one.others,['one','newthing']);
@@ -71,18 +76,28 @@ const n=calls.length;one.projects.one.complete=true;await readAll([shipped.proje
 const none=await readAll(shipped.projects,one,'',opts,remote);assert.equal(none.projects.one.problems.repo,'setup');assert.equal(none.projects.one.board.issue,7);
 console.log('Passed: read only, limited key, saved copies');
 
+const notes=fs.mkdtempSync(path.join(os.tmpdir(),'sp-notes-')),N=(f,x)=>{fs.mkdirSync(path.dirname(path.join(notes,f)),{recursive:true});fs.writeFileSync(path.join(notes,f),x)};
+N('Notes/My Game/Scenes.md','---\ntags: x\n---\n# Scenes\n\n## 01 · The gate');N('Notes/My Game/Board.md','');N('.drift/key.md','no');N('Notes/key.txt','no');fs.writeFileSync(path.join(own,'outside.md'),'no');try{fs.symlinkSync(path.join(own,'outside.md'),path.join(notes,'Notes','way-out.md'))}catch{}
+N('Notes/My Game/Board.md.excalidraw',JSON.stringify({elements:[{type:'frame',id:'f2',name:'02  Barn',x:500,y:0,width:400,height:300},{type:'frame',id:'f1',name:'01  The gate',x:0,y:900,width:400,height:300},{type:'image',id:'i',x:0,y:900,width:200,height:100,fileId:'pic',frameId:'f1'},{type:'text',id:'t',x:0,y:0,text:'gone',isDeleted:true}],files:{pic:{dataURL:'data:image/png;base64,'+Buffer.from('png').toString('base64')},bad:{dataURL:'data:text/html;base64,PHNjcmlwdD4='}}}));
+const pageUrl=x=>'drift://open?page='+encodeURIComponent(x),boardFile=locate(notes,pageUrl('Notes/My Game/Board.md'));
+for(const x of ['../outside.md','Notes/../../x.md','/etc/passwd','.drift/key.md','Notes/key.txt','Notes/way-out.md','C:/x.md','Notes/My Game'])assert.equal(locate(notes,pageUrl(x)),null,x);
+assert.equal(locate('',pageUrl('Notes/My Game/Board.md')),null);assert(locate(notes,'obsidian://open?vault=v&file=Notes%2FMy%20Game%2FScenes'));assert.equal(locate(notes,'https://x.y/Notes/My%20Game/Board.md'),null);
+assert(boardFile);const bd=readPage(boardFile);assert.deepEqual(bd.board.frames.map(f=>f.id),['f1','f2'],'frames go by number');assert.equal(bd.board.elements.length,1);assert.deepEqual(frameArt(boardFile),[['01  The gate','pic']]);
+assert.equal(readPicture(boardFile,'pic').type,'image/png');assert.equal(readPicture(boardFile,'bad'),null);assert.equal(readPicture(boardFile,'__proto__'),null);
+console.log('Passed: pages and boards from the notes folder, and nothing else');
+
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-test-')),file=path.join(dir,'savepoint.db');
 // A database from the first Savepoint, with a note in it.
 const old=new DatabaseSync(file);old.exec("CREATE TABLE feed(id INTEGER PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE notes(id TEXT PRIMARY KEY, game TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, archived INTEGER NOT NULL, revision INTEGER NOT NULL, modified TEXT NOT NULL); INSERT INTO feed VALUES(1,'{\"old\":1}'); INSERT INTO notes VALUES('n1','two','Idea','A kraken',0,1,'2026-12-27T00:00:00Z')");old.close();
 let db=openStore(file);assert.equal(db.notes()[0].body,'A kraken');db.saveFeed(one);
-const owner='owner@example.com',url='https://test.example.ts.net:8443',server=createServer(handler({owner,url,db,dir,viewers:['Friend@example.com']}));
+const owner='owner@example.com',url='https://test.example.ts.net:8443',server=createServer(handler({owner,url,db,dir,viewers:['Friend@example.com'],notes}));
 fs.mkdirSync(path.join(dir,'pictures'));fs.writeFileSync(path.join(dir,'pictures','one-aaaaaaaaaaaa.jpg'),'x');fs.writeFileSync(path.join(dir,'github.token'),'secret');
 try{
  await new Promise((ok,no)=>{server.on('error',no);server.listen(0,'127.0.0.1',ok)});
  const base='http://127.0.0.1:'+server.address().port,h={'Tailscale-User-Login':owner,Origin:url,'Content-Type':'application/json'};
  const get=(p='/api/state',headers=h)=>fetch(base+p,{headers}),post=async(to,x,more={})=>(await fetch(base+'/api/'+to,{method:'POST',headers:{...h,'X-Savepoint':to,...more},body:JSON.stringify(x)})).status,state=async(s='')=>(await get('/api/state'+s)).json();
  assert.equal((await get('/',{})).status,403);assert.equal((await get('/api/state',{'Tailscale-User-Login':'visitor@example.com'})).status,403);
- for(const p of ['/','/app.js','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
+ for(const p of ['/','/app.js','/present.js','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
  for(const p of ['/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
  assert(!(await (await get('/')).text()).includes('Hidden Valley'),'the page itself holds no data');
  let s=await state();const asks=s.projects.find(p=>p.id==='one').board.asks;
@@ -92,7 +107,7 @@ try{
  assert.equal(await post('words',{words:['bridge']}),200);assert.equal(await post('hide',{id:s.projects.find(p=>p.id==='one').board.jobs[0].id,hidden:true}),200);
  assert.equal(await post('note',{game:'one',kind:'Idea',body:'Private idea',archived:false}),201);
  const air=await state('?stream=1'),raw=JSON.stringify(air);
- for(const x of ['took the money','my own words','bridge','Bridge','Goat pen','Private idea','kraken','Home Budget','newthing','"repo"','"people"','"links"','"lead"','"number"','app.t3','drift:','"issue"','"words"','"notes"','"others"'])assert(!raw.includes(x),'on stream: '+x);
+ for(const x of ['took the money','my own words','bridge','Bridge','Goat pen','Private idea','kraken','Home Budget','newthing','"repo"','"people"','"links"','"lead"','"number"','app.t3','drift:','"issue"','"chat"','Hidden cellar','"words"','"notes"','"others"'])assert(!raw.includes(x),'on stream: '+x);
  assert(raw.includes('Keep it'));assert(raw.includes('Clothes'));
  s=await state();assert.equal(Object.keys(s.answers).length,2);assert.equal(s.projects.find(p=>p.id==='one').changes.length,1);assert.deepEqual(s.others,['newthing']);
  assert.equal(await post('answer',{id:asks[0].id,answer:''}),200);assert.equal(Object.keys((await state()).answers).length,1);
@@ -104,6 +119,11 @@ try{
  for(const x of ['javascript:alert(1)','http://x.y','drift://join?invite=x','https://x.y/"onclick'])assert(!link(x),x);assert(link('drift://open?page=Notes%2FA.md'));
  assert.equal(await post('project',{id:'one',links:[{name:'Bad',url:'javascript:1'}]}),400);assert.equal(await post('project',{id:'one',lead:'https://evil.com/a/b'}),400);
  assert.equal(await post('project',{id:'one',lead:'https://app.t3.codes/e/t',links:[{name:'Board',url:'https://x.y/z'}]}),200);p=(await state()).projects.find(p=>p.id==='one');assert.equal(p.lead,'https://app.t3.codes/e/t');assert.equal(p.links.length,1);
+ assert.equal(await post('project',{id:'one',links:[{name:'Scenes',url:pageUrl('Notes/My Game/Scenes.md')},{name:'Board',url:pageUrl('Notes/My Game/Board.md')},{name:'Gone',url:pageUrl('Notes/None.md')}]}),200);
+ assert.deepEqual((await state()).projects.find(p=>p.id==='one').links.map(l=>!!l.page),[true,true,false]);
+ const scenes=await (await get('/api/page/one/0')).json();assert(scenes.text.startsWith('# Scenes'));assert.deepEqual(scenes.art,[['01  The gate','/api/page/one/1/pic']],'a scene finds its frame on the storyboard');
+ assert.equal((await get('/api/page/one/1/pic')).headers.get('content-type'),'image/png');for(const x of ['one/2','one/9','none/0','one/1/bad','one/0/pic'])assert.equal((await get('/api/page/'+x)).status,404,x);
+ assert.equal((await get('/api/page/one/0',{...h,'Tailscale-User-Login':'friend@example.com'})).status,404,'never for a viewer');
  // A viewer gets the stream page only, with who built when, and can't write.
  const v={...h,'Tailscale-User-Login':'friend@example.com'},guest=await (await get('/api/state',v)).json();assert(guest.guest&&guest.stream);assert(guest.projects.some(p=>p.people?.Friend));assert(!/took the money|my own words|kraken|"links"|"repo"/.test(JSON.stringify(guest)));
  assert.equal(await post('answer',{id:asks[0].id,answer:'x'},v),403);
@@ -112,5 +132,5 @@ try{
 }finally{server.close();db.close()}
 db=openStore(file);assert.equal(view(db,false).answers&&Object.keys(view(db,false).answers).length,1);db.close();
 const back=new DatabaseSync(file);assert.equal(back.prepare('SELECT data FROM feed WHERE id=1').get().data,'{"old":1}');back.close();
-fs.rmSync(dir,{recursive:true});fs.rmSync(own,{recursive:true});
+fs.rmSync(dir,{recursive:true});fs.rmSync(own,{recursive:true});fs.rmSync(notes,{recursive:true});
 console.log('Passed: sign-in, stream filter, answers, projects, upgrade from the first version');

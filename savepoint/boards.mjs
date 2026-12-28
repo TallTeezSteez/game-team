@@ -28,10 +28,12 @@ export function parseAsk(raw){
  const parts=text.split(/(?<=[.?!])\s+(?=[A-Z"“0-9])/),at=Math.max(0,parts.findIndex(x=>x.endsWith('?')));
  const title=parts[at]||text,detail=parts.filter((_,i)=>i!==at).join(' ');
  const open=/^(how|what|which|when|where|who|why)\b/i.test(title)||(/\bor\b/i.test(title)&&!/\byes or no\b/i.test(title)&&!/^(is|are|do|does|should|can|may|yes|resume|keep|start|send)\b/i.test(title));
- const options=answers?answers[1].split(/\s+\/\s+/).map(x=>x.trim()).filter(Boolean).slice(0,4):open?[]:title.endsWith('?')?['Yes','No']:['Yes, go','Not yet'];
- return {title,detail,options:[...options,...(answers?[]:['You pick'])],secret,...(issue&&{issue})}
+ const options=answers?answers[1].split(/\s+\/\s+/).map(x=>x.trim()).filter(x=>x&&!/^you pick$/i.test(x)).slice(0,4):open?[]:title.endsWith('?')?['Yes','No']:['Yes, go','Not yet'];
+ return {title,detail,options:[...options,'You pick'],secret,...(issue&&{issue})}
 }
-// A T3 Code thread link, as its "Copy thread" gives it.
+const number=x=>Number(String(x||'').match(/#(\d+)\b/)?.[1])||undefined;
+const word=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+// A T3 Code thread link, as its "Copy link" gives it.
 export const chat=x=>/^https:\/\/app\.t3\.codes\/(?:threads\/)?[\w.~%-]+\/[\w.~%-]+$/.test(x||'')?x:undefined;
 export function parseBoard(raw){
  const s={};let at='';
@@ -44,13 +46,17 @@ export function parseBoard(raw){
  const focus=plain(goal.match(/^goal for now:\s*(.+)/im)?.[1]||goal.trim().split('\n')[0]);
  const note=s['doing now'].split('\n').filter(x=>x.trim()&&!x.trim().startsWith('|')).join(' ').slice(0,160);
  // The Lead may put a link to its own chat on the board, so an answer goes to the right place.
- const lead=chat(raw.match(/^Lead chat:\s*<?(https:\/\/\S+?)>?\s*$/im)?.[1]);
+ // board.py keeps a line with a link to each chat that has a job here: Chats: [name](link) · [name](link)
+ const chats=[...(raw.match(/^Chats: (.+)$/m)?.[1]||'').matchAll(/\[([^\]]+)\]\((https:[^)\s]+)\)/g)].map(m=>[m[1],chat(m[2])]).filter(x=>x[1]),chatOf=name=>chats.find(x=>word(x[0])===word(name))?.[1];
+ const lead=chat(raw.match(/^Lead chat:\s*<?(https:\/\/\S+?)>?\s*$/im)?.[1])||chats.findLast(x=>/\blead\b/i.test(x[0]))?.[1];
+ const table=rows(s['doing now']).filter(r=>!none(plain(r[0]))),where=n=>chatOf(table.find(r=>n&&(r[0]+' '+(r[1]||'')).includes('#'+n)&&new RegExp('#'+n+'\\b').test(r[0]+' '+r[1]))?.[4]);
+ const link=(issue,url)=>({...(issue&&{issue}),...(url&&{chat:url})});
  return {focus,...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
   steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2])})),
-  asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(parseAsk),
-  jobs:rows(s['doing now']).filter(r=>!none(plain(r[0]))).map(r=>({title:jobName(r[0]),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:/\((?:spoiler|private)\)/i.test(r[0])})),
+  asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(parseAsk).map(a=>({...a,...link(a.issue,where(a.issue))})),
+  jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:/\((?:spoiler|private)\)/i.test(r[0])})),
   next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
-  done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[jobName(r[1]),plain(r[0])])}
+  done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[jobName(r[1]),plain(r[0]),...[number(r[1])||number(r[2])].filter(Boolean)])}
 }
 export const parseMilestones=raw=>{
  const lines=raw.split(/^## /m)[0],head=lines.split('\n').find(x=>x.trim().startsWith('|'))||'',state=head.split('|').map(x=>x.trim().toLowerCase()).indexOf('state')-1;
@@ -89,6 +95,8 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
   if(!issue)throw Error('board');
   return {...parseBoard(issue.body||''),issue:issue.number,updated:issue.updated_at}
  }));
+ // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows.
+ if(p.board&&(old.saved!==repo.pushed_at||!old.complete))jobs.push(part('closed',async()=>(await get(`${base}/issues?state=closed&sort=updated&direction=desc&per_page=100`)).filter(x=>!x.pull_request&&x.state_reason==='completed'&&!/^(BOARD|DIRECTIONS) \|/.test(x.title)).map(x=>[jobName(x.title.replace(/^\d{3}[A-Z]?\s*[|:]\s*/,'')),day(x.closed_at,zone),x.number])));
  // Finished and waiting for a look. Drafts are still being worked on.
  jobs.push(part('pulls',async()=>(await get(`${base}/pulls?state=open&per_page=50`)).filter(x=>!x.draft).map(x=>({number:x.number,title:changeName(x.title),since:x.created_at,who:x.user?.login}))));
  // The rest only changes when something is saved to GitHub.
@@ -122,6 +130,11 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
  }
  await Promise.all(jobs);
  if(now.problems.activity&&repo.pushed_at)add(owner,repo.pushed_at);
+ // Everything finished so far. It only grows, so what the board drops stays here.
+ const past=new Set(),today=day(Date.now(),zone);
+ // "Dec 20" on a board means the last one there was.
+ const iso=d=>{if(!/^[A-Z][a-z]{2,8} \d{1,2}$/.test(d))return d;const at=y=>{const t=new Date(`${d} ${y} 12:00 UTC`);return isNaN(t)?d:t.toISOString().slice(0,10)},x=at(+today.slice(0,4));return x>today&&x!==d?at(today.slice(0,4)-1):x};
+ now.history=[...(now.board?.done||[]).map(([t,d,n])=>[t,iso(d),...(n?[n]:[])]),...(now.closed||[]),...(old.history||[])].filter(([t,d])=>t&&!past.has(word(t))&&past.add(word(t))).sort((a,b)=>String(b[1]).localeCompare(String(a[1]))).slice(0,400);delete now.closed;
  // How long a question waits: the day this page first saw it.
  const was=new Map((old.board?.asks||[]).map(a=>[a.title,a.since]));now.board?.asks.forEach(a=>{a.since??=was.get(a.title)||new Date().toISOString()});
  now.complete=!Object.keys(now.problems).some(x=>x!=='board');

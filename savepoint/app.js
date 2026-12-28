@@ -29,8 +29,13 @@ function slots(){
 function askList(only){
  const l=asks(only);if(!l.length)return `<p class="dim" style="padding:14px 0">${S.stream?'Nothing to decide right now.':'Nothing is waiting on you.'}</p>`;
  return l.map(a=>{const x=mine(a),own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x)));
- return `<div class="ask ${a.hidden||a.secret?'isoff':''}"><div>${only?'':`<div class="from">${a.p.pics[0]?`<img src="${e(a.p.pics[0])}" alt="">`:''}${e(a.p.name)}</div>`}<h3>${e(a.title)}</h3><p class="dim">${e(a.detail)}${a.issue?` <a class="link" href="${GH}${encodeURI(a.p.repo)}/issues/${a.issue}" target="_blank" rel="noopener noreferrer">Open it</a>`:''}${age(a.since)?` <span class="small">${age(a.since)}.</span>`:''}</p>${eye(a)}</div><div class="opts">${a.options.map(o=>`<button class="btn" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}${S.stream?'':`<button class="btn" data-own="${a.id}" aria-expanded="${own}">Write it</button>`}</div>${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}</div>`}).join('')
+ return `<div class="ask ${a.hidden||a.secret?'isoff':''}"><div>${only?'':`<div class="from">${a.p.pics[0]?`<img src="${e(a.p.pics[0])}" alt="">`:''}${e(a.p.name)}</div>`}<h3>${e(a.title)}</h3><p class="dim">${e(a.detail)}${age(a.since)?` <span class="small">${age(a.since)}.</span>`:''}</p>${eye(a)}</div><div class="acts">${a.options.map((o,i)=>`<button class="btn ${a.options.length===1?'half':''}" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}${S.stream?'':`<button class="btn ${a.options.length===1?'half':''}" data-own="${a.id}" aria-expanded="${own}">Write it</button>${doors(a.p,a.chat,a.issue)}`}</div>${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}</div>`}).join('')
 }
+// The same two buttons everywhere: the chat that is on it (else the Lead's), and its page on GitHub (else the board).
+const out=(u,t,c='out half')=>`<a class="btn ${c}" href="${e(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+function doors(p,chat,issue,c='out half'){
+ const t=chat||p.lead,n=issue||p.issue;
+ return (t?out(t,'T3 Code',c):`<button class="btn ${c}" data-edit="${p.id}" data-why="lead">T3 Code</button>`)+out(GH+encodeURI(p.repo)+(n?'/issues/'+n:''),'GitHub',c)}
 // Answers go by the clipboard, never inside a web address. The Lead's chat opens beside it, ready to paste.
 function sendBar(only){
  if(S.stream)return '';
@@ -40,10 +45,10 @@ const T3='https://app.t3.codes/new?pr=',GH='https://github.com/';
 const age=t=>{const d=Math.floor((Date.now()-Date.parse(t))/DAY);return d<1?'':d===1?'Waiting since yesterday':`Waiting ${d} days`};
 function pulls(only){
  const l=S.projects.filter(p=>!only||p.id===only).flatMap(p=>p.pulls.map(x=>({...x,p}))).sort((a,b)=>a.since.localeCompare(b.since));if(!l.length)return '';
- return `<div class="pad" style="padding-top:44px"><h2>${S.stream?'Finished work being looked at':'Pull requests to look at'}</h2><p class="dim">${S.stream?'Changes that wait for a last look.':'Finished changes that wait for a yes. T3 Code opens the thread that made it, or offers a new one.'}</p>${l.map(x=>`<div class="ask ${x.hidden?'isoff':''}"><div>${only?'':`<div class="from">${x.p.pics[0]?`<img src="${e(x.p.pics[0])}" alt="">`:''}${e(x.p.name)}</div>`}<h3>${e(x.title)}</h3><p class="dim">${e(age(x.since)||'New today')}</p>${eye(x)}</div>${S.stream?'':`<div class="opts"><a class="btn" href="${T3}${encodeURI(x.p.repo)}/${x.number}" target="_blank" rel="noopener noreferrer">Open in T3 Code</a><a class="btn" href="${GH}${encodeURI(x.p.repo)}/pull/${x.number}" target="_blank" rel="noopener noreferrer">On GitHub</a></div>`}</div>`).join('')}</div>`}
+ return `<div class="pad" style="padding-top:44px"><h2>${S.stream?'Finished work being looked at':'Pull requests to look at'}</h2><p class="dim">${S.stream?'Changes that wait for a last look.':'Finished changes that wait for a yes. T3 Code opens the thread that made it, or offers a new one.'}</p>${l.map(x=>`<div class="ask ${x.hidden?'isoff':''}"><div>${only?'':`<div class="from">${x.p.pics[0]?`<img src="${e(x.p.pics[0])}" alt="">`:''}${e(x.p.name)}</div>`}<h3>${e(x.title)}</h3><p class="dim">${e(age(x.since)||'New today')}</p>${eye(x)}</div>${S.stream?'':`<div class="acts">${out(T3+encodeURI(x.p.repo)+'/'+x.number,'T3 Code')}${out(GH+encodeURI(x.p.repo)+'/pull/'+x.number,'GitHub')}</div>`}</div>`).join('')}</div>`}
 function week(){
  const from=ymd(Date.now()-6*DAY),rows=S.projects.map(p=>{const seen=new Set();
-  return [p,[...p.changes.map(([t,d])=>[t,ymd(d)]),...(p.board?.done||[])].filter(([t,d])=>/^\d{4}-\d\d-\d\d$/.test(d)&&d>=from&&!seen.has(t)&&seen.add(t)).map(x=>x[0])]}).filter(([,l])=>l.length).sort((a,b)=>b[1].length-a[1].length);
+  return [p,[...p.changes.map(([t,d])=>[t,ymd(d)]),...p.history].filter(([t,d])=>/^\d{4}-\d\d-\d\d$/.test(d)&&d>=from&&!seen.has(t)&&seen.add(t)).map(x=>x[0])]}).filter(([,l])=>l.length).sort((a,b)=>b[1].length-a[1].length);
  if(!rows.length)return '';
  return `<div class="pad" style="padding-top:44px"><h2>Finished in the last 7 days</h2><ul class="list week">${rows.map(([p,l])=>{const all=open['week'+p.id];return `<li><b>${e(p.name)} <span class="num">${l.length}</span></b><div class="dim">${(all?l:l.slice(0,3)).map(e).map(x=>`<div>${x}</div>`).join('')}${l.length>3?`<button class="quiet" data-week="${p.id}">${all?'Show fewer':`${l.length-3} more`}</button>`:''}</div></li>`}).join('')}</ul></div>`}
 const COLOURS=['#76dfba','#f0a35a','#8cbeff','#ff8f8f','#e8d26a','#c9a2ff'];
@@ -62,22 +67,27 @@ function today(){
 }
 function foot(){return `<footer>${S.preview?`This is a preview with real data from ${e(low(S.checked))}. It doesn’t update itself until it runs on your server.`:S.checked?`Read from GitHub ${e(low(S.checked))}. It checks again every two minutes.`:'Nothing read from GitHub yet.'}</footer>`}
 const pairs=(l,f=x=>x)=>`<ul class="list">${l.map(([a,b])=>`<li><b>${e(a)}</b><span class="dim">${e(f(b))}</span></li>`).join('')}</ul>`;
+const STATES=[['open','Being built','Somebody on the team is working on these now.'],['sent','To check','Built, but not fully tested yet.'],['hold','Parked','They wait until you say go on.'],['done','Done','Finished and checked off.']];
+function bench(p,b){
+ const hold=b.paused,of=k=>k==='done'?p.history.map(([title,date,issue])=>({title,date,issue})):b.jobs.filter(j=>(hold?'hold':j.state)===k),n=Object.fromEntries(STATES.map(([k])=>[k,of(k).length]));
+ const on=n[open['tab'+p.id]]!==undefined?open['tab'+p.id]:['open','sent','hold','done'].find(k=>n[k])||'open',list=of(on),all=open['jobs'+p.id+on];
+ const tip=S.stream&&on==='hold'?'These wait for later.':on==='sent'&&n.sent>5&&!S.stream?`Built, but not fully tested yet. Say “check it” to the Lead for the full check. The team’s own limit is 5.`:STATES.find(x=>x[0]===on)[2];
+ let last='';
+ return `<div><div class="head"><h2>On the workbench</h2>${b.jobs.length&&on!=='done'?picker():''}</div><div class="tabs" role="tablist" aria-label="Jobs">${STATES.map(([k,t])=>`<button role="tab" class="${k}" data-tab="${k}" data-of="${p.id}" aria-selected="${k===on}"><b>${n[k]}</b>${t}</button>`).join('')}</div>
+ <p class="dim">${list.length?e(tip):on==='done'?'Nothing is checked off yet.':'Nothing here right now.'}</p><ul class="list jobs">${list.slice(0,all?400:7).map(j=>{const day=on==='done'&&j.date!==last?short(last=j.date):'';
+  return `<li class="${j.hidden||j.secret?'isoff':''}"><div>${day?`<time>${e(day)}</time>`:''}<b>${e(j.title)}</b>${S.stream||on==='done'?'':eye(j)}</div>${S.stream?'':on==='done'?(j.issue?`<div class="tiny"><span></span>${out(`${GH}${encodeURI(p.repo)}/issues/${j.issue}`,'GitHub','out')}</div>`:''):`<div class="tiny">${doors(p,j.chat,j.issue,'out')}</div>`}</li>`}).join('')}</ul>${list.length>7?`<button class="quiet" data-more="${p.id+on}">${all?'Show fewer':`Show all ${list.length}`}</button>`:''}</div>`}
 function project(p){
- const b=p.board,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p),more=open['jobs'+p.id];
+ const b=p.board,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p);
  const bad=!S.stream&&(p.problems.repo||p.problems.board||p.problems.changes||p.problems.milestones);
  let h=pics(p,!b)+`<p class="state ${off?'off':''}">${e(state)}</p><h1>${e(p.name)}</h1><p>${e(p.line||b?.focus)}</p></div></div>`;
  if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
- if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...p.links.map(x=>[x.name,x.url]),...(p.issue?[['Board on GitHub',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['On GitHub',GH+encodeURI(p.repo)]]:[])];
-  h+=`<div class="pad"><div class="opts" style="justify-content:flex-start">${l.map(([n,u])=>`<a class="btn" href="${e(u)}" ${u.startsWith('https:')?'target="_blank" rel="noopener noreferrer"':''}>${e(n)}</a>`).join('')}<button class="btn" data-edit="${p.id}">Edit links</button></div></div>`}
+ if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
+  h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>x.page?`<button class="btn" data-show="${i}" data-of="${p.id}">${e(x.name)}</button>`:`<a class="btn" href="${e(x.url)}" ${x.url.startsWith('https:')?'target="_blank" rel="noopener noreferrer"':''}>${e(x.name)}</a>`).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}">Edit links</button></div></div>`}
  if(m.length)h+=`<div class="pad"><div class="head"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2></div><ol class="path" style="padding:0">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}">${e(x.title)}</li>`).join('')}</ol>${m[now]?.can?`<p style="margin-top:22px;max-width:70ch"><b>Next you can:</b> <span class="dim">${e(m[now].can[0].toLowerCase()+m[now].can.slice(1))}</span></p>`:''}${b?.focus&&p.line?`<p style="margin-top:10px;max-width:70ch"><b>Right now:</b> <span class="dim">${e(b.focus)}</span></p>`:''}</div>`;
- const news=p.news.length?['New to try',p.news,x=>x]:b?.done.length?['Finished lately',b.done.slice(0,4),short]:p.changes.length?['What changed',p.changes,when]:null;
+ const news=p.news.length?['New to try',p.news,x=>x]:p.history.length?['Finished lately',p.history.slice(0,4),short]:p.changes.length?['What changed',p.changes,when]:null;
  const left=news?`<div><h2>${news[0]}</h2>${pairs(news[1],news[2])}${p.release?`<p class="dim" style="margin-top:10px">Newest release: ${e(p.release.name)}, ${e(when(p.release.when))}</p>`:''}</div>`:'';
  let right='';
- if(b){const n=k=>b.jobs.filter(j=>j.state===k).length,s=n('sent'),o=n('open'),w=b.jobs.length,hold=b.paused,big=hold?w:s||o;
-  const label=hold?(w===1?'job is parked':'jobs are parked'):s?(s===1?'job is built, but not fully checked yet':'jobs are built, but not fully checked yet'):o===1?'job is being worked on':'jobs are being worked on';
-  const tip=S.stream?'':hold&&w?'They wait until you say go on.':s>5&&!hold?`Say “check it” to ${p.name}’s Lead when you want the full check. The team’s own limit is 5.`:'';
-  const list=[...b.jobs].sort((x,y)=>'open sent hold'.indexOf(x.state)-'open sent hold'.indexOf(y.state));
-  right=`<div><div class="head"><h2>On the workbench</h2>${w?picker():''}</div>${w?`<p class="big">${big}</p><h3>${label}</h3>${tip?`<p class="dim" style="margin-top:6px">${e(tip)}</p>`:''}<ul class="list jobs">${list.slice(0,more?99:7).map(j=>`<li class="${j.hidden||j.secret?'isoff':''}"><b>${e(j.title)}</b><span class="${hold?'hold':j.state}">${hold||j.state==='hold'?'Parked':j.state==='sent'?'Needs a check':'In the works'}${S.stream?'':' '+eye(j)}</span></li>`).join('')}</ul>${w>7?`<button class="quiet" data-more="${p.id}">${more?'Show fewer':`Show all ${w}`}</button>`:''}`:'<p class="dim" style="margin-top:8px">Nothing is being built right now.</p>'}</div>`}
+ if(b)right=bench(p,b);
  else if(!p.repo)right=`<div><h2>Not connected yet</h2><p class="dim" style="margin-top:8px">${S.stream?'More about this one soon.':'It has no project of its own on GitHub that I know of, so there is no date to show.'}</p></div>`;
  if(left||right)h+=`<div class="pad cols" style="padding-top:40px">${left}${right}</div>`;
  if(b&&(b.asks.length||!S.stream))h+=`<div class="pad" style="padding-top:40px"><h2>${S.stream?'Being decided':b.asks.length?`${count(b.asks.length,'question')} for you`:'Questions for you'}</h2>${askList(p.id)}${sendBar(p.id)}</div>`;
@@ -127,7 +137,7 @@ const saveAnswer=(id,answer,wait=0)=>{drafts[id]=answer;clearTimeout(sent.get(id
  if(s===200){S.answers[id]=answer;if(drafts[id]===answer)delete drafts[id]}else{online=s!==0&&online;$('#alert').innerHTML=`<p class="bar2">${s===409?'That question just changed on the board. Reload and answer the new one.':'Your answer isn’t saved yet. Keep this page open and try again.'}</p>`}},wait))};
 async function copy(b,t,ok){let good=true;try{await navigator.clipboard.writeText(t)}catch{const x=document.createElement('textarea');x.value=t;document.body.append(x);x.select();good=document.execCommand('copy');x.remove()}b.textContent=good?ok:'Couldn’t copy here';return good}
 document.addEventListener('click',async ev=>{
- if(ev.target.closest('dialog'))return $('#big').close();
+ if(ev.target.closest('#big'))return $('#big').close();if(ev.target.closest('dialog'))return;
  const b=ev.target.closest('button');if(!b||!S)return;const d=b.dataset;
  if(b.id==='air'){
   if(S.stream&&!sure){sure=true;draw();setTimeout(()=>{if(sure){sure=false;draw()}},4000);return}
@@ -142,7 +152,9 @@ document.addEventListener('click',async ev=>{
  else if(d.copy){const p=by(d.copy);if(await copy(b,`My answers for ${p.name}:\n${asks(p.id).filter(mine).map(a=>`- ${a.title} ${mine(a)}`).join('\n')}\n\nPut them on the board and carry on.`,'Copied. Paste it to the Lead')&&p.lead)window.open(p.lead,'_blank','noopener,noreferrer')}
  else if(b.id==='people'){open.people=!open.people;draw()}
  else if(d.week){open['week'+d.week]=!open['week'+d.week];draw()}
- else if(d.edit){const same=at==='setup'&&open.edit===d.edit;at='setup';setup={};open.edit=same?'':d.edit;draw();$('#edit')?.scrollIntoView({block:'center'})}
+ else if(d.show)present(by(d.of),+d.show,b);
+ else if(d.tab){open['tab'+d.of]=d.tab;draw();document.querySelector(`[data-tab="${d.tab}"]`)?.focus({preventScroll:true})}
+ else if(d.edit){const same=at==='setup'&&open.edit===d.edit;at='setup';setup=d.why?{e:['Paste the link to this Lead’s chat once. Then every T3 Code button for it works.']}:{};open.edit=same?'':d.edit;draw();$('#edit')?.scrollIntoView({block:'center'})}
  else if(d.hide){if(await post('hide',{id:d.hide,hidden:d.off==='1'})===200)poll(true)}
  else if(b.id==='pick'){open.hide=!open.hide;draw()}
  else if(d.more){open['jobs'+d.more]=!open['jobs'+d.more];draw()}

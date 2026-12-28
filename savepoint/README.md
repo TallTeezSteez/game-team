@@ -3,8 +3,9 @@
 One page over all your games, apps and websites. It looks like a game's load screen: each project is a save slot with its picture and last save. It reads GitHub by itself every two minutes and can never change anything there.
 
 - **Waiting on you:** every open question from every board, with answers to tap. One button copies them and opens that Lead's chat.
-- **Pull requests to look at:** opens the thread in T3 Code, or the page on GitHub.
-- **Each game:** milestones, what's new to try, what's on the workbench, pictures, and your links, like the storyboard in your notes app.
+- **Two ways in, on every question, job and pull request:** T3 Code opens the chat that is on it, GitHub opens its page.
+- **Each game:** milestones, what's new to try, pictures, and the workbench: being built, to check, parked, and everything done so far.
+- **Presenting view:** your storyboard, scene list or any other page from your notes, one slide at a time or as a whole. It's off on stream.
 - **Finished in the last 7 days**, and **days built**, by project or by person.
 - **Go on stream:** the same page, safe to show. Hidden projects, lines and words never reach that browser, and neither do your notes, links and typed answers.
 - **Cheat sheet:** game words with moving examples, GitHub in plain language, and what to say to the team.
@@ -27,6 +28,14 @@ Copy this folder to the server and use [Tailscale](https://tailscale.com/docs/fe
 3. `sudo tailscale serve --bg --https=8443 http://127.0.0.1:48172` gives it a private address. Check first that nothing else uses 8443. Never use Funnel: that puts it on the public internet.
 
 **Somebody you build with:** put their Tailscale login in `viewers` and restart. They see the stream page with days built by person, and can't change anything.
+
+## Show your storyboard and notes
+Works with a folder of Markdown pages and Excalidraw boards, like Drift or Obsidian keep.
+
+1. Tell it where the folder is: put `SAVEPOINT_NOTES=/path/to/notes` before the start command (on Windows, `set SAVEPOINT_NOTES=C:\path\to\notes` on a line of its own first), or `SP_NOTES=/path/to/notes` with Docker. It only reads there, and only the pages you link.
+2. In Settings, press Links next to a project and add the page: `Storyboard | drift://open?page=Notes/My Game/Storyboard.md`. In Drift, right-click the page and pick Copy link. In Obsidian, use Copy Obsidian URL.
+
+A frame on a board is one slide. A page is cut at `---` lines, or else at its headings. Without the folder the same button opens the notes app.
 
 ## Good to know
 - Your own things live in `data/`, `art/` and `snapshot.json`. Git ignores them. Never put them in a public repo.

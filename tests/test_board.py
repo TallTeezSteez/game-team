@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -75,6 +76,10 @@ class WithHub(unittest.TestCase):
         quick = mock.patch.object(board.time, "sleep")
         quick.start()
         self.addCleanup(quick.stop)
+        plain = mock.patch.dict(os.environ)  # these tests may run in a T3 Code chat themselves
+        plain.start()
+        self.addCleanup(plain.stop)
+        os.environ.pop("T3CODE_THREAD_ID", None)
         self.use(FakeGitHub((3, "A normal job", "x"), (5, "BOARD | Start here", board.template())))
 
     def use(self, hub):
@@ -430,6 +435,27 @@ class Board(WithHub):
         self.assertEqual(board.table(self.body(), "Doing now"), [])
         self.assertRegex(self.body(), r"\|---\|---\|---\|\n\| \d{4}-\d\d-\d\d \| Cannons fire \| #8 \|\n")
         self.assertEqual(board.problems(self.body()), [])
+
+    def test_the_board_links_the_chats_that_have_a_job(self):
+        (self.base / "userdata").mkdir()
+        (self.base / "userdata/environment-id").write_text("pc-1\n", encoding="utf-8")
+        os.environ.update(T3CODE_HOME=str(self.base), T3CODE_THREAD_ID="chat-1")
+        self.do(board.take, "**012** Cannons (#7)", "Cannon chat", "Started", "Model it", "job/cannons", by="Cannon chat")
+        first = "[Cannon chat](https://app.t3.codes/threads/pc-1/chat-1)"
+        self.assertRegex(self.body(), r"(?m)^Last updated: .*\n\nChats: " + board.re.escape(first) + r"\n\n## Goal")
+        os.environ["T3CODE_THREAD_ID"] = "chat-2"
+        self.do(board.take, "Sails", "Sail chat", "Started", "Sew", "job/sails", by="Sail chat")
+        self.assertIn(f"Chats: {first} · [Sail chat](https://app.t3.codes/threads/pc-1/chat-2)\n", self.body())
+        os.environ["T3CODE_THREAD_ID"] = "chat-1"
+        self.do(board.done, "012", "Cannon chat", "#8", by="Cannon chat")
+        os.environ["T3CODE_THREAD_ID"] = "chat-3"  # the same name in a new chat takes the old one's place
+        self.do(board.update, "Sails", "Sail chat", "Sewn", by="Sail chat")
+        self.assertEqual(self.body().count("Chats: "), 1)
+        self.assertIn("Chats: [Sail chat](https://app.t3.codes/threads/pc-1/chat-3)\n", self.body())
+        self.assertEqual(board.problems(self.body()), [])
+        del os.environ["T3CODE_THREAD_ID"]  # another app: the line stays as it is
+        self.do(board.update, "Sails", "Sail chat", "Hung", by="Sail chat")
+        self.assertIn("pc-1/chat-3", self.body())
 
     def test_another_chat_picks_it_up_and_owns_it(self):
         self.started()

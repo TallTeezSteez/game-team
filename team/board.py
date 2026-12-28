@@ -20,6 +20,7 @@ How to keep it is in .team/board.md.
 import argparse
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,6 +28,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 from cleanup import git  # noqa: E402
@@ -53,6 +55,7 @@ LIMIT = 12_000
 LONGEST = 400
 QUIET = 12  # hours without a commit before a job gets a second look
 STAMP = re.compile(r"^Last updated:.*$", re.M)
+CHATS = re.compile(r"^Chats: .*\n?", re.M)
 GUIDE = Path(__file__).resolve().with_name("board.md")
 
 
@@ -206,7 +209,7 @@ def problems(text):
     found += [twice(text, part) for part in PAGE.parts if twice(text, part)]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
-    size = len(STAMP.sub("", text))
+    size = len(CHATS.sub("", STAMP.sub("", text)))
     if size > LIMIT:
         found.append(f"It's {size:,} characters, over {LIMIT:,}. Move details to each job's own issue")
     if SECRET.search(text):
@@ -312,9 +315,33 @@ def signed(text, by):
     return STAMP.sub(lambda _: stamp, tidy(text), count=1)
 
 
+def chat_link():
+    """A link to the T3 Code chat this runs in, or ''. T3 Code tells its agents the chat, and keeps the PC's own id in a file."""
+    chat = os.environ.get("T3CODE_THREAD_ID", "").strip()
+    home = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3")
+    try:
+        pc = (home / "userdata" / "environment-id").read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return ""
+    return f"https://app.t3.codes/threads/{quote(pc, safe='')}/{quote(chat, safe='')}" if pc and chat else ""
+
+
+def with_chat(text, by):
+    """The page with one line of links to the chats that have a job here, so the owner gets to the right one with a click."""
+    link = chat_link()
+    if PAGE is not BOARD or not link:
+        return text
+    by = " ".join(re.sub(r"[\[\]|]", " ", by).split())
+    threads = [row[4] for _, row in table(text, "Doing now") if len(row) == len(COLUMNS)]
+    old = re.findall(r"\[([^\]]+)\]\((https:[^)\s]+)\)", "".join(CHATS.findall(text)))
+    links = [(name, url) for name, url in old if not same(name, by) and any(same(name, thread) for thread in threads)] + [(by, link)]
+    line = "Chats: " + " · ".join(f"[{name}]({url})" for name, url in links)
+    return STAMP.sub(lambda stamp: f"{stamp.group()}\n\n{line}", re.sub(r"\n{3,}", "\n\n", CHATS.sub("", text)), count=1)
+
+
 def ready(text, by):
     """The page with its new stamp, or a stop that says why it can't be the board. Nothing is written yet."""
-    text = signed(text, by)
+    text = signed(with_chat(text, by) if STAMP.search(text) and len(heads(text, "Doing now")) == 1 else text, by)
     wrong = problems(text)
     if wrong:
         sys.exit("Not saved:\n" + "\n".join(f"  {line}" for line in wrong))
