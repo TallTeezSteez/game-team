@@ -11,7 +11,7 @@ export function plain(v,issues=false){
  .replace(/\(\s*(?:[Ss]ee\s+)?#\d+(?:\s*(?:,|and|&)\s*#\d+)*\s*\)/g,'').replace(/#(\d+)\b/g,issues?'issue $1':'#$1').replace(/,?\s*\b(?:in|see|at|on|with)\s+#\d+(?:\s*(?:,|and|&)\s*#\d+)*/gi,'').replace(/#\d+\b/g,'')
  .replace(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/g,'').replace(/\(\s*[,;]*\s*\)/g,'')
  .replace(/\s+/g,' ').replace(/\s+([.,;:?!)])/g,'$1').replace(/,{2,}/g,',').replace(/, (and,? )(?=and\b)/g,' ').replace(/^[\s.,;:|]+/,'').trim(),short=x.slice(0,650);
- return MARK.test(x)&&!MARK.test(short)?short.slice(0,640)+' (private)':short
+ return (MARK.test(x)||MARK.test(v))&&!MARK.test(short)?short.slice(0,640)+' (private)':short
 }
 const none=x=>!x||/^(none|nothing|no questions|no decisions|n\/a)( yet| for now| right now)?\.?$/i.test(x);
 function rows(part){
@@ -19,6 +19,8 @@ function rows(part){
  if(lines.length<2||!lines[1].includes('---'))return [];
  return lines.slice(2).map(x=>x.replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(c=>c.trim()))
 }
+// The mark counts in any column of a row: "The twin | Local (private)".
+const marked=r=>r.some(c=>MARK.test(c)||MARK.test(plain(c))),withMark=(title,on)=>on&&title&&!MARK.test(title)?title+' (private)':title;
 const jobName=x=>plain(x.replace(/^\*{0,2}\d{3}[A-Z]?\*{0,2}\s+/,''));
 
 // "Keep the barn lines? They belong to the opening. Answers: Keep them / Change them"
@@ -42,8 +44,10 @@ const word=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 // A T3 Code thread link, as its "Copy link" gives it.
 export const chat=x=>/^https:\/\/app\.t3\.codes\/(?:threads\/)?[\w.~%-]+\/[\w.~%-]+$/.test(x||'')?x:undefined;
 export function parseBoard(raw){
+ // And on the second line of a question, a step or a next job.
+ raw=raw.replaceAll('\r','').replace(/^([ \t]*(?:[-*] \[[ x]\]|\d+[.)]) .*)((?:\n[ \t]+(?![-*|] ?|\d+[.)])\S.*)+)/gim,(all,first,more)=>MARK.test(more)&&!MARK.test(first)?first+' (private)'+more:all);
  const s={};let at='';
- for(const line of raw.replaceAll('\r','').split('\n')){
+ for(const line of raw.split('\n')){
   if(line.startsWith('## ')){at=line.slice(3).trim().toLowerCase().replace(/^waiting on .+$/,'waiting');if(Object.hasOwn(s,at))throw Error('format');s[at]=''}
   else if(at)s[at]+=line+'\n'
  }
@@ -63,15 +67,15 @@ export function parseBoard(raw){
  return {focus,...(quiet.length&&{quiet}),...(session&&{session}),...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
   steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2])})),
   asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(parseAsk).map(a=>({...a,...link(a.issue,where(a.issue))})),
-  jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:MARK.test(plain(r[0]))})),
+  jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:marked(r)})),
   next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
-  done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[jobName(r[1]),plain(r[0]),...[number(r[1])||number(r[2])].filter(Boolean)])}
+  done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[withMark(jobName(r[1]),marked(r)),plain(r[0]),...[number(r[1])||number(r[2])].filter(Boolean)])}
 }
 export const parseMilestones=raw=>{
  const lines=raw.split(/^## /m)[0],head=lines.split('\n').find(x=>x.trim().startsWith('|'))||'',state=head.split('|').map(x=>x.trim().toLowerCase()).indexOf('state')-1;
- return rows(lines).filter(r=>/^\**\d+/.test(r[0])&&r[1]).map(r=>({title:plain(r[1]),can:plain(r[2]||''),done:state>0&&/^done\b/i.test(plain(r[state]||''))}))
+ return rows(lines).filter(r=>/^\**\d+/.test(r[0])&&r[1]).map(r=>({title:withMark(plain(r[1]),marked(r)),can:plain(r[2]||''),done:state>0&&/^done\b/i.test(plain(r[state]||''))}))
 };
-export const parseNews=raw=>raw.split('\n').map(x=>x.split('|').map(plain)).filter(x=>x.length>1&&x[0]&&x[1]).slice(0,4).map(x=>x.slice(0,2));
+export const parseNews=raw=>raw.split('\n').map(x=>x.split('|').map(plain)).filter(x=>x.length>1&&x[0]&&x[1]).slice(0,4).map(x=>[withMark(x[0],marked(x)),x[1]]);
 const changeName=x=>plain(x.split('\n')[0]).replace(/^(feat|fix|chore|docs|refactor|style|perf|test|build|ci)(\([^)]*\))?!?:\s*/i,'').replace(/^./,c=>c.toUpperCase());
 export const day=(when,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(when));
 
@@ -116,8 +120,8 @@ export function reader(token,request=fetch){
   return kind==='json'?r.json():kind==='text'?r.text():Buffer.from(await r.arrayBuffer())
  }
 }
-// What a saved copy holds. A copy from before gets read in full once: its finished pull requests have no number, so a hidden one couldn't be told.
-export const MADE=3;
+// What a saved copy holds. A copy from before gets read in full once: what identifies a finished change has become stricter since.
+export const MADE=4;
 // One project. What can't be read keeps its last good copy, and says why.
 export async function readProject(p,old={},get,{zone,owner,savePicture}){
  const base=`/repos/${p.repo?.includes('/')?p.repo:owner+'/'+p.repo}`,now={...old,problems:{}};
@@ -155,10 +159,10 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
    jobs.push(part('news',async()=>parseNews(await get(`${base}/contents/Launcher/whats-new.txt`,'text'))));
   }
   jobs.push(part('changes',async()=>{
-   // Newest first, over a few pages when most of them were closed without a merge. A repo without merges shows its commits. "Title (#12)" is what is
-   // left of a merged pull request, so its number counts there too.
+   // Newest first, over a few pages when most of them were closed without a merge. A repo without merges shows its commits. A number in
+   // a commit's text can be any issue, so it's never taken for the pull request it came from: that one stays unknown.
    const pulls=[];for(let page=1;page<=5&&pulls.length<12;page++){const x=await get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=50&page=${page}`);pulls.push(...x.filter(x=>x.merged_at).map(x=>[changeName(x.title),x.merged_at,x.number,refs(x.title,x.body)]));if(x.length<50)break}
-   const list=pulls.length?pulls:(await get(`${base}/commits?per_page=6`)).filter(x=>x.parents.length<2).map(x=>{const [head,...rest]=x.commit.message.split('\n');return [changeName(head),x.commit.committer.date,numbers(head).at(-1)||null,refs(head,rest.join('\n'))]});
+   const list=pulls.length?pulls:(await get(`${base}/commits?per_page=6`)).filter(x=>x.parents.length<2).map(x=>{const [head,...rest]=x.commit.message.split('\n');return [changeName(head),x.commit.committer.date,null,refs(head,rest.join('\n'))]});
    now.made=MADE;return list.sort((a,b)=>b[1].localeCompare(a[1])).slice(0,12)
   }));
   jobs.push(part('release',async()=>{const x=(await get(`${base}/releases?per_page=5`)).find(x=>!x.draft&&x.published_at);return x?{name:plain(x.name||x.tag_name),when:x.published_at}:undefined}));
@@ -187,9 +191,11 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
  const iso=d=>{if(!/^[A-Z][a-z]{2,8} \d{1,2}$/.test(d))return d;const at=y=>{const t=new Date(`${d} ${y} 12:00 UTC`);return isNaN(t)?d:t.toISOString().slice(0,10)},x=at(+today.slice(0,4));return x>today&&x!==d?at(today.slice(0,4)-1):x};
  // What was marked private once stays private: when its issue is closed, whatever that one is called, and in the pull requests that belong to it.
  now.quiet=[...new Set([...(old.quiet||[]),...[old.board,now.board].flatMap(b=>[...(b?.quiet||[]),...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.issue),...(b?.done||[]).filter(x=>MARK.test(x[0])).map(x=>x[2])]),...[...(now.closed||[]),...(old.history||[]),...(now.changes||[]),...(now.pulls||[]).map(x=>[x.title,'',x.number])].filter(x=>MARK.test(x[0])).map(x=>x[2])].filter(Boolean))].slice(-2000);
- const quiet=new Set(now.quiet),mark=([t,d,n])=>[quiet.has(n)&&!MARK.test(t)?t+' (private)':t,d,...(n?[n]:[])];
- now.history=[...(now.board?.done||[]).map(([t,d,n])=>[t,iso(d),...(n?[n]:[])]),...(now.closed||[]),...(old.history||[])].map(mark).filter(([t,d])=>t&&!past.has(word(t))&&past.add(word(t))).sort((a,b)=>String(b[1]).localeCompare(String(a[1]))).slice(0,5000);delete now.closed;
- const about=(t,all)=>all.some(n=>quiet.has(n))&&!MARK.test(t)?t+' (private)':t;
+ // Without a number it's known by its name, with or without the mark.
+ const bare=t=>word(String(t).replace(MARK,'')),names=new Set([...[old.board,now.board].flatMap(b=>[...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.title),...(b?.done||[]).map(x=>x[0]).filter(t=>MARK.test(t))]),...[...(now.closed||[]),...(old.history||[])].map(x=>x[0]).filter(t=>MARK.test(t))].map(bare).filter(Boolean));
+ const quiet=new Set(now.quiet),mark=([t,d,n])=>[withMark(t,quiet.has(n)||names.has(bare(t))),d,...(n?[n]:[])];
+ now.history=[...(now.board?.done||[]).map(([t,d,n])=>[t,iso(d),...(n?[n]:[])]),...(now.closed||[]),...(old.history||[])].map(mark).filter(([t,d])=>t&&!past.has(bare(t))&&past.add(bare(t))).sort((a,b)=>String(b[1]).localeCompare(String(a[1]))).slice(0,5000);delete now.closed;
+ const about=(t,all)=>withMark(t,all.some(n=>quiet.has(n))||names.has(bare(t)));
  if(now.pulls)now.pulls=now.pulls.map(x=>({...x,title:about(x.title,[x.number,...(x.refs||[])])}));
  if(now.changes)now.changes=now.changes.map(([t,d,n,r])=>[about(t,[n,...(r||[])]),d,n,r||[]]);
  // How long a question waits: the day this page first saw it.

@@ -106,10 +106,12 @@ class SecondCopy(GameCase):
         for text, kind in (('{"api_key": "abc1234"}', ".json"), ('{"password": "abc$def$ghi$jkl"}', ".json"), ("password=pa$$word\n", ".ini"), ("- password: hunter2\n", ".md"),
                            ('{"password": 12345678}', ".json"), ("<password>abc123</password>", ".xml"), ('<add key="ApiKey" value="abc1234"/>', ".config"),
                            ('{\\"password\\":\\"abc\\"}', ".json"), ("db: postgres://sam:pw1@host/x", ".yaml"), ('string ApiKey = "abc1234";', ".cs"),
-                           ("password: correct horse battery", ".yaml"), ('{"token": "abc1234"}', ".json"), ("Authorization: Bearer abcdefghijkl123", ".txt")):
+                           ("password: correct horse battery", ".yaml"), ('{"token": "abc1234"}', ".json"), ("Authorization: Bearer abcdefghijkl123", ".txt"),
+                           ("API_KEY=12345\n", ".ini"), ('{"api_key":12345}', ".json"), ('{"api_key": 12345, "user": 1}', ".json"), ("client_secret: 987 # mine", ".yaml"), ("TOKEN=12345678", ".ini"),
+                           ("<apiKey>12345</apiKey>", ".xml"), ("module.exports = {apiKey: 12345}", ".js"), ('{"password":1234,"x":1}', ".json"), ("API key: 12345", ".md")):
             self.assertTrue(second_copy.gives_away(text, kind), text)
         for text, kind in (('{"secret": "The well is deep"}', ".json"), ('{"api_key": "${API_KEY}"}', ".json"), ("token: ${{ secrets.X }}", ".yml"), ("password: \nuser: x", ".yaml"),
-                           ('{"password": ""}', ".json"), ('{"maxTokens": 4096}', ".json"), ("Password: ask the owner", ".md"), ("token: coin", ".md"),
+                           ('{"password": ""}', ".json"), ('{"maxTokens": 4096}', ".json"), ('{"token": 12, "coin": 3}', ".json"), ('{"secretKeys": 3}', ".json"), ("goldToken=250", ".ini"), ("enum Item { SecretKey = 3, Lamp = 4 }", ".cs"), ("Password: ask the owner", ".md"), ("Password: 3 tries and the door locks", ".md"), ("token: coin", ".md"),
                            ('password = input("Type it")', ".py"), ('api_key = os.environ["X"]', ".py"), ("see https://example.com:8080/a", ".md")):
             self.assertFalse(second_copy.gives_away(text, kind), text)
 

@@ -44,7 +44,7 @@ INSIDE = re.compile(precheck.SECRET.pattern + r"|_authToken\s{0,9}=|\bglpat-[\w-
                     r"|(?i:\bbearer[ \t]{1,9}[\w.~+/-]{12})|://[^\s/:@\"'<>]{0,64}:[^\s/@\"'<>$({]{1,128}@"
                     r"|(?i:[\"']auth[\"']\s{0,9}:\s{0,9}[\"'][\w+/=]{8})")
 # "api_key": "...", ClientSecret=..., password: ... The value is looked at by gives_away()
-NAMED = re.compile(r"(?i)(?P<word>(?:api|access|secret|private|auth|signing|client|encryption|license)[_-]?(?:keys?|tokens?|secrets?)|passw(?:or)?d|passphrase"
+NAMED = re.compile(r"(?i)(?P<word>(?:(?:api|access|auth|signing|client)[ _-]?|(?:secret|private|encryption|license)[_-]?)(?:keys?|tokens?|secrets?)|passw(?:or)?d|passphrase"
                    r"|credentials?|(?P<weak>token|secret))(?:[_-]?\d{1,4}|[_-](?:prod|live|dev|test|main|value|id))?"
                    r"(?:\\?[\"'`]|\*\*)?(?:\s{0,9}[:=]\s{0,9}(?:\*\*[ \t]{0,3})?[\[(]?\s{0,9}|>|[\"']?\s{1,9}value\s{0,3}=\s{0,3})")
 # What isn't a key yet: a place where one is filled in, or nothing
@@ -101,6 +101,12 @@ def gives_away(text, kind=""):
             continue
         if re.search(r"[\r\n]", hit[0]):  # nothing on its own line
             continue
+        number = re.match(r"\d+(?=\s{0,99}(?:[,;}\])<\"'*`#/\r\n]|$))", rest)
+        if number:  # a key can be all digits. "secretKeys": 3 and "token": 12 are counted things
+            many, word = len(number[0]), hit["word"].lower()
+            if word.startswith("pass") and kind not in CODE or many >= (6 if hit["weak"] or word.endswith("s") else 4 if kind in CODE else 2):
+                return True
+            continue
         value = re.split(r"[\r\n]|<|[ \t][#;]|[,;}\])]*[ \t]*(?:[\r\n]|$)", rest, maxsplit=1)[0].strip().strip("*`").strip()
         if EMPTY.fullmatch(value):
             continue
@@ -108,9 +114,6 @@ def gives_away(text, kind=""):
             before = text[max(0, hit.start() - 200):hit.start()]
             alone = re.fullmatch(r"[ \t]*(?:export[ \t]+)?[\w.-]*", re.split(r"[\r\n]", before)[-1])
             if alone and re.fullmatch(r"[\w+/=-]{16,}", value) and re.search(r"\d", value):
-                return True
-        elif value.isdigit():
-            if hit["word"].lower().startswith("pass"):
                 return True
         elif kind in PROSE:
             if not re.search(r"\s", value) and len(value) > 3 and (not hit["weak"] or re.search(r"\d", value)):

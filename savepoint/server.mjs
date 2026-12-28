@@ -113,7 +113,7 @@ export function view(db,stream,{preview=false,guest=false,pictures=()=>true,page
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
  const clear=x=>!stream||!MARK.test(x||'')&&!words.some(w=>String(x||'').toLowerCase().includes(w));
  const off=(p,kind,n)=>n!==undefined&&hidden.has(key(p.id,kind,String(n)));
- // A pull request goes with its own switch, and with the job it belongs to. A commit without a number could be anybody's.
+ // A pull request goes with its own switch, and with the job it belongs to. A commit could be anybody's: it has no number.
  const mine=(p,n,all)=>off(p,'pull',n)||[n,...(all||[])].some(x=>x&&(off(p,'issue',x)||off(p,'pull',x)));
  const items=(p,list,jobs)=>(list||[]).map(({issue,chat,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||!!jobs&&off(p,'issue',issue)})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
  const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1])).map(x=>stream?x.slice(0,2):x);
