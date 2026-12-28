@@ -11,6 +11,7 @@ How the owner wants the team to work in this game. Change a word under "Yours", 
 | Jobs at once | 3 | 1 to 3 | A swarm is separate: you ask for it each time |
 | Folders | keep mine | keep mine, developer folder | One tidy place for all your projects (`.team/folders.md`) |
 | Clean up by itself | list only | list only, yes | Asked again for each game, never copied from another. "Yes": each sent build clears the old ones, old test runs and old logs, in every work copy on that PC |
+| Saves in old builds | keep | keep, clear | "Keep": an old build or test with saved games in it stays, and the list says so. "Clear": it goes like the rest. The game's own `Saved/SaveGames` is never touched. Not copied from another game either |
 | Build folders | Saved | folders in `Saved`, with commas | Where this game keeps its `Builds`, `Releases`, `Friends`, `Delivery` and `Runs`. The clean-up looks nowhere else |
 | Builds kept | 2 | 2 to 20 | The newest ones. Checked, held and running builds stay as well |
 | Test runs kept, days | 3 | 1 to 60 | Pictures and logs of tests. With a `keep.txt` at least 14 |

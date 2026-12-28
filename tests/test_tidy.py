@@ -1,4 +1,5 @@
 """The clean-up only takes what it may, in every work copy, and the building log and settings can't stop a job."""
+import base64
 import io
 import json
 import os
@@ -32,6 +33,10 @@ def aged(top, days=300):
         if not path.is_symlink():
             os.utime(path, (time.time() - days * 86400,) * 2)
     return top
+
+
+def item(path, why="old test run"):
+    return tidy.Item(path, why, tidy.look(path))
 
 
 class Tidy(GameCase):
@@ -68,7 +73,7 @@ class Tidy(GameCase):
         return aged(self.game / place / name)
 
     def going(self):
-        return {str(path.relative_to(self.game)).replace("\\", "/") for path, _ in tidy.plan(self.game)[0]}
+        return {str(path.relative_to(self.game)).replace("\\", "/") for path, *_ in tidy.plan(self.game)[0]}
 
     def test_builds_that_may_go_and_builds_that_stay(self):
         for place in ("Saved/Builds", "Saved/Foundation/Builds"):
@@ -154,7 +159,7 @@ class Tidy(GameCase):
             pass  # Windows without the right to make links
         kept = self.put("Saved/Runs/kept/shot.png").parent
         git(self.game, "add", "-f", "Saved/Runs/kept/shot.png")
-        freed, stayed = tidy.clear(self.game, [(kept, "old test run")])
+        freed, stayed = tidy.clear(self.game, [item(kept)])
         self.assertTrue(kept.exists() and stayed and not freed)
 
     def test_only_a_yes_clears_after_sending(self):
@@ -184,14 +189,14 @@ class Tidy(GameCase):
         self.assertEqual(going, [])
         self.assertEqual(sum("Build folders" in text for text in notes), 4)
         slot = self.game / "Saved/SaveGames/Runs/slot1"
-        self.assertEqual(tidy.clear(self.game, [(slot, "old test run")])[0], 0)
+        self.assertEqual(tidy.clear(self.game, [item(slot)])[0], 0)
         self.assertTrue((slot / "save.sav").exists())
 
     def test_a_build_somebody_played_keeps_its_saves(self):
         for number in range(1, 5):
             self.stage(f"20260101-00000{number}-{self.merged}", extra="Windows/Game/Saved/SaveGames/slot.sav" if number == 1 else None)
         going, notes = tidy.plan(self.game)
-        self.assertEqual([path.name[14] for path, _ in going], ["2"])
+        self.assertEqual([path.name[14] for path, *_ in going], ["2"])
         self.assertTrue(any("saved games" in text for text in notes))
 
     def test_another_project_at_the_place_of_an_old_work_copy(self):
@@ -200,7 +205,7 @@ class Tidy(GameCase):
         run = other / "Saved/Runs/one"
         run.mkdir(parents=True)
         aged(run)
-        self.assertEqual([path for path, _ in tidy.plan(self.game)[0]], [run.resolve()])
+        self.assertEqual([path for path, *_ in tidy.plan(self.game)[0]], [run.resolve()])
         other.rename(self.game.parent / "moved")
         run.mkdir(parents=True)
         aged(run)
@@ -210,7 +215,7 @@ class Tidy(GameCase):
         for env in ({}, {"GIT_DIR": str(self.game / ".git")}):  # also when a Git hook started it
             with mock.patch.dict(os.environ, env):
                 self.assertEqual(tidy.plan(self.game)[0], [])
-                self.assertIn("not ours", tidy.clear(self.game, [(run.resolve(), "old test run")])[1][0])
+                self.assertIn("not ours", tidy.clear(self.game, [item(run.resolve())])[1][0])
         self.assertTrue(run.exists())
 
     def test_going_in_a_name_proves_nothing(self):
@@ -223,7 +228,7 @@ class Tidy(GameCase):
         old = aged(self.put("Saved/Runs/old/shot.png").parent)
         self.board, self.programs = set(), ["x"]
         with mock.patch.object(tidy.shutil, "rmtree", side_effect=OSError(13, "in use")):
-            tidy.clear(self.game, [(old, "old test run")])
+            tidy.clear(self.game, [item(old)])
         self.assertEqual(self.going(), {"Saved/Runs/old.going"})
         for self.board, self.programs in ((None, ["x"]), (set(), None), (set(), [str(self.game / "Saved/x").lower()])):
             self.assertEqual(self.going(), set())
@@ -256,7 +261,66 @@ class Tidy(GameCase):
         self.assertEqual(self.going(), set())
         aged(run, 8)
         with mock.patch.object(cleanup.Path, "iterdir", side_effect=PermissionError):
-            self.assertGreater(cleanup.newest(run), time.time() - 60)
+            seen = cleanup.look(run)
+        self.assertGreater(seen.newest, time.time() - 60)
+        self.assertTrue(seen.holds)
+
+    def test_saves_deep_inside_stay_until_the_owner_says_clear(self):
+        self.put("Saved/Runs/run1/Game/Saved/SaveGames/slot.sav")
+        self.put("Saved/Crashes/crash1/SaveGames/slot.sav")
+        self.put("Saved/Runs/empty/Game/Saved/SaveGames/slot.sav").unlink()
+        for number in range(1, 4):
+            self.stage(f"20260101-00000{number}-{self.merged}", extra="Windows/Saved/Autosaves/map.umap")
+        aged(self.game / "Saved")
+        self.assertEqual(self.going(), {"Saved/Runs/empty"})
+        self.assertEqual(sum("saved games" in text for text in tidy.plan(self.game)[1]), 3)
+        self.put(my_team.PAGE, "| Saves in old builds | clear | |\n")
+        self.assertEqual(self.going(), {"Saved/Runs/empty", "Saved/Runs/run1", "Saved/Crashes/crash1", f"Saved/Builds/20260101-000001-{self.merged}"})
+
+    def test_what_changed_after_the_list_stays(self):
+        half = aged(self.put("Saved/Runs/half/shot.png").parent)
+        with mock.patch.object(tidy.shutil, "rmtree", side_effect=OSError(13, "in use")):
+            tidy.clear(self.game, [item(half)])
+        half = half.with_name("half.going")
+        run = aged(self.put("Saved/Runs/run/shot.png").parent)
+        gone = aged(self.put("Saved/Runs/gone/shot.png").parent)
+        builds = [self.stage(f"20260101-00000{number}-{self.merged}") for number in range(1, 6)]
+        parcels = [aged(self.put(f"Saved/Delivery/Game-{build.name}.zip")) for build in builds]
+        going = tidy.plan(self.game)[0]
+        self.assertEqual({i.path for i in going}, {half, run, gone, *builds[:3], *parcels[:3]})
+        half.rename(half.with_name("aside"))
+        self.put("Saved/Runs/half.going/mine.png")
+        aged(half)
+        self.put("Saved/Runs/run/new.png", days_old=300)  # an old date, but it wasn't there before
+        self.put(f"Saved/Builds/{builds[0].name}/keep.txt", "always", days_old=300)
+        parcels[1].unlink()
+        self.put(f"Saved/Delivery/{parcels[1].name}/notes.txt")
+        aged(parcels[1])
+        stayed = tidy.clear(self.game, going)[1]
+        for path in (half / "mine.png", run / "new.png", builds[0] / "keep.txt", parcels[0], parcels[1] / "notes.txt"):
+            self.assertTrue(path.exists(), path)
+        self.assertEqual(len(stayed), 5)
+        self.assertFalse(gone.exists() or builds[2].exists() or parcels[2].exists())  # what didn't change does go
+
+    def test_a_file_that_slips_in_during_the_renaming_saves_the_folder(self):
+        run = aged(self.put("Saved/Runs/run/shot.png").parent)
+        real = Path.rename
+
+        def slow(path, to):
+            if path == run:
+                self.put("Saved/Runs/run/late.png")
+            return real(path, to)
+        with mock.patch.object(tidy.Path, "rename", slow):
+            tidy.clear(self.game, tidy.plan(self.game)[0])
+        self.assertTrue((run / "late.png").exists())
+        self.assertEqual(tidy.renamed(self.game), {})
+
+    def test_the_list_alone_writes_nothing(self):
+        aged(self.put("Saved/Runs/run/shot.png").parent)
+        before = {p for p in self.game.rglob("*") if "objects" not in p.parts and p.name != "FETCH_HEAD"}
+        self.assertEqual(self.going(), {"Saved/Runs/run"})
+        self.assertFalse((self.game / ".git/team-log").exists())
+        self.assertEqual({p for p in self.game.rglob("*") if "objects" not in p.parts and p.name != "FETCH_HEAD"} - before, set())
 
     def test_only_this_games_own_zip_files_go(self):
         name = f"20260101-000001-{self.merged}"
@@ -277,6 +341,61 @@ class Tidy(GameCase):
 
 
 class Running(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "asks Windows itself")
+    def test_windows_programs_in_folders_with_other_letters(self):
+        for name in ("plain", "caf\u00e9-game", "\u6e38\u620f"):
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                copy = Path(folder).resolve() / name
+                stage = copy / "Saved/Builds/one"
+                stage.mkdir(parents=True)
+                shutil.copy(Path(os.environ["SystemRoot"], "System32/sort.exe"), stage / "Game.exe")
+                game = subprocess.Popen([str(stage / "Game.exe")], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+                try:
+                    active = tidy.running()
+                    self.assertIsNotNone(active)
+                    self.assertTrue(tidy.busy_with(copy, active))
+                finally:
+                    game.kill()
+                    game.communicate()
+
+    def test_an_answer_that_cant_be_read_counts_as_no_answer(self):
+        path = "C:\\caf\u00e9\\\u6e38\u620f\\Saved\\Builds\\x\\Game.exe"
+        for system, out, answer in (("nt", base64.b64encode(path.encode()), [path]), ("nt", path.encode("utf-8"), None), ("nt", b"", None),
+                                    ("posix", "n/caf\u00e9/Game\n".encode(), ["n/caf\u00e9/Game"]), ("posix", b"n/caf\xe9/Game", None),
+                                    ("posix", rb"n/caf\xc3\xa9/Game", None)):
+            told = mock.Mock(stdout=out, returncode=0)
+            with mock.patch.object(tidy.sys, "platform", "other"), mock.patch.object(tidy, "os", mock.Mock(name=system, environ={})) as fake, \
+                    mock.patch.object(tidy.subprocess, "run", return_value=told):
+                fake.name = system
+                self.assertEqual(tidy.running(), answer, out)
+        self.assertTrue(tidy.busy_with(Path("/x/cafe\u0301"), ["/X/caf\u00e9/saved/builds/one/game"]))
+
+    @unittest.skipIf(os.name == "nt", "Linux only")
+    def test_a_process_linux_wont_show(self):
+        with tempfile.TemporaryDirectory() as folder:
+            proc = Path(folder)
+            for number, typed in (("1", b"/bin/sh\0-c"), ("2", b"./Game\0")):
+                (proc / number).mkdir()
+                (proc / number / "cmdline").write_bytes(typed)
+                os.symlink("/bin/sh", proc / number / "exe")
+                os.symlink("/", proc / number / "cwd")
+            self.assertIn("./Game", tidy.running_linux(proc))
+            real_read, real_stat, real_link = Path.read_bytes, Path.stat, os.readlink
+
+            def deny(real, part, problem):
+                def ask(path, *args, **more):
+                    if part in str(path):
+                        raise problem
+                    return real(path, *args, **more)
+                return ask
+            for problem, answer in ((PermissionError(13, "no"), None), (FileNotFoundError(2, "gone"), ["/bin/sh", "-c", "/bin/sh", "/"])):
+                with mock.patch.object(Path, "read_bytes", deny(real_read, "/2/cmdline", problem)):
+                    self.assertEqual(tidy.running_linux(proc), answer)
+                with mock.patch.object(os, "readlink", deny(real_link, "/2/exe", problem)):
+                    self.assertEqual(tidy.running_linux(proc), answer)
+            with mock.patch.object(Path, "stat", deny(real_stat, "/1", PermissionError(13, "no"))):
+                self.assertIsNone(tidy.running_linux(proc))
+
     @unittest.skipIf(os.name == "nt", "Windows gives full paths and won't rename a folder in use")
     def test_a_program_started_by_a_short_name_is_seen(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -309,6 +428,13 @@ class Log(GameCase):
                      "fatal: https://me:EXAMPLEVALUE@example.com/x", "Set-Cookie: a=b; c=EXAMPLEVALUE", "error at https://example.com/x?sig=EXAMPLEVALUE",
                      "AWS_SECRET_ACCESS_KEY=EXAMPLEVALUE", "error Zx9EXAMPLEVALUEabcdefghijk0123456789", "client-secret EXAMPLEVALUE"):
             self.assertNotIn("EXAMPLEVALUE", worklog.plain(text), text)
+        for start in (str(Path.home()), Path.home().as_posix(), "C:\\Users\\" + Path.home().name, "/c/Users/" + Path.home().name,
+                      "C:\\\\Users\\\\" + Path.home().name):
+            self.assertEqual(worklog.plain(f"error in {start}/x"), "error in ~/x")
+        began = time.monotonic()
+        self.assertIn("left out", worklog.plain("error " + "a" * 200_000 + " token=EXAMPLEVALUE"))
+        worklog.plain("error " + "a" * 990)
+        self.assertLess(time.monotonic() - began, 1)
         useful = "Main.cpp(12): error C2065: 'Speed': undeclared identifier"
         self.assertEqual(worklog.plain(useful), useful)
 

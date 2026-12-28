@@ -14,7 +14,7 @@ import stat
 import subprocess
 import sys
 import time
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 from pathlib import Path
 
 DAY = 86400
@@ -32,6 +32,10 @@ def clean_env():
     """Without what a Git hook sets, or Git would answer about the hook's project instead of the folder we ask about."""
     return {name: value for name, value in os.environ.items()
             if name not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX")}
+
+
+# mark: this very file or folder. newest: when anything in it last changed. holds: why it may be more than old output
+Look = namedtuple("Look", "mark newest count bytes holds")
 
 
 def git(root, *args):
@@ -70,24 +74,33 @@ def nice(number):
     return f"{number:.1f} GB"
 
 
-def newest(path):
-    """When anything in it last changed. A folder's own date doesn't move when a file deeper in it does.
-    Now, if part of it can't be read, so it counts as in use."""
+def look(path):
+    """What it is right now. Two looks are equal only if nothing in it was added, changed or replaced in between."""
+    mark, last, count, total, holds = "", 0, 0, 0, ""
+    todo = [Path(path)]
     try:
-        last = path.lstat().st_mtime
-        if path.is_dir() and not is_link(path):
-            for entry in path.iterdir():
-                last = max(last, newest(entry))
-        return last
+        while todo:
+            here = todo.pop()
+            info = here.lstat()
+            mark = mark or f"{stat.S_IFMT(info.st_mode)}-{info.st_dev}-{info.st_ino}"
+            last, count, total = max(last, info.st_mtime), count + 1, total + info.st_size
+            if here.is_dir() and not is_link(here):
+                inside = list(here.iterdir())
+                if inside and here.name.lower() in ("savegames", "autosaves"):
+                    holds = holds or "saved games"
+                todo += inside
+            if here.name == ".git":
+                holds = "a Git project"
     except OSError:
-        return time.time()
+        last, holds = time.time(), "something that can't be read"
+    return Look(mark, last, count, total, holds)
 
 
 def older(folder, days):
     if not folder.is_dir() or is_link(folder) or is_link(folder.parent):
         return []
     limit = time.time() - days * DAY
-    return [p for p in folder.iterdir() if not is_link(p) and newest(p) < limit]
+    return [p for p in folder.iterdir() if not is_link(p) and look(p).newest < limit]
 
 
 def walk(root):

@@ -24,6 +24,7 @@ import my_team  # noqa: E402
 from cleanup import git, is_link  # noqa: E402
 
 DAY = 86400
+LONG = 1000  # letters. No error a person reads is longer
 FULL = 2_000_000  # bytes a day. More than that is a loop, not a log
 OURS = re.compile(r"\d{4}-\d\d-\d\d\.jsonl")
 ERROR = re.compile(r"\berror\b|\bfatal\b|\bexception\b|\btraceback\b|\bfailed\b", re.I)
@@ -47,9 +48,15 @@ def folder(root, make=False):
 
 
 def plain(text):
-    """Without this PC's user name. After a word like token or password, the rest of the line goes too."""
-    text = SHAPES.sub("(hidden)", KEY.sub(lambda m: f"{m[1]} (hidden)", text.strip()))
-    return re.sub(re.escape(str(Path.home())), "~", text, flags=re.I)[:200]
+    """Without this PC's user name, however the path is written. After a word like token or password, the rest of the line goes too."""
+    text = text.strip()
+    if len(text) > LONG:  # the patterns would take minutes, and cutting it could leave half a key
+        return "(a very long line was left out)"
+    text = SHAPES.sub("(hidden)", KEY.sub(lambda m: f"{m[1]} (hidden)", text))
+    home = Path.home()
+    exact = r"[\\/]+".join(re.escape(step) for step in re.split(r"[\\/]+", str(home)))
+    other = r"(?:[a-z]:|/mnt/[a-z]|/[a-z])?[\\/]+(?:users|home)[\\/]+" + re.escape(home.name)
+    return re.sub(rf"(?:{exact}|{other})(?![\w-])", "~", text, flags=re.I)[:200]
 
 
 def clear(here, days):
