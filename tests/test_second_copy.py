@@ -1,6 +1,7 @@
 """The second copy finds what GitHub doesn't have, never deletes, and never takes keys along."""
 import io
 import os
+import random
 import struct
 import sys
 import time
@@ -206,6 +207,8 @@ class SecondCopy(GameCase):
         for text, kind in (("user, password\nsam, correct horse battery", ".csv"), ('"user"; "password"\n"sam"; "swordfish"', ".csv"), ("Password: correct horse battery", ".txt"), ("- **Admin password:** correct horse battery staple", ".md"),
                            ('rcon_password "correct horse battery" // admin only', ".cfg"), ('{"p\\u0061ssword": "swordfish"} // mine', ".json")):
             self.assertTrue(keys_in.gives_away(text, kind), text)
+        for text, kind in (("sep=;\r\nuser;password\r\nsam;swordfish\r\n", ".csv"), ("Password: Blue Horse $2026!", ".txt"), ("Password:\r\nswordfish\r\n", ".txt"), ("# rcon_password swordfish\r\nsv_max 8", ".cfg"), ("# password = swordfish\n", ".py")):
+            self.assertTrue(keys_in.gives_away(text, kind), text)
         # as games really write them
         for text, kind in (('hostname = "River";\npasswordAdmin = "lake";  // DayZ, Arma', ".cfg"), ('"rcon_password"\t\t"lake"', ".vdf"), ("sv_setsteamaccount 0123456789ABCDEF // mine", ".cfg"), ("ServerPass=lake", ".ini"), ("RconPass = lake", ".ini"),
                            ("[/Script/Engine.GameSession]\nAdminPassword=lake", ".ini"), ("Server.exe Map?listen?ServerPassword=lake?ServerAdminPassword=sea -log", ".bat"), ("Server.exe +rcon_password lake +map x", ".bat"), ("rcon.password=lake", ".properties"),
@@ -215,6 +218,25 @@ class SecondCopy(GameCase):
                            ("; the admin password is asked for at the start\nsv_max 8 // players", ".cfg"), ('rcon_password "" // fill it in', ".cfg"), ("rcon_password // none yet", ".cfg"), ("Key,SourceString\nmenu.password,Password\nmenu.go,Go on", ".csv"),
                            ("Password: at least ten characters", ".txt")):
             self.assertFalse(keys_in.gives_away(text, kind), text)
+
+    def test_several_things_at_once_change_nothing_either(self):
+        """Windows line ends and a comment, each alone, were fine. Together they weren't. So: everything mixed by chance, the same chance every time."""
+        chance = random.Random(2026)
+        note = {".ini": "// admin only", ".cfg": "# don't share", ".conf": '; the "real" one', "": "// see http://a/b", ".yaml": "# admin only", ".sh": "# = mine", ".cs": "// admin only", ".cpp": "/* don't share */", ".ts": "// admin only", ".xml": "<!-- admin only -->"}
+        forms = [(kind, form) for kind, some in WAYS.items() if kind not in (".csv", ".md") for form in some if '"\"\"' not in form and "@" not in form and "|\n" not in form and ">-" not in form]
+        for _ in range(6000):
+            kind, form = chance.choice(forms)
+            text = form.format(n=chance.choice(("rcon_password", "PASSWORD", "ServerPassword", "AdminPass", "apiKey", "CLIENT_SECRET", "passwordAdmin")), v=chance.choice(("BlueRiver!", "Blue_River", "swordfish", "p@ss#1", "Zx9$k2")))
+            if kind in (".cfg", ".conf", ".ini", ""):
+                text = chance.choice(("", "seta ", "+", "exec a; ", "  ")) + text + chance.choice(("", ";", "; sv_max 8"))
+            if kind in note and chance.random() < .5:
+                text += chance.choice((" ", "\t", "   ")) + note[kind]
+            if chance.random() < .5 and kind not in (".json", ".toml"):
+                text = "\n\nfirst line\n" + text + "\nlast line"
+            text = (text + chance.choice(("", " ", "\t", "\n\n"))).replace("\n", chance.choice(("\n", "\r\n", "\r\n", "\r")))
+            text = text.replace(" ", chance.choice((" ", " ", "\u00a0")), 1)
+            how = chance.choice(("utf-8", "utf-8-sig", "utf-16", "utf-16-le"))
+            self.assertTrue(keys_in.holds_key(text.encode(how), kind), (kind, how, text))
 
     def test_code_that_only_talks_about_a_password_goes_along(self):
         for text, kind in (('password: str = ""', ".py"), ('API_KEY: str = os.environ["API_KEY"]', ".py"), ('password = getpass.getpass("Password: ")', ".py"), ('parser.add_argument("--password", help="The password", action="store_true")', ".py"),
