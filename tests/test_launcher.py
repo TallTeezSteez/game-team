@@ -327,6 +327,30 @@ if len(count.read_text()) == {turn}:
             servers = json.loads((self.home / "server/index.json").read_text(encoding="utf-8"))["games"]
             self.assertEqual((new, new), (self.listed("official")[0]["build"], servers[0]["build"]))
 
+    def test_two_releases_with_one_name_never_mix(self):
+        """Another window sends other files as the same version while the first is being packed. It is turned away, and the first is whole."""
+        for more in ((), ("--service", "https://games.example.com", "--access", "locked")):
+            with self.subTest(more=more):
+                shutil.rmtree(self.root / "shared")
+                (self.root / "shared").mkdir()
+                for old in ("mine", "River Town", "said"):
+                    shutil.rmtree(self.root / old, ignore_errors=True)
+                self.setup_(*more)
+                folder, said = self.game("River Town"), self.root / "shared" / "said"
+                (self.root / "packer.py").write_text(f"""import pathlib, subprocess, sys
+said = pathlib.Path({str(said)!r})
+if not said.exists():
+    said.touch()
+    code = {self.typed("official", "done", "--number", "1.0", "--build", BUILD)!r}
+    said.write_text(subprocess.run([sys.executable, "-c", code], cwd={str(folder)!r}, capture_output=True, text=True).stderr)
+""" + PACKER)
+                self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder)
+                self.assertIn("is being sent right now by another window", said.read_text())
+                self.assertNotIn("Traceback", said.read_text())
+                place = self.home / ("library/official" if more else "official")
+                entry = json.loads((place / "index.json").read_text(encoding="utf-8"))["games"][0]
+                self.assertEqual(entry["sha256"], hashlib.sha256((place / "river-town" / BUILD / "files.txt").read_bytes()).hexdigest())
+
     def test_an_interrupted_release_leaves_game_and_server_together_and_can_be_sent_again(self):
         """The list for the servers, then the game's own, can't be written. A folder with the name of its first draft stands in the way."""
         for more in ((), ("--service", "https://games.example.com", "--access", "locked")):

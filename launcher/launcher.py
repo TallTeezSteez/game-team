@@ -655,6 +655,26 @@ def for_servers(mine, game, build, folder):
     return {"id": game.id, "build": build, "files": place.address(game.id, build) + "/files.txt", "sha256": facts["sha256"]}
 
 
+def only_sender(mine, place, game, build):
+    """Two windows or PCs that send different files under one name would mix them. The system keeps this hold on a spot in one file, and lets go of
+    it by itself when a release is broken off, so the same one can be sent again."""
+    mine.shared.mkdir(parents=True, exist_ok=True)
+    held = (mine.shared / "sending").open("a+b")
+    spot = int(hashlib.sha256(f"{place.channel}/{game.id}/{build}".encode()).hexdigest()[:7], 16)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            held.seek(spot)
+            msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.lockf(held, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, spot)
+    except OSError:
+        held.close()
+        raise Wrong(f"{build} of {game.name} is being sent right now by another window or PC. Nothing was sent from here. Wait for that one, or give this build a name of its own")
+    return held
+
+
 @contextlib.contextmanager
 def together(mine, game, build, servers, place):
     """The dedicated server's list changes first and goes back if the game doesn't come out after all. Neither gets ahead of the other."""
@@ -691,6 +711,7 @@ def bring(mine, options):
     exe = folder / program
     need(exe.is_file(), f"{exe.relative_to(folder).as_posix()} isn't in {folder}")
     build = named_build(folder, game, options)
+    held = only_sender(mine, place, game, build)  # noqa: F841  let go when this is done, or when the window or the PC goes away
     if not test or apart:
         wrong = testing(folder) if game.engine == "unreal" else []
         need(not wrong, f"{', '.join(wrong[:4])} {'is' if len(wrong) == 1 else 'are'} from a build for testing, with its menus and logs. Players get a Shipping build and nothing beside it")
