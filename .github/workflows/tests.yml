@@ -21,7 +21,7 @@ jobs:
           - {name: Windows, os: windows-latest, python: "3.13"}
           - {name: Mac, os: macos-latest, python: "3.13"}
           - {name: Linux, os: ubuntu-latest, python: "3.13"}
-          - {name: Oldest Python, os: ubuntu-latest, python: "3.9"}
+          - {name: Oldest Python, os: ubuntu-24.04, python: "3.9"}
     steps:
       - uses: actions/checkout@v6
         with:

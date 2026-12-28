@@ -21,6 +21,8 @@ SETTINGS = {
     "Folders": ("keep mine", ("keep mine", "developer folder")),
     "Smallest PC": ("typical", ("small", "typical", "strong")),
     "Progress page": ("none", ("none", "this pc", "home server")),
+    "Second copy": ("none", None),
+    "Also copy": ("none", None),
     "Clean up by itself": ("list only", ("list only", "yes")),
     "Saves in old builds": ("keep", ("keep", "clear")),
     "Build folders": ("Saved", None),

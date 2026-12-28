@@ -13,6 +13,9 @@ const board=`Chats: [Game: Lead (9)](https://app.t3.codes/threads/env-1/abc-1) Â
 ## Goal
 A game.
 **Goal for now:** Try a second computer
+
+**Session:** Building since 2026-12-28 09:10, from abc1234
+
 - [x] One test
 - [ ] A second test
 ## Waiting on Sam
@@ -35,7 +38,7 @@ A game.
 ## Watch out
 - Save game`;
 const b=parseBoard(board);
-assert.equal(b.focus,'Try a second computer');assert.deepEqual(b.steps.map(x=>x.done),[true,false]);assert.equal(b.paused,false);
+assert.equal(b.focus,'Try a second computer');assert.deepEqual(b.steps.map(x=>x.done),[true,false]);assert.equal(b.paused,false);assert.equal(b.session,'Building since 2026-12-28 09:10');
 assert.deepEqual(b.asks[0],{title:'Keep the barn?',detail:'It came first.',options:['Keep it','Change it','You pick'],secret:false,issue:4,chat:'https://app.t3.codes/threads/env-1/abc-2'});
 assert.equal(b.asks.length,3);assert.equal(b.lead,'https://app.t3.codes/threads/env-1/abc-2');for(const x of ['https://evil.com/threads/a/b','https://app.t3.codes/new?prompt=x','javascript:1'])assert.equal(chat(x),undefined);assert.equal(b.asks[1].secret,true);assert(!b.asks[1].title.includes('spoiler'));assert.deepEqual(b.asks[2].options,['You pick']);
 assert.deepEqual(b.jobs.map(x=>[x.title,x.state]),[['Goat pen','sent'],['Sound','hold'],['Map','open']]);

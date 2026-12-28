@@ -56,7 +56,7 @@ Use `.team/handoff.md`: the job card with its SKILLS line, the T3 Code call, and
 For a cross-discipline feature, name the existing specialist responsible for each decision in the issue. The designer owns the play rules, the gameplay programmer owns the technical design and the modeler or world builder owns the visual target. Record the agreed inputs, outputs, performance budget and who takes the next step. The Lead resolves conflicts against the game's goals. These are responsibilities, no extra calls.
 
 ## 5. Check it once, properly, without making him wait
-- **Build first, check in batches.** He plays a quick build within minutes. The full checks below run once for a batch of jobs. Follow `.team/builds.md`.
+- **Build first, check in batches.** He plays a quick build within minutes. The full checks below run once for a batch of jobs. Follow `.team/builds.md`. In a build session they wait for his word (`team-session`).
 - For medium and large batches use fresh checkers who built none of it. Prefer the other side when available. If both sides built it, choose by available usage.
 - **Proof counts for the commit it was run on.** Don't repeat a passing check unless something it measures has changed.
 - **Send-backs** go to the same builder thread, all fixes in one message. A fresh check covers fixes and affected regressions. Two send-backs: stop, and rewrite the card or ask the owner.
@@ -72,6 +72,8 @@ Record the approved jobs or plan revision and stop conditions in the game's appr
 Use `team-second-pc` when he offers a PC, needs it back or gets a new one. The board ends with one line per PC. A plan alone doesn't authorize another PC or a swarm.
 
 ## The owner's play-test
+Someone else trying it, who has never seen the game? `.team/playtest.md`.
+
 The developer menu on F10 (`.team/dev-menu.md`) is how he changes things while playing. Esc is the pause menu with full settings (`.team/settings.md`). If the game doesn't have one, suggest it as the next job, with a list fitted to this game. When he likes a setting he found there, ask for the number and make it the game's normal.
 
 One message from him can hold ten things. Sort it into **fix now**, **next jobs** and **ideas**, show him the sorted list in a few lines, then make the cards. Looks, sound and fun are his call; no model can pass those.

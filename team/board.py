@@ -11,6 +11,7 @@ One line each, safe while other threads update too. NAME is your thread's name:
     --ask "question" --by NAME             something only the owner can answer
     --answered "words from it" --by NAME   check that question off
     --goal "words from it" --by NAME       check off a step of the goal
+    --session build --by NAME              the owner builds without full tests. Then test, or off (team-session)
     --note JOB "what you finished"         helpers: report on the job's own issue
 
 For anything else: --edit FILE copies the board to a file outside the game, --save FILE --by NAME puts it back.
@@ -56,6 +57,9 @@ LONGEST = 400
 QUIET = 12  # hours without a commit before a job gets a second look
 STAMP = re.compile(r"^Last updated:.*$", re.M)
 CHATS = re.compile(r"^Chats: .*\n?", re.M)
+SESSION = re.compile(r"^\*\*Session:\*\* (.+)$", re.M)
+SAYS = {"Building": "only the short check for each change, no full tests, until the owner says \"test session\"",
+        "Testing": "one full test of what's in play. New jobs wait unless the owner says to keep building"}
 GUIDE = Path(__file__).resolve().with_name("board.md")
 
 
@@ -618,6 +622,23 @@ def goal(text, words):
     return "\n".join(lines)
 
 
+def session(text, kind, commit="", now=None):
+    """The line under the goal that tells every chat whether the owner is building or testing. Off takes it away."""
+    text = "\n".join(line for line in text.split("\n") if not SESSION.fullmatch(line.rstrip()))
+    lines, start, end = span(text, "Goal")
+    if kind != "off":
+        line = f"**Session:** {'Building' if kind == 'build' else 'Testing'} since {now or datetime.now():%Y-%m-%d %H:%M}"
+        after = next((i for i in range(start, end) if lines[i].startswith("**Goal for now:**")), None)
+        at = start if after is None else after + 1
+        lines[at:at] = ["", line + (f", from {commit}" if commit else "")] + ([""] if after is None else [])
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
+
+
+def about_session(text):
+    found = SESSION.search(text)
+    return found.group(0) if found else ""
+
+
 def note(root, name, what):
     _, row = must_have(need(root)["body"], name)
     issues = own_issues(row[0])
@@ -707,6 +728,10 @@ def show(root):
     board = need(root)
     print(f"{board['title']}\n{board['url']}\n\n{board['body']}")
     if PAGE is BOARD:
+        now = SESSION.search(board["body"])
+        rule = now and SAYS.get(now.group(1).split()[0])
+        if rule:
+            print(f"{now.group(1).split(',')[0].upper()}: {rule} (the team-session skill)\n")
         import pcs  # only here: it uses this script itself
         try:
             near = pcs.brief(root)
@@ -734,6 +759,7 @@ def main():
     what.add_argument("--ask", metavar="QUESTION")
     what.add_argument("--answered", metavar="WORDS")
     what.add_argument("--goal", metavar="WORDS")
+    what.add_argument("--session", choices=("build", "test", "off"), help="the owner starts or ends a build or test session")
     what.add_argument("--note", nargs=2, metavar=("JOB", "TEXT"))
     what.add_argument("--edit", type=Path, metavar="FILE")
     what.add_argument("--save", type=Path, metavar="FILE")
@@ -753,7 +779,7 @@ def main():
     if not top:
         sys.exit("Run this inside the game's folder.")
     root, by = Path(top), (args.by or "").strip()
-    writes = any(value is not None for value in (args.take, args.update, args.done, args.ask, args.answered, args.goal, args.save))
+    writes = any(value is not None for value in (args.take, args.update, args.done, args.ask, args.answered, args.goal, args.save, args.session))
     if writes and not by:
         parser.error("add --by with your thread's name")
     if len(by) > 100:
@@ -784,6 +810,12 @@ def main():
                lambda text: about_box(text, "Waiting on the owner", args.answered))
     elif args.goal is not None:
         change(root, by, lambda text: goal(text, args.goal), lambda text: about_box(text, "Goal", args.goal))
+    elif args.session is not None:
+        git(root, "fetch", "--quiet", "origin")
+        commit = next((found for name in ("origin/play", "origin/main") if (found := git(root, "rev-parse", "--short", name).strip())), "")
+        change(root, by, lambda text: session(text, args.session, commit), about_session)
+        print({"build": "Build session is on. " + SAYS["Building"].capitalize(), "test": "Test session is on. " + SAYS["Testing"].capitalize(),
+               "off": "No session. A full check is due after five jobs again (.team/builds.md)"}[args.session] + ".")
     elif args.note:
         note(root, *args.note)
     elif args.save:

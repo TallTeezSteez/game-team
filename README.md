@@ -47,6 +47,10 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | `/team-slice` | Plans one playable section with a meaningful choice, a reason to return and a test before expanding |
 | `/team-netplay` | Plans who hosts, who decides shared outcomes, and tests for lag, reconnects and fair rewards |
 | "Check it" | The full checks run on everything since the last batch, while I keep going |
+| "Build session" | I build and play all day. Each change gets a short check and comes to me. No full tests until I say so |
+| "Test session" | One full test of everything since: bugs, saves, frame rate. Fixes in one round, then one report |
+| "Set up a playtest" | One question, what to say and a page for notes. Someone new plays for 20 minutes while I watch |
+| "What's only on this PC?" | Files and saved steps GitHub doesn't have, and a second copy of them where I want it |
 | `/team-review` | The other AI checks finished work |
 | "Keep going" | The Lead works through the plan I approved without asking me per job |
 | `/team-swarm`, or "swarm it" | 8 agents at once, 12 at most, on jobs that don't touch each other. Good for using up the week |
@@ -118,6 +122,12 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 **[Questions with answers](team/shared/board.md):** the Lead writes the choices beside each question, so I tap instead of type.
 
 **[All my PCs](team/shared/pcs.md):** one list of my computers, as many as I have: working, ready, mine or offline, with Unreal, Blender and graphics card. I hand one over when I go to bed and take it back when I want to play. What it was doing gets finished on another one.
+
+**[Build sessions and test sessions](team/skills/team-session/SKILL.md):** I say "build session" and full tests stop, on every PC and in every chat. I play each change and say what's off. "Test session" then tests everything once: bugs, saves and frame rate.
+
+**[Playtests](team/shared/playtest.md):** how to watch somebody new play for 20 minutes, and turn it into three jobs.
+
+**[A second copy](team/shared/builds.md):** a list of what exists only on one PC, and a copy of it on another disk or my home server. It never deletes.
 
 **[A PC check for players](team/shared/pc-check.md):** the launcher says before the download how a game will run, and the first start picks graphics that run smoothly on that PC. A setting says how small a PC my games have to reach.
 
@@ -213,4 +223,4 @@ The installer refreshes its marked section of AGENTS.md and its manifest. It kee
 - `savepoint/`: the progress page and the cheat sheet. Runs from here, never copied into a game
 - `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
-- `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows
+- `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows. GitHub runs them too, on Windows, Mac and Linux, for every pull request (`.github/workflows/tests.yml`)

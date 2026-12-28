@@ -23,4 +23,4 @@ Scripts write one line for each check, sent build and clean-up: when, how long, 
 A scheduled run needs the PC awake with T3 Code running. Missed ones run when it's back.
 
 ## Buttons
-`t3.json` adds free buttons to the project in T3 Code, under its actions: show the board, check my branch, usage left, clean-up list, old builds, building log, my settings, and team check. They run scripts, so they use no Claude or Codex usage.
+`t3.json` adds free buttons to the project in T3 Code, under its actions: show the board, check my branch, usage left, clean-up list, old builds, what's only on this PC, building log, my settings, and team check. They run scripts, so they use no Claude or Codex usage.

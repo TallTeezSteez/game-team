@@ -2,6 +2,8 @@
 
 The owner keeps building while testing happens beside it. He never waits for a check to see his change or to ask for the next one. Nothing gets into the main version unchecked.
 
+**He says "build session"?** Then no full check starts until he says "test session", however many jobs wait: the `team-session` skill. The board shows which one it is.
+
 ## Two lanes
 | | Build lane | Check lane |
 |---|---|---|
@@ -26,13 +28,20 @@ Several small changes in one message? One build for all of them. Text, plans and
 4. Fix faults on a job branch from the batch. Bring the fix into the batch and back to `play` through the train. Recheck failures and anything affected at the new commit.
 5. Follow `.team/lead.md` for sign-off. Merge only the checked commit, then `--done` only the jobs it covers and the batch.
 
-Count only jobs in `play` outside any batch. At five jobs or when the oldest has waited two days, start their check before taking more from Next on either PC. If a batch is running, finish it first. Resume Next once the new check starts. Direct requests and fixes for the running check always go through.
+Outside a build session: count only jobs in `play` outside any batch. At five jobs or when the oldest has waited two days, start their check before taking more from Next on either PC. If a batch is running, finish it first. Resume Next once the new check starts. Direct requests and fixes for the running check always go through.
 
 ## What GitHub is for
 Code, approved art and the board. Pushing those is free. What runs out is the big-file storage (Git LFS): 10 GB on a free account, shared by all games, and every saved version of every big file counts for good.
 - **Play builds** go over the home network. Use a GitHub release only for someone outside the home.
 - **Proof pictures and films** stay in `Saved/` on the build PC. Show them in the thread. A pull request gets three small JPGs at most, and never a film.
 - **Big art files** are committed once per finished step, not per try.
+
+## What GitHub doesn't have
+Filmed movements, art still being made and files Git ignores live on one PC. A broken disk takes them. `.team/run.cmd second_copy.py` lists them for every work copy here, with the saved steps nobody pushed. Run it at the end of a week with new art or film, and before a PC is cleaned or replaced.
+- **Push first.** That's free, and it's the best copy for anything finished.
+- **`--copy`** puts the rest in the folder under "Second copy" in `.team/my-team.md`, on another disk or the home server. Ask the owner once where that is. Each PC has its own folder in there. It reads back every file, never deletes, and moves a file it replaces to `older`. The owner clears `older`.
+- It leaves out keys and passwords, `Saved`, and links.
+- **Once a season, open one:** take a model from the second copy and open it. A copy nobody has opened is a hope.
 
 ## A new build clears the old ones
 Every build leaves gigabytes behind. `.team/run.cmd tidy.py` lists what's old in **every work copy** of the game on this PC, and `--do` with the code under that list clears exactly that list. With "Clean up by itself: yes" in `.team/my-team.md` it runs after each build sent with `share_build.py`, also when the game's own quick command sends through it. Until then show the owner the list once and ask.

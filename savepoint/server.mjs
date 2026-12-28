@@ -96,7 +96,7 @@ export function view(db,stream,{preview=false,guest=false,pictures=()=>true,page
   return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:clear(p.line)?p.line:'',pics:[...own,...art].slice(0,6),saved:d.saved,release:d.release&&clear(d.release.name)?d.release:undefined,days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:hidden.has(key(p.id,'pull',String(x.number)))})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
    changes:pairs(d.changes),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
-   board:b&&{focus:clear(b.focus)?b.focus:'',paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!/\((?:spoiler|private)\)/i.test(x[0]))),
+   board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!/\((?:spoiler|private)\)/i.test(x[0]))),
    ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{}})}
  });
  const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));

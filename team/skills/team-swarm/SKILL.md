@@ -34,7 +34,7 @@ Show him: how many agents, the bundles, which side and PC, what it may use, when
 1. Start three or four. Add the rest after the first clean hand-ins.
 2. One agent does nothing but the train. The others hand in, never merge, and don't talk to each other; questions go to the Lead.
 3. A helper that finishes takes the next bundle **in the same area**, because it has already read in. Another area or a cleaned-up memory: a fresh helper.
-4. **A wave is one batch,** in place of the five-job rule. When it's in, freeze it and start the full check. The next wave may build meanwhile. Never a third wave while the first is unchecked, also when the owner wants to play first: tell him the number that's waiting.
+4. **A wave is one batch,** in place of the five-job rule. When it's in, freeze it and start the full check. The next wave may build meanwhile. Never a third wave while the first is unchecked, also when the owner wants to play first: tell him the number that's waiting. In a build session (`team-session`) the check waits for his word; stop adding waves at three and tell him the same.
 5. After each wave look at three things. More than one job in four sent back, two hand-ins waiting for the train, or usage running ahead of the plan: halve the number and fix the cause first.
 
 Below the limits in `.team/builders.md`, or readings missing? Add nobody.

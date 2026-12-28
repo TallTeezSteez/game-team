@@ -44,6 +44,7 @@ export function parseBoard(raw){
  for(const k of ['goal','waiting','doing now','next','done'])if(!Object.hasOwn(s,k))throw Error('format');
  const goal=s.goal.replaceAll('**',''),list=(part,re)=>[...part.matchAll(re)].map(m=>m[1]).filter(x=>!none(plain(x)));
  const focus=plain(goal.match(/^goal for now:\s*(.+)/im)?.[1]||goal.trim().split('\n')[0]);
+ const session=plain(goal.match(/^session:\s*((?:building|testing) since [\d: -]{10,16})/im)?.[1]||'').trim();
  const note=s['doing now'].split('\n').filter(x=>x.trim()&&!x.trim().startsWith('|')).join(' ').slice(0,160);
  // The Lead may put a link to its own chat on the board, so an answer goes to the right place.
  // board.py keeps a line with a link to each chat that has a job here: Chats: [name](link) · [name](link)
@@ -51,7 +52,7 @@ export function parseBoard(raw){
  const lead=chat(raw.match(/^Lead chat:\s*<?(https:\/\/\S+?)>?\s*$/im)?.[1])||chats.findLast(x=>/\blead\b/i.test(x[0]))?.[1];
  const table=rows(s['doing now']).filter(r=>!none(plain(r[0]))),where=n=>chatOf(table.find(r=>n&&(r[0]+' '+(r[1]||'')).includes('#'+n)&&new RegExp('#'+n+'\\b').test(r[0]+' '+r[1]))?.[4]);
  const link=(issue,url)=>({...(issue&&{issue}),...(url&&{chat:url})});
- return {focus,...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
+ return {focus,...(session&&{session}),...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
   steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2])})),
   asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(parseAsk).map(a=>({...a,...link(a.issue,where(a.issue))})),
   jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:/\((?:spoiler|private)\)/i.test(r[0])})),

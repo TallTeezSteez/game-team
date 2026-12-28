@@ -1,7 +1,9 @@
+import io
 import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -742,6 +744,27 @@ class Board(WithHub):
         self.do(board.goal, "a step that proves")
         self.assertIn("- [x] A step that proves it", self.body())
         self.stopped(self.do, board.goal, "a step that proves")
+
+    def test_a_session_is_one_line_under_the_goal(self):
+        before = self.body()
+        when = board.datetime(2026, 1, 31, 9, 5)
+        self.do(board.session, "build", "abc1234", when)
+        self.assertRegex(self.body(), r"\*\*Goal for now:\*\* .+\n\n\*\*Session:\*\* Building since 2026-01-31 09:05, from abc1234\n\n- \[ \]")
+        self.assertEqual(board.problems(self.body()), [])
+        self.do(board.session, "test", "", when)
+        self.assertEqual(self.body().count("**Session:**"), 1)
+        self.assertIn("Testing since 2026-01-31 09:05\n", self.body())
+        self.do(board.session, "off")
+        self.assertEqual(board.STAMP.sub("", self.body()).strip(), board.STAMP.sub("", before).strip())
+        bare = "## Goal\n\n- [ ] A step\n\n## Next\n"
+        self.assertEqual(board.session(board.session(bare, "build"), "off"), bare)
+
+    def test_the_board_says_what_a_session_means(self):
+        self.do(board.session, "build")
+        with mock.patch.object(board, "stale", return_value=[]), mock.patch.object(board, "quiet", return_value=[]), \
+                redirect_stdout(io.StringIO()) as said:
+            board.show(self.game)
+        self.assertRegex(said.getvalue(), r"BUILDING SINCE [\d: -]+: only the short check")
 
     def test_a_page_with_the_owners_name_still_works(self):
         self.hub.write(5, self.body().replace("Waiting on the owner", "Waiting on Sam"))

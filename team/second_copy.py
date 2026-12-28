@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""What of this game exists only on this PC, and a second copy of it. Looks only, unless you add --copy.
+
+    .team/run.cmd second_copy.py          list it
+    .team/run.cmd second_copy.py --copy   copy what's new or changed to the "Second copy" folder in .team/my-team.md
+
+GitHub already holds what's committed and pushed. This finds the rest, in every work copy of the game on this PC: saved steps that
+weren't pushed, changed and new files, and editable art that Git was told to ignore. "Also copy" on the settings page adds folders
+from outside the game, like filmed movements. Not looked at: Saved, Intermediate and other output, and links.
+It never deletes. A file that is about to be replaced moves to "older" in the second copy first.
+"""
+import argparse
+import hashlib
+import os
+import platform
+import re
+import shutil
+import sys
+import time
+from collections import namedtuple
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import my_team  # noqa: E402
+import tidy  # noqa: E402
+import worklog  # noqa: E402
+from cleanup import SKIP, git, is_link, nice, walk  # noqa: E402
+
+ART = {".blend", ".fbx", ".glb", ".gltf", ".obj", ".usd", ".usdc", ".usda", ".usdz", ".abc", ".spp", ".sbs", ".sbsar", ".ztl", ".zpr",
+       ".psd", ".kra", ".xcf", ".clip", ".svg", ".exr", ".hdr", ".tga", ".tif", ".tiff", ".wav", ".flac", ".aif", ".aiff", ".rpp", ".flp",
+       ".mp4", ".mov", ".mkv", ".uasset", ".umap", ".docx", ".md"}
+KEYS = re.compile(r"(?i)^\.env|^id_(rsa|ed25519|ecdsa)|\.(pem|key|pfx|p12|keystore|jks)$")
+WORDS = re.compile(r"(?i)secret|password|credential|token")  # only in names that aren't art: a secret door is fine
+Found = namedtuple("Found", "path place bytes when")  # place: where it goes in the second copy
+
+
+def short(text):
+    return re.sub(r"[^\w.-]+", "-", text).strip("-.") or "pc"
+
+
+def label(folder):
+    """The folder's name and a bit of its full place, so two folders with one name don't end up in each other."""
+    return f"{short(folder.name)}-{hashlib.sha256(str(folder).encode('utf-8', 'replace')).hexdigest()[:6]}"
+
+
+def unpushed(root, copies):
+    """[(branch or work copy, number of saved steps GitHub doesn't have, as far as this PC knows)]."""
+    names = [(name, name) for name in git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines()]
+    names += [(f"{copy.name}, no branch", git(copy, "rev-parse", "HEAD").strip()) for copy in copies
+              if not git(copy, "symbolic-ref", "-q", "HEAD").strip()]
+    counted = [(name, git(root, "rev-list", "--count", commit, "--not", "--remotes", "--").strip()) for name, commit in names if commit]
+    return [(name, int(number)) for name, number in counted if number.isdigit() and int(number)]
+
+
+def add(found, left, path, place):
+    try:
+        if is_link(path) or not path.is_file():
+            return
+        if KEYS.search(path.name) or WORDS.search(path.name) and path.suffix.lower() not in ART - {".md", ".docx"}:
+            left.append(path)
+            return
+        info = path.stat()
+        found.append(Found(path, place, info.st_size, info.st_mtime))
+    except OSError:
+        left.append(path)
+
+
+def files(root, extra):
+    """(files only this PC has, files left out because they may hold a key or can't be read, extra folders that aren't here)."""
+    found, left, gone, main = [], [], [], tidy.copies(root) or [root]
+    for copy in main:
+        base, names = label(copy), set()
+        for ask in (("diff", "--name-only", "-z", "HEAD"), ("ls-files", "-o", "--exclude-standard", "-z")):
+            names |= {name for name in git(copy, *ask).split("\0") if name}
+        names = {name for name in names if not set(Path(name).parts[:-1]) & SKIP}
+        known = set(git(copy, "ls-files", "-z").split("\0"))
+        for path in walk(copy):
+            name = path.relative_to(copy).as_posix()
+            if path.suffix.lower() in ART and name not in known and not any(part.startswith(".") for part in Path(name).parts):
+                names.add(name)
+        for name in sorted(names):
+            add(found, left, copy / name, f"{base}/{name}")
+    for folder in extra:
+        if not folder.is_dir():
+            gone.append(folder)
+            continue
+        for path in walk(folder):
+            add(found, left, path, f"{label(folder)}/{path.relative_to(folder).as_posix()}")
+    return found, left, gone
+
+
+def same(item, target):
+    """Same size and date. Home servers round the date to two seconds."""
+    try:
+        there = target.stat()
+    except OSError:
+        return False
+    return there.st_size == item.bytes and abs(there.st_mtime - item.when) <= 2
+
+
+def fingerprint(path):
+    told = hashlib.sha256()
+    with path.open("rb") as file:
+        for part in iter(lambda: file.read(1 << 20), b""):
+            told.update(part)
+    return told.digest()
+
+
+def send(item, top, stamp):
+    """Copy one file, read it back, and only then put it in place. What was there moves to 'older'."""
+    target = top / item.place
+    target.parent.mkdir(parents=True, exist_ok=True)
+    half = target.with_name(target.name + ".half")
+    try:
+        shutil.copy2(item.path, half)
+        now = item.path.stat()
+        if (now.st_size, now.st_mtime) != (item.bytes, item.when) or fingerprint(half) != fingerprint(item.path):
+            raise OSError("it changed while it was copied. Run this again when the program that uses it is closed")
+        if target.exists():
+            older = top / "older" / stamp / item.place
+            older.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(target, older)
+        os.replace(half, target)
+    finally:
+        half.unlink(missing_ok=True)
+
+
+def place_for(root, value, extra):
+    """(folder of this game and PC in the second copy, '') or (None, why not)."""
+    if value.lower() == "none":
+        return None, "No second copy is set. Name a folder on another disk or the home server under 'Second copy' in .team/my-team.md"
+    second = Path(value).expanduser()
+    if not second.is_absolute() or not second.is_dir():
+        return None, f"Can't reach the second copy: {value}. Is the disk or home server on?"
+    second = second.resolve()
+    for ours in [*(tidy.copies(root) or [root]), *extra]:
+        ours = ours.resolve()
+        if second == ours or ours in second.parents or second in ours.parents:
+            return None, f"The second copy can't be inside {ours}, or around it"
+    game = next((p.stem for p in sorted(root.glob("*.uproject"))), root.name)
+    return second / short(game) / short(platform.node()), ""
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--copy", action="store_true", help="copy what's new or changed")
+    args = parser.parse_args()
+    top = git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
+    if not top:
+        sys.exit("Run this inside the game's folder.")
+    root = Path(top).resolve()
+    copies = tidy.copies(root) or [root]
+    values, _ = my_team.read(root)
+    named = values["Also copy"]
+    extra = [] if named.lower() == "none" else [Path(part.strip()).expanduser() for part in named.split(",") if part.strip()]
+    found, left, gone = files(root, extra)
+    target, why = place_for(root, values["Second copy"], [folder for folder in extra if folder.is_dir()])
+    waiting = [item for item in found if not (target and same(item, target / item.place))]
+
+    print(f"ONLY ON THIS PC, as far as it knows ({len(copies)} work {'copy' if len(copies) == 1 else 'copies'})\n")
+    steps = unpushed(root, copies)
+    print("Saved steps that aren't on GitHub. Push them, that's their second copy:")
+    print("\n".join(f"  {name}: {number}" for name, number in steps) or "  None.")
+    if steps:
+        print("  (A branch that was merged in one piece also shows here. Nothing is lost then.)")
+    stashes = len(git(root, "stash", "list").splitlines())
+    if stashes:
+        print(f"  Put aside with git stash: {stashes}")
+    print(f"\nFiles GitHub doesn't have: {len(found)}, {nice(sum(item.bytes for item in found))}")
+    print(f"Without a second copy: {len(waiting)}, {nice(sum(item.bytes for item in waiting))}")
+    for item in sorted(waiting, key=lambda item: -item.bytes)[:15]:
+        print(f"  {nice(item.bytes):>8}  {item.path}")
+    if len(waiting) > 15:
+        print(f"  and {len(waiting) - 15} smaller ones")
+    if left:
+        print(f"\nLeft out, may hold a key or can't be read: {', '.join(str(path) for path in left[:10])}")
+    for folder in gone:
+        print(f"\nNot on this PC: {folder}, from 'Also copy'")
+    if why:
+        print(f"\n{why}")
+    if not args.copy:
+        if target and waiting:
+            print("\nNothing was copied. Add --copy to do it.")
+        return
+    if not target:
+        sys.exit(1)
+    if root.stat().st_dev == target.parent.parent.stat().st_dev:
+        print("\nCareful: the second copy is on the same disk. If the disk breaks, both are gone.")
+    if shutil.disk_usage(target.parent.parent).free < sum(item.bytes for item in waiting) * 1.05:
+        sys.exit("\nNot enough room in the second copy. Nothing was copied.")
+    begun, stamp, bad = time.time(), time.strftime("%Y%m%d-%H%M%S"), []
+    for item in waiting:
+        try:
+            send(item, target, stamp)
+        except OSError as problem:
+            bad.append(f"{item.path}: {problem}")
+    worklog.note("second copy", not bad, time.time() - begun, root, bad[:1])
+    print(f"\nCopied and read back: {len(waiting) - len(bad)} files to {target}")
+    if bad:
+        print("Not copied:\n" + "\n".join(f"  {line}" for line in bad[:15]))
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

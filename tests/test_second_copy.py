@@ -1,0 +1,118 @@
+"""The second copy finds what GitHub doesn't have, never deletes, and never takes keys along."""
+import io
+import os
+import sys
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+from test_team import GameCase, git
+import my_team
+import second_copy
+
+
+class SecondCopy(GameCase):
+    def setUp(self):
+        super().setUp()
+        self.home = self.game.parent / "home server"
+        self.film = self.game.parent / "film"
+        for folder in (self.home, self.film):
+            folder.mkdir()
+        self.settings(self.home, self.film)
+        self.put(".gitignore", "Saved/\n*.blend\n.env\n__pycache__/\n")
+        self.put("Game.uproject", "{}")
+        self.put("Source/ship.cpp", "old")
+        git(self.game, "add", "-A")
+        git(self.game, "commit", "-m", "start")
+        git(self.game, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def settings(self, home, film="none"):
+        self.put(my_team.PAGE, f"| Second copy | {home} | |\n| Also copy | {film} | |\n")
+
+    def run_it(self, *args):
+        """(what it said, how it ended)"""
+        here = Path.cwd()
+        os.chdir(self.game)
+        try:
+            with redirect_stdout(io.StringIO()) as said, mock.patch.object(sys, "argv", ["second_copy.py", *args]):
+                try:
+                    second_copy.main()
+                    ended = 0
+                except SystemExit as stop:
+                    ended = stop.code
+            return said.getvalue(), ended
+        finally:
+            os.chdir(here)
+
+    def there(self):
+        return sorted(p.relative_to(self.home).as_posix().split("/", 2)[2] for p in self.home.rglob("*") if p.is_file())
+
+    def test_it_finds_changed_new_ignored_and_filmed_files(self):
+        self.put("Source/ship.cpp", "new")
+        self.put("Notes/idea.txt", "x")
+        self.put("Art/hat.blend", "x")
+        self.put("Saved/Runs/film.mp4", "x")
+        self.put(".cache/old.blend", "x")
+        (self.film / "take 1.mov").write_text("x")
+        said, ended = self.run_it()
+        self.assertEqual((ended, self.there()), (0, []))
+        self.assertIn("Without a second copy: 4,", said)
+        self.assertIn("Nothing was copied", said)
+        said, ended = self.run_it("--copy")
+        self.assertEqual(ended, 0, said)
+        self.assertEqual([place.split("/", 1)[1] for place in self.there()], ["take 1.mov", "Art/hat.blend", "Notes/idea.txt", "Source/ship.cpp"])
+        self.assertIn("Without a second copy: 0,", self.run_it()[0])
+
+    def test_a_replaced_file_moves_to_older_and_a_deleted_one_stays(self):
+        self.put("Art/hat.blend", "first")
+        self.put("Art/gone.blend", "still wanted")
+        self.run_it("--copy")
+        self.put("Art/hat.blend", "second one")
+        (self.game / "Art/gone.blend").unlink()
+        self.run_it("--copy")
+        texts = {p.read_text() for p in self.home.rglob("*.blend")}
+        self.assertEqual(texts, {"first", "second one", "still wanted"})
+        self.assertTrue(any("/older/" in p.as_posix() and p.read_text() == "first" for p in self.home.rglob("hat.blend")))
+
+    def test_keys_stay_home_and_a_secret_door_goes_along(self):
+        for name in (".env.local", "server.pem", "passwords.txt", "Art/SecretDoor.blend"):
+            self.put(name, "x")
+        said, _ = self.run_it("--copy")
+        self.assertEqual([place.split("/", 1)[1] for place in self.there()], ["Art/SecretDoor.blend"])
+        self.assertIn("passwords.txt", said)
+
+    def test_every_work_copy_and_unpushed_step_counts(self):
+        other = self.game.parent / "other"
+        git(self.game, "worktree", "add", "-q", "-b", "job/hat", str(other))
+        (other / "Art").mkdir()
+        (other / "Art/hat.blend").write_text("x")
+        self.put("Art/hat.blend", "y")
+        git(self.game, "commit", "--allow-empty", "-m", "only here")
+        said, _ = self.run_it("--copy")
+        self.assertEqual(len(self.there()), 2)
+        self.assertRegex(said, r"(?m)^  \S+: 1$")
+        self.assertNotIn("job/hat: ", said)
+
+    def test_no_place_or_a_bad_one_copies_nothing(self):
+        self.put("Art/hat.blend", "x")
+        for place, says in (("none", "No second copy is set"), (self.home / "off", "Can't reach"), ("Saved", "Can't reach"),
+                            (self.game / "Art", "can't be inside"), (self.game.parent, "can't be inside")):
+            self.settings(place)
+            said, ended = self.run_it("--copy")
+            self.assertIn(says, said)
+            self.assertEqual((ended, self.there()), (1, []))
+
+    def test_a_file_that_changes_meanwhile_is_not_half_copied(self):
+        self.put("Art/hat.blend", "first")
+        self.run_it("--copy")
+        self.put("Art/hat.blend", "second one")
+        with mock.patch.object(second_copy, "fingerprint", side_effect=[b"a", b"b"]):
+            said, ended = self.run_it("--copy")
+        self.assertEqual(ended, 1)
+        self.assertIn("it changed while it was copied", said)
+        self.assertEqual([p.read_text() for p in self.home.rglob("*") if p.is_file()], ["first"])
+
+
+if __name__ == "__main__":
+    unittest.main()
