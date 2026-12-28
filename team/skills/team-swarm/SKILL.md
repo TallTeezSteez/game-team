@@ -1,37 +1,50 @@
 ---
 name: team-swarm
-description: Plan a short burst of independent jobs when the owner asks for a swarm, more agents or to use up the week. Start only with his go.
+description: Finish a pile of independent jobs fast with several agents at once, at the same quality as one careful agent. Use when the owner asks for a swarm, more agents or to use up the week. Start only with his go.
 ---
 
 # Swarm
 
-A swarm finishes a pile of separate jobs fast and burns usage just as fast. Only the owner starts one. Read `.team/builders.md` first: its rules for builders and the train hold here too.
+**The promise: the same result as one agent doing the jobs one by one, only sooner.** So every job keeps the same card, model level, "Done when" and check it would have had alone. Only the number of hands changes. Several agents do use more usage than one, because each has to read in. This page keeps that small. Tell the owner so before he says go.
 
-## Before it starts
-1. **Usage.** Run `.team/run.cmd usage.py` for Codex. Ask him to type `/usage-limits` in a Claude thread and give you the numbers: the short limit, the week, and when each comes back.
-2. **Pick approved jobs that don't touch each other.** Check Next against the agreed plan.
+Only he starts one. Read `.team/builders.md` first: its rules for builders, bundles and the train hold here too.
 
-| Good for a swarm | Not in a swarm |
+## 1. Is it a swarm job?
+| Swarm | One agent, or two |
 |---|---|
-| Props, plants, outfits, each its own model | Saves, multiplayer, core systems |
-| Sounds, icons, dialogue, item text | Two jobs in the same map or Unreal file |
-| Separate buildings, rooms or shops | Anything that waits for another job |
-| Tests, small known faults in different places | A look he hasn't chosen yet |
+| Props, plants, outfits, each its own model | One feature, even a big one: its parts share too much |
+| Sounds, icons, dialogue, item text | Saves, multiplayer, core systems |
+| Separate buildings, rooms or shops | Ten small things in the same files: one bundle for one agent |
+| Tests, small known faults in different places | Anything that waits for another job, or a look he hasn't chosen |
 
-3. **Fewer good jobs than agents? Use fewer agents.** Never split a job just to fill the number.
-4. **Show him the plan in a few lines:** how many agents, the jobs, which side and PC, when it stops. He says go. If he already gave the number and the jobs, that is the go.
+## 2. How many?
+The smallest of these, never more than 8 at once unless he names a number, 12 at most, over all PCs and games together, checkers included:
+- **Separate bundles** that share no files. Fewer bundles than agents? Use fewer agents.
+- **Places left** after what already runs, and what both sides' usage can carry with a quarter kept for checks and fixes. Run `.team/run.cmd usage.py` for Codex. Ask him to type `/usage-limits` in a Claude thread.
+- **What the train can take.** Compiling, Unreal and Blender go one after the other on a PC, so code swarms fill up at three to five. More agents then only wait. Text, icons and research can go wider.
 
-## While it runs
-- 8 at once unless he names a number, 12 at most, over all PCs and games together, checkers included.
-- Start with up to four agents within the available share, counting those already working. Add the rest after the first clean pushes. Leave room for checks.
-- Split work by available usage. Follow the role levels in `.team/models.md`.
-- One agent does nothing but the train. The others hand in and never merge into `play` themselves.
-- Check disk space first. Follow `.team/builders.md` for program use and short limits. Recheck usage before expanding and between groups. Pause expansion if readings are missing.
+Show him: how many agents, the bundles, which side and PC, what it may use, when it stops. He says go. If he already gave the number and the jobs, that is the go.
 
-## When it stops
-Stop at his word, at the agreed time or when the approved jobs finish, whichever comes first. At 10% weekly usage left on a side, save the rest for checks and fixes. If neither side can build, end the swarm.
+## 3. Prepare once, so nobody repeats it
+- **One base.** Pick the commit, compile it, and give each builder a work copy where the game's quick code check already runs. Test that in one copy before starting the rest. A builder without a working check is guessing.
+- **One swarm sheet** in an issue, a page at most: the base, the commands that work, facts everybody needs, traps, and which bundle owns which files. Cards point to it. Then no helper searches the whole project for the same answers.
+- **Look up `directions.py` once** for each bundle and put the lines on its card.
 
-Start nothing new. Save progress and confirm everyone stopped before releasing places. A PC recall takes priority (`team-second-pc`). When allowed, run the train for ready jobs and start the batch check within normal limits. Report pending work. Keep work copies until merged to main (`.team/builds.md`).
+## 4. Run it in waves
+1. Start three or four. Add the rest after the first clean hand-ins.
+2. One agent does nothing but the train. The others hand in, never merge, and don't talk to each other; questions go to the Lead.
+3. A helper that finishes takes the next bundle **in the same area**, because it has already read in. Another area or a cleaned-up memory: a fresh helper.
+4. **A wave is one batch,** in place of the five-job rule. When it's in, freeze it and start the full check. The next wave may build meanwhile. Never a third wave while the first is unchecked, also when the owner wants to play first: tell him the number that's waiting.
+5. After each wave look at three things. More than one job in four sent back, two hand-ins waiting for the train, or usage running ahead of the plan: halve the number and fix the cause first.
+
+Below the limits in `.team/builders.md`, or readings missing? Add nobody.
+
+## 5. Stop
+At his word, at the agreed time or when the jobs are finished, whichever comes first. At 10% weekly usage left on a side, save the rest for checks and fixes.
+
+Start nothing new. Save progress and confirm everyone stopped before releasing places. A PC recall takes priority (`team-second-pc`). Run the train for ready jobs and start the check. Keep work copies until merged to main (`.team/builds.md`).
+
+**A swarm is finished when its jobs are checked, not when they are built.** Then add one row to `.team/scoreboard.md`: agents, hours, jobs that passed, sent back, usage before and after. Compare it with the same kind of job done by one agent. If the swarm isn't faster, or its work comes back more often, use fewer next time. Snags go in `.team/lessons.md`, then `team-improve`.
 
 ## Using up the week
-The short limit decides how much fits in a day, so one big burst on the last evening leaves most of it unused. Two days before the weekly reset with more than a quarter left: tell him once, with a list of jobs that fit, and let him choose. Spread the swarm over several short limits. Too few useful jobs is a good reason to leave usage unused. Never buy extra.
+One big burst on the last evening hits the short limit. Two days before the weekly reset with more than a quarter left: tell him once, with a list of jobs that fit, and let him choose. Spread it over several short limits. Too few useful jobs is a good reason to leave usage unused. Never buy extra.

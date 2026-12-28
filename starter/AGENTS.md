@@ -18,6 +18,7 @@ The live queue is the board. Keep the owner's approvals and the limits that stil
 The first jobs: a grey-box of the core loop with a quick build command, then the Esc menu with full settings (`.team/settings.md`) and the F10 developer menu (`.team/dev-menu.md`).
 
 ## PCs
+- Platforms: <Windows, Mac, Linux: which ones players get, and which computer makes and tests each (`.team/platforms.md`)>.
 - Build PC: <name>. Unreal, builds and tests happen here.
 - Play PC: <name>. The owner plays here. Quick builds reach it with `share_build.py`. Agents build here only while he says it's free (`team-second-pc`).
 - Launcher: <repo name, found with `.team/launcher.md`>. Test version: <command>. Official version: <command>, only when the owner says so.

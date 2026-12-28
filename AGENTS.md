@@ -5,7 +5,8 @@ This repo holds the team, not a game. `install.py` copies the team into each gam
 - This repo is public. Write "the owner", never a name, also in pull requests and commit messages. Nothing private goes in.
 - The owner isn't a developer. Plain words. He doesn't use GitHub himself: branch, open the pull request, run the tests, and merge once he says go.
 - `team/shared/`, `team/roles/`, `team/skills/` are the source. `team/roster.json` sets each role's model level and the model names. Everything in a game is built from these.
-- Keep it general. Facts about one game belong in that game's AGENTS.md.
+- Keep it general. Facts about one game belong in that game's AGENTS.md. The team shares ways of working, never a look, a story or rules: games made with it mustn't end up alike.
+- An improvement needs a real snag, waste or gap behind it, and a way to see that it helped (`team-improve`).
 - No favourites between Claude and Codex. A change to a role's `first` in the roster needs a reason in `why`.
 - `rules.md` is read by every helper on every job. Lead-only things go in `lead.md`, `handoff.md` or `pipelines.md`.
 - Keep it short. Role descriptions load into every thread of every game; role files load each time that role runs. Cut a line before adding one.

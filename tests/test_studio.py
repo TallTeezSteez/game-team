@@ -72,7 +72,8 @@ class Upgrade(GameCase):
             self.put(f"{folder}/blender.exe")
         homes = {"ProgramFiles": str(self.game), "USERPROFILE": str(self.game / "nobody")}
         with mock.patch.dict(os.environ, homes), mock.patch.object(check_setup.shutil, "which", return_value=None), \
-                mock.patch.object(check_setup.socket, "create_connection", side_effect=OSError):
+                mock.patch.object(check_setup.socket, "create_connection", side_effect=OSError), \
+                mock.patch.object(check_setup.sys, "platform", "win32"):
             found = dict((text.split(":")[0].split(" ")[0], (kind, text)) for kind, text in check_setup.programs())
         self.assertEqual(found["Blender"][0], "OK")
         self.assertIn("Blender 5.10", found["Blender"][1])  # the newest, not the last in the alphabet

@@ -41,6 +41,7 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | "60% Claude and 40% Codex left, resets Friday" | The Lead checks capacity for the work and its review |
 | "Push it to friends" | The checked version goes to everybody through the launcher |
 | "Read my new scenes" | The Lead reads my notes app and lists what's new. Nothing is built from it until I say go |
+| "How can we work better?" | `/team-improve` looks back at the real numbers and brings three changes at most. It never touches a game's style or story |
 | "Set me up" | Setup from zero, one click at a time |
 | `/team-new-game` | Takes a new idea to a first playable test |
 | `/team-slice` | Plans one playable section with a meaningful choice, a reason to return and a test before expanding |
@@ -119,6 +120,14 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 
 **[Setup from zero](SETUP.md):** for someone who has never used GitHub.
 
+**[Swarm](team/skills/team-swarm/SKILL.md), rebuilt:** the same card, model and check for each job as when one agent does it. Small jobs get bundled, everything is prepared once, and it works in waves that are checked before they pile up.
+
+**[It keeps getting better](team/skills/team-improve/SKILL.md):** snags are written down when they happen, a free script counts what piles up, and once a week the team suggests three changes at most.
+
+**[Windows, Mac and Linux](team/shared/platforms.md):** pick one, two or all three at setup.
+
+**Every game stays its own.** The team shares how we work, never a look, a story or rules.
+
 ## What changed in 1.11
 
 **[Three at once](team/shared/builders.md):** up to three jobs build side by side, sharing the work across Claude and Codex. One agent merges and compiles for everybody, and after five jobs the full check goes first.
@@ -175,9 +184,9 @@ The installer refreshes its marked section of AGENTS.md and its manifest. It kee
 
 - `team/roster.json`: who's on the team, and which model each one uses
 - `team/roles/`: what each specialist knows
-- `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), menus and settings, launcher, progress page, notes app, tool list
+- `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), menus and settings, platforms, launcher, progress page, notes app, tool list
 - `team/skills/`: the slash commands
-- `team/*.py`: small free helpers: the board, directions, model book, branch check, usage left, local model, clean-up, team check
+- `team/*.py`: small free helpers: the board, directions, model book, branch check, how the building went, usage left, local model, clean-up, team check
 - `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
 - `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows

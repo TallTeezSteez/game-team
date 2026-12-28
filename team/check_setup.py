@@ -28,21 +28,26 @@ TOOLS = (("git", "FIX", "saves every version"), ("gh", "FIX", "talks to GitHub")
 
 
 # Big programs that aren't on the PATH. The newest one found is shown with its full path, so any agent can call it.
-PLACES = {"Unreal": "Epic Games/UE_*/Engine/Binaries/Win64/UnrealEditor-Cmd.exe",
-          "Blender": "Blender Foundation/Blender */blender.exe"}
+PLACES = {"win32": {"Unreal": "Epic Games/UE_*/Engine/Binaries/Win64/UnrealEditor-Cmd.exe",
+                    "Blender": "Blender Foundation/Blender */blender.exe"},
+          "darwin": {"Unreal": "Epic Games/UE_*/Engine/Binaries/Mac/UnrealEditor.app",
+                     "Blender": "Blender*.app/Contents/MacOS/Blender"},
+          "linux": {"Unreal": "*nreal*/Engine/Binaries/Linux/UnrealEditor", "Blender": "blender*/blender"}}
 UNREAL_MCP = ("127.0.0.1", 8000)
 
 
 def find_program(name):
     """The newest copy of a big program on this PC, or None."""
-    homes = [Path(spot) for spot in (os.environ.get("ProgramFiles"), os.environ.get("USERPROFILE")) if spot]
-    found = sorted((path for home in homes for path in home.glob(PLACES[name])),
+    spots = {"win32": (os.environ.get("ProgramFiles"), os.environ.get("USERPROFILE")),
+             "darwin": ("/Users/Shared", "/Applications")}.get(sys.platform, (Path.home(), "/opt"))
+    places = PLACES.get(sys.platform, PLACES["linux"])
+    found = sorted((path for spot in spots if spot for path in Path(spot).glob(places[name])),
                    key=lambda path: [int(n) for n in re.findall(r"\d+", str(path.relative_to(path.anchor)))])
     return found[-1] if found else shutil.which(name.lower())
 
 
 def programs():
-    for name in PLACES:
+    for name in PLACES["win32"]:
         path = find_program(name)
         yield ("OK", f"{name}: {path}") if path else ("LOOK", f"{name} not found in the usual folders")
     try:

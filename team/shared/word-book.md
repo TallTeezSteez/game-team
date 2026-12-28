@@ -267,3 +267,9 @@ Each row: what the owner might say | the game-dev term | what it means.
 | a saved step | commit | One change with a note |
 | boxes drawn next to each other for the story | storyboard, animatic | A picture for each scene, before building |
 | show people how it's going | devlog, dev stream | Progress for an audience |
+| look back at how it went | retrospective, postmortem | What to keep and what to change |
+| lots of agents at once | swarm, parallel agents | Only for jobs that don't touch |
+| the slow part everybody waits for | bottleneck | More hands don't help there |
+| works on Windows, Mac and Linux | cross-platform | Each one needs its own build and test |
+| friends on a different system can join | crossplay | Same version for everybody |
+| Windows games on Linux and Steam Deck | Proton, compatibility layer | Try before making a Linux build |

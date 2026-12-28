@@ -58,7 +58,7 @@ class Files(unittest.TestCase):
     def test_links_to_team_files_exist(self):
         files = install.build()
         for rel, text in files.items():
-            for link in re.findall(r"\.team/[\w./-]+\.(?:md|py|cmd)", text):
+            for link in re.findall(r"\.team/[\w./-]+\.(?:md|py|cmd|sh)", text):
                 self.assertIn(link, files, f"{rel} points at {link}")
 
     def test_lead_knows_every_role(self):

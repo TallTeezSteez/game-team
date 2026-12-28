@@ -1,6 +1,6 @@
 # Set it up, from zero
 
-You don't need to know how to code. You need a Windows PC, a free GitHub account, and an AI app that can work with files on your PC, like Claude Code or Codex. Your AI does most of it. You click, sign in and say yes.
+You don't need to know how to code. You need a Windows PC, a Mac or a Linux PC, a free GitHub account, and an AI app that can work with files on your PC, like Claude Code or Codex. Your AI does most of it. You click, sign in and say yes.
 
 ## The quick way: paste this to your AI
 
@@ -34,6 +34,8 @@ GitHub keeps an online copy of your game and every older version of it.
 2. Turn on two-step sign-in: your picture at the top right, **Settings**, **Password and authentication**, **Enable two-factor authentication**.
 
 ### 2. Install the basics
+On a Mac or Linux let your AI do this step; the lines below are for Windows.
+
 Press the Windows key, type `powershell`, press Enter. Paste one line at a time and press Enter. Each one installs one program:
 
 | Paste this | What it is |
@@ -65,6 +67,7 @@ Open your AI app in your game's folder and paste this repo's link with "use this
 Start a new chat in the game and type `/team` in Claude, or "You're the Lead, read AGENTS.md" in Codex. Then tell it your idea in your own words.
 
 ## Good to know
+- **Which computers can play it?** Windows, Mac, Linux or all three: your AI asks. A Mac version needs a Mac to make it.
 - **What it costs:** this repo and GitHub's free account cost nothing. The AI needs its own plan. Big files on a free GitHub account have a limit, and the team watches it.
 - **One AI or two?** One works. With two, one checks the other's work.
 - **Your models may differ.** The names in `team/roster.json` are the ones this owner uses. Your AI can switch them to yours.
