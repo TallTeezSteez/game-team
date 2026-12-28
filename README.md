@@ -50,8 +50,10 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | `/team-review` | The other AI checks finished work |
 | "Keep going" | The Lead works through the plan I approved without asking me per job |
 | `/team-swarm`, or "swarm it" | 8 agents at once, 12 at most, on jobs that don't touch each other. Good for using up the week |
-| "Start a sub-lead chat on the gaming PC until 5" | On a linked PC it works through the marked jobs |
-| "Wrap up, I need my PC" | It aims to stop within ten minutes and warns me if work is still on that PC only |
+| "The gaming PC is free until 5" | It works through jobs of its own beside my main PC |
+| "I need my gaming PC" | It saves and stops, aiming for ten minutes, and another PC finishes the work. It warns me if something is still on that PC only |
+| "Show my PCs" | Which are working, ready, paused or offline, and what each can do |
+| "Add this PC as Laptop" | A third or fourth computer on the list |
 | `/team-cleanup` | A list of junk on the PC: old builds, tests, logs, copies. Nothing is deleted until I pick |
 
 In Codex, say the same things in plain words.
@@ -113,6 +115,8 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 **[Cheat sheet](savepoint/cheat-sheet.html):** game words with moving examples, and GitHub in plain language. Comes with Save Point, or opens by itself.
 
 **[Questions with answers](team/shared/board.md):** the Lead writes the choices beside each question, so I tap instead of type.
+
+**[All my PCs](team/shared/pcs.md):** one list of my computers, as many as I have: working, ready, mine or offline, with Unreal, Blender and graphics card. I hand one over when I go to bed and take it back when I want to play. What it was doing gets finished on another one.
 
 ## What changed in 1.12
 

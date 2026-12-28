@@ -9,6 +9,10 @@
     {"name": "Old builds list", "command": ".\\.team\\run.cmd tidy.py", "icon": "configure"},
     {"name": "Building log", "command": ".\\.team\\run.cmd worklog.py", "icon": "debug"},
     {"name": "My settings", "command": ".\\.team\\run.cmd my_team.py", "icon": "configure"},
+    {"name": "My PCs", "command": ".\\.team\\run.cmd pcs.py", "icon": "play"},
+    {"name": "I need this PC", "command": ".\\.team\\run.cmd pcs.py --pause", "icon": "configure"},
+    {"name": "This PC is free", "command": ".\\.team\\run.cmd pcs.py --go", "icon": "configure"},
+    {"name": "Keep this PC on the list", "command": ".\\.team\\run.cmd pcs.py --stay", "icon": "debug"},
     {"name": "Team check", "command": ".\\.team\\run.cmd check_setup.py", "icon": "test"}
   ]
 }

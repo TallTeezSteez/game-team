@@ -165,7 +165,17 @@ def main():
     if sys.argv[1:2] == ["run"]:
         if len(sys.argv) < 5 or sys.argv[3] != "--":
             sys.exit("Like this: worklog.py run build -- Game.cmd quick")
-        sys.exit(run(sys.argv[2], sys.argv[4:]))
+        import pcs
+        here = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip() or ".")
+        try:
+            why = pcs.stop(here)
+        except SystemExit as problem:  # GitHub is away: that's no reason to stop a build
+            why = print(f"LOOK  Couldn't read the list of PCs: {problem}")
+        if why:
+            sys.exit(f"Not started. {why} Follow \"Wrap up\" in team-second-pc.")
+        code = run(sys.argv[2], sys.argv[4:])
+        pcs.tick(here)
+        sys.exit(code)
     parser = argparse.ArgumentParser(description="How the building went, from this PC's own log.")
     parser.add_argument("--days", type=int, default=7)
     args = parser.parse_args()

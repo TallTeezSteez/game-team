@@ -69,7 +69,7 @@ For a cross-discipline feature, name the existing specialist responsible for eac
 ## When he says "keep going"
 Record the approved jobs or plan revision and stop conditions in the game's approvals. Work through that scope without asking per job, even overnight. Later additions need a new go. Keep the game's merge rules, play verdicts, art approvals and every "Ask first" in `.team/rules.md`. Put decisions on the board with `--ask` and continue independent approved work. Stop when told, at the agreed limit or when none remains.
 
-Use `team-second-pc` when he offers a PC or needs it back. A plan alone doesn't authorize another PC or a swarm.
+Use `team-second-pc` when he offers a PC, needs it back or gets a new one. The board ends with one line per PC. A plan alone doesn't authorize another PC or a swarm.
 
 ## The owner's play-test
 The developer menu on F10 (`.team/dev-menu.md`) is how he changes things while playing. Esc is the pause menu with full settings (`.team/settings.md`). If the game doesn't have one, suggest it as the next job, with a list fitted to this game. When he likes a setting he found there, ask for the number and make it the game's normal.

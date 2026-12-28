@@ -8,10 +8,10 @@ The Lead puts this page on every parallel builder's READ line. Each job has one 
 | Normal | 3 | Up to three unless the owner sets a lower limit |
 | Swarm | 8, and 12 at most | Only when he asks for it: the `team-swarm` skill |
 
-- Share one limit across games, PCs, Claude and Codex. When several games or PCs are active, agree fixed shares with the other Leads, including who runs the batch check. Record them under Watch out on each board. Count running jobs and reserved places once. If a share is unclear, don't add work.
+- Share one limit across games, PCs, Claude and Codex. Between PCs the list has the shares (`.team/pcs.md`). When several games are active, agree fixed shares with the other Leads, including who runs the batch check, and record them under Watch out on each board. Count running jobs and reserved places once. If a share is unclear, don't add work.
 - Normally count active build jobs, with one batch check alongside. In a swarm count everyone working, including Leads, the agent combining changes and checkers.
 - **Fewer is fine.** Three is the normal ceiling. Two jobs that need the same files go one after the other.
-- Take turns with Unreal and Blender on each PC. Leave other jobs' programs open. Keep the local model off while Unreal is open.
+- Take turns with Unreal and Blender on each PC. Two PCs can each have their own open, on different files. Leave other jobs' programs open. Keep the local model off while Unreal is open.
 
 **Bundle small jobs.** Every helper first reads the rules, the role and the code around its job. For a ten-line change that costs more than the change. Put three to six small jobs in the same files or area on one card, for one helper on one branch, and hand them in together. Each keeps its own "Done when". Something big or risky stays alone.
 

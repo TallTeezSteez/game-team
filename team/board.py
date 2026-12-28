@@ -706,10 +706,24 @@ def new(root):
 def show(root):
     board = need(root)
     print(f"{board['title']}\n{board['url']}\n\n{board['body']}")
+    if PAGE is BOARD:
+        import pcs  # only here: it uses this script itself
+        try:
+            near = pcs.brief(root)
+        except SystemExit as problem:
+            near = [f"Couldn't read the list of PCs: {problem}"]
+        if near:
+            print("PCS (.team/pcs.md):\n" + "\n".join(f"  {line}" for line in near) + "\n")
     old = stale(root, board["body"]) + (quiet(root, board["body"]) if PAGE is BOARD else [])
     if old:
         print("LOOKS OUT OF DATE. Fix what belongs to your job, and tell the owner about the rest:")
         print("\n".join(f"  {line}" for line in old))
+
+
+def title_now(root, name):
+    """The job's whole name on the board, for the list of PCs. Asks GitHub only when this PC is on one."""
+    import pcs
+    return must_have(need(root)["body"], name)[1][0] if pcs.me() else name
 
 
 def main():
@@ -744,17 +758,25 @@ def main():
         parser.error("add --by with your thread's name")
     if len(by) > 100:
         parser.error("keep --by under 100 characters")
+    import pcs  # only here: it uses this script itself
     if args.take is not None:
+        if why := pcs.stop(root, new=True):
+            sys.exit(f"Not taken. {why} Work that's under way here follows \"Wrap up\" in team-second-pc.")
         change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch, args.giver),
                lambda text: about_job(text, args.take))
+        pcs.mark(root, title_now(root, args.take), args.stands or "")
     elif args.update is not None:
         change(root, by, lambda text: update(text, args.update, by, args.stands, args.next, args.branch),
                lambda text: about_job(text, args.update))
+        if args.stands:
+            pcs.mark(root, title_now(root, args.update), args.stands)
     elif args.done is not None:
         if not args.where:
             parser.error("--done needs --where, like \"#12\", so anyone can see the proof")
+        title = title_now(root, args.done)
         change(root, by, lambda text: done(text, args.done, by, args.where, args.what),
                lambda text: about_job(text, args.done))
+        pcs.mark(root, title, "Ready")
     elif args.ask is not None:
         change(root, by, lambda text: ask(text, args.ask))
     elif args.answered is not None:
