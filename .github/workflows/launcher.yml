@@ -1,0 +1,61 @@
+# Builds the launcher on Windows, tries to break it, and takes pictures of its pages. Free, because this repo is public.
+name: Launcher
+on:
+  pull_request:
+    paths: ["launcher/**", ".github/workflows/launcher.yml"]
+  push:
+    branches: [main]
+    paths: ["launcher/**", ".github/workflows/launcher.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: launcher-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    name: Launcher on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Everything goes in a folder outside this repo
+        run: |
+          mkdir "$env:RUNNER_TEMP\out\shared" | Out-Null
+          "OUT=$env:RUNNER_TEMP\out","LAUNCHER_NOTE=$env:RUNNER_TEMP\out\note","LAUNCHER_BUILDS=$env:RUNNER_TEMP\out\builds" | Add-Content $env:GITHUB_ENV
+      - name: Set up a launcher, as a new owner would
+        run: |
+          python launcher\launcher.py setup --name "River Games Launcher" --company "River Games" --folder $env:OUT\mine --builds $env:OUT\shared
+      - name: Put two games in it
+        run: |
+          foreach($name in 'River Town','Bell Game'){
+            mkdir "$env:OUT\$name\done" | Out-Null
+            Copy-Item $env:SystemRoot\System32\where.exe "$env:OUT\$name\done\$($name -replace ' ').exe"
+            python launcher\launcher.py test --game "$env:OUT\$name" "$env:OUT\$name\done"; if($LASTEXITCODE){exit 1}
+          }
+          python launcher\launcher.py list
+      - name: Try to break it
+        shell: powershell
+        run: launcher\tests\check.ps1 $env:OUT\checks $env:OUT\mine\Saved
+      - name: The dedicated server's keeper
+        if: ${{ !cancelled() }}
+        run: python launcher\tests\keeper_check.py $env:OUT\keeper $env:OUT\mine\Saved\Packer.exe
+      - name: The start check in a game
+        if: ${{ !cancelled() }}
+        run: python launcher\tests\gate_check.py $env:OUT\gate
+      - name: Pictures of every page
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $look=Start-Process $env:OUT\mine\Saved\Look.exe "`"$env:OUT\pictures`" launcher\tests\look-index.json launcher\tests\look-people.json launcher\tests\pictures" -PassThru -Wait -NoNewWindow
+          Get-ChildItem $env:OUT\pictures | Select-Object Name,Length | Format-Table
+          if($look.ExitCode -or !(Test-Path $env:OUT\pictures\*.png)){exit 1}
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() }}
+        with:
+          name: launcher-pictures
+          path: ${{ runner.temp }}/out/pictures/*.png

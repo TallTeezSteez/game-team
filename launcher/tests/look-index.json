@@ -1,0 +1,10 @@
+{ "format": 1, "salt": "", "locked": "",
+ "games": [
+  { "id": "river-town", "name": "River Town", "line": "One boat, one dock and a town to build.", "accent": "#6FB7A8", "face": "Georgia", "letter": "C", "build": "20260315-181500-0123abc", "number": "0.9", "date": "March 15", "files": "x", "exe": "RiverTown/Binaries/Win64/RiverTown-Win64-Shipping.exe",
+    "play": "-UserDir=\"{saves}/\"", "join": "-JoinServer", "host": "-HostPrivate", "invite": "-JoinInvite", "open": " -Open=\"{slot}\"", "size": 3276273711, "download": 2945825073, "price": { "amount": 500, "currency": "usd" },
+    "story": ["You come down the river with one boat and a list of names.", "The dock is empty, the houses are too. Fix one, and somebody moves in. Fix ten, and it is a town."],
+    "has": ["codes", "invite", "host"], "server": { "name": "Long Pond", "address": "play.example.com:7777", "asking": "" },
+    "notes": [ { "build": "20260315-181500-0123abc", "number": "0.9", "date": "March 15", "lines": [["Ferries", "Send people and goods across without rowing yourself."], ["Rain", "It fills the river, and low houses get wet."]] },
+               { "build": "20260301-120000-0123abc", "number": "0.8", "date": "March 1", "lines": [["Neighbors", "They remember what you did for them."]] } ] },
+  { "id": "bell-game", "name": "Bell Game", "line": "Ring it, and somebody answers.", "accent": "#D9A441", "face": "Constantia", "letter": "B" }
+ ] }

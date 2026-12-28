@@ -1,69 +1,160 @@
 # Game Team
 
-My own AI game studio. I talk to one Lead in plain words. The Lead hands the work to specialists, gets it tested and reviewed, and signs off before it's done. It works with both Claude and Codex in T3 Code, and plugs into any of my games.
+**Make your own video game by talking to AI. You don't need to know how to code.**
 
-**To use it:** drop this link into a Claude or Codex chat that's open on a game, and say "use this team."
+You say what you picture, in your own words. A team of AI helpers plans it, builds it, tests it and shows it to you. You play it and say what should be different.
 
-**New here?** [SETUP.md](SETUP.md) starts from zero, with a message to paste to your AI.
+![Your own launcher with your games in it](docs/pictures/launcher.jpg)
+
+*Everything in these pictures is made up. Yours has your games, your name and your colors.*
+
+## What you get
+
+| | What it is |
+|---|---|
+| **The team** | AI helpers with a job each: design, story, code, world, 3D models, movement, sound, menus, testing. You talk to one of them, the Lead, and the Lead runs the rest |
+| **The board** | One page for each game: the goal, what's being built, what's next, and what waits for your answer |
+| **[Your own launcher](launcher/README.md)** | One program with all your games in it. A new game shows up by itself, and every new version too |
+| **[Save Point](savepoint/README.md)** | One page over all your projects. Questions with answers to tap, milestones and pictures. Safe to show on a stream |
+| **Team settings** | Tap how the team should work: how it talks to you, what it may decide alone, what it may clean up |
+| **Cheat sheet** | Game words with moving pictures, art styles, kinds of games, and GitHub in plain language |
+
+The launcher, Save Point and the cheat sheet are yours to take or leave. The team works without them.
+
+## Start here
+
+**You need:** a Windows PC, a Mac or a Linux PC, and an AI app that can work on your computer, like [Claude Code](https://claude.com/product/claude-code) or [Codex](https://openai.com/codex/). The AI usually needs a paid plan. Everything else here is free to start with.
+
+**Then paste this to your AI**, in a new chat in an empty folder:
+
+```text
+Set me up with this team of AI helpers for making games:
+https://github.com/TallTeezSteez/game-team
+
+Read SETUP.md and team/skills/team-setup/SKILL.md there, and do as much
+as you can for me. I'm not a developer, so use plain words.
+Look at what my computer has first. Then show me ONE list of everything
+that's missing, with what it's for, how big it is and what it costs.
+After my one yes, download all of it now, at the start.
+Then take me through what only I can do, one thing at a time.
+```
+
+Your AI checks your computer, gets what's missing (like Unreal and Blender) and asks a few questions. You sign in, click yes, and wait for the big downloads. Then it asks about your first idea. [SETUP.md](SETUP.md) shows every step.
+
+**Have a game already?** Open the chat in its folder and add: "My game is in this folder. Show me what you'd add before you change anything."
+
+## How a day looks
+
+1. You say what you want: "I want the storms to feel scarier."
+2. The Lead writes back in a few plain lines what it will make. You say **go**.
+3. The right helper builds it. Another one, who didn't build it, checks it.
+4. It shows up in your launcher. You play it, and say what's off.
+
+![Save Point shows how each game is going](docs/pictures/save-point.jpg)
+
+## Questions people ask
+
+**What is the launcher?**
+One program on your PC with all your games in it, like Steam but only yours. You press Play. It downloads updates by itself and keeps your saves safe.
+
+**How does my game get into it?**
+By itself. The team builds a version to test, and the first one puts the game in your launcher. The second game does the same, and the third. You never look for files.
+
+**How do I make the launcher look like mine?**
+In the launcher, open **Settings > Make it yours**. Pick a background picture, a color, a line of news and your own buttons, and watch it change. "Save for me" keeps it on your PCs. "Give it to everybody" sends it to all who have your launcher.
+
+![Make it yours: background, color and buttons](docs/pictures/launcher-make-it-yours.jpg)
+
+**How do my friends get it?**
+Say "I want friends to play". Your AI makes one download page for you, and you send that link. Their launcher updates itself after that, and so do the games. Friends only get a version when you say so.
+
+**How do I change how the team works?**
+Say "open my team settings". Tap what you want, copy the message, paste it to your AI. In your copy of this team it's the file `savepoint/team-settings.html`, a double-click opens it.
+
+![Team settings: tap what you want](docs/pictures/team-settings.jpg)
+
+**I don't know the words for what I want.**
+That's what the cheat sheet is for. It shows what fog, bloom or a third-person camera is, and what to say to get it. Say "open the cheat sheet".
+
+![The cheat sheet: see a word, then say it](docs/pictures/cheat-sheet.jpg)
+
+**Can everybody see my game?**
+No. Your game gets its own private place on GitHub. Only this team is public.
+
+**What does it cost?**
+This team, Git, Blender and a GitHub account cost nothing. Your AI plan does. Unreal and Unity are free to start with and want money once a game earns a lot. GitHub's free space for big files has a limit, and the team watches it.
+
+**Which computers can play my game?**
+Windows, Mac, Linux or all three. Your AI asks. A Mac version needs a Mac to make it, and the launcher is for Windows only.
+
+**How do I get the newest team?**
+Say "update the game team" in your game. It shows you what changes first. [What's new](WHATS-NEW.md) has the list.
+
+**Something doesn't work.**
+Tell your AI what you see, or paste a picture of it. Never paste a password or a key into a chat. No step here needs it.
 
 <details>
 <summary><b>For the AI that was given this link</b></summary>
 
-The owner isn't a developer. Plain words, and he shouldn't have to run or paste anything.
+The owner isn't a developer. Plain words, and they shouldn't have to run or paste anything.
 
 1. **Get it.** Clone this repo next to the game's folder, or pull the latest if it's already there.
-2. **In a game's project:** start a branch from the latest main version, run `python install.py <game folder> --check`, tell him in a few lines what it adds and what it leaves alone, then run it without `--check`. No `python` on the PC? `team\run.cmd ..\install.py <game folder>` finds one.
+2. **In a game's project:** start a branch from the latest main version, run `python install.py <game folder> --check`, tell them in a few lines what it adds and what it leaves alone, then run it without `--check`. No `python` on the PC? `team\run.cmd ..\install.py <game folder>` finds one.
 3. **Brand-new game:** use an empty Git project and `--new`, then follow `team/skills/team-new-game/SKILL.md`.
 4. Run `.team/run.cmd check_setup.py` in the game and fix anything marked FIX. No board yet? Make and fill it with `.team/board.md`.
 5. Open a pull request. The game's own rules decide who merges.
-6. Read `.team/lead.md` and act as the Lead from there, or tell him to start a new thread and type `/team`.
+6. Read `.team/lead.md` and act as the Lead from there, or tell them to start a new thread and type `/team`.
 
-Someone new, without GitHub or the tools? Use `team/skills/team-setup/SKILL.md` first.
+Someone new, without GitHub or the tools? Use `team/skills/team-setup/SKILL.md` first. It fetches everything in one go.
 
-Not in a game at all? Then he's asking about the team or changing it. Read `AGENTS.md`.
+"Open my team settings" or "open the cheat sheet": open `savepoint/team-settings.html` or `savepoint/cheat-sheet.html` from this repo in their browser. Both work without a server.
+
+Not in a game at all? Then they're asking about the team or changing it. Read `AGENTS.md`.
 
 </details>
 
-## How I use it
+## Everything you can say
 
-| I say (to the Lead) | What happens |
+You don't have to learn these. Your own words work too.
+
+| You say | What happens |
 |---|---|
 | `/team` | The Lead takes over the thread |
-| "I want the storms to feel scarier" | I get a short brief back in plain words. Nothing is built until I say **go** |
+| "I want the storms to feel scarier" | You get a short brief back in plain words. Nothing is built until you say **go** |
 | "What's next?" | One next job, and why |
-| "Show me the board" | The goal, what's being done, what's next, what's waiting on me and what's done |
-| "Show me my directions" | What I want now for each part of the game, and what not to use any more |
+| "Show me the board" | The goal, what's being done, what's next, what's waiting on you and what's done |
+| "Show me my directions" | What you want now for each part of the game, and what not to use any more |
 | "Make another version of this model" | A variation that starts from the approved one, with both side by side |
-| "I need a new character, a blacksmith" | Eight numbered faces in our style that nobody in the game has yet. I pick a number, and it gets built at full quality |
+| "I need a new character, a blacksmith" | Eight numbered faces in your game's style that nobody in it has yet. You pick a number, and it gets built at full quality |
 | "Find us a better way to do sails" | The tool scout brings back one pick, with cost and licence |
-| `/team-style` | Helps me pick an art style, mood and game type, and shows a test scene first |
-| "How much usage is left?" | Codex's numbers right away. For Claude, I type `/usage-limits` |
+| `/team-style` | Helps you pick an art style, mood and game type, and shows a test scene first |
+| "How much usage is left?" | Codex's numbers right away. For Claude, you type `/usage-limits` |
 | "60% Claude and 40% Codex left, resets Friday" | The Lead checks capacity for the work and its review |
 | "Push it to friends" | The checked version goes to everybody through the launcher |
-| "Read my new scenes" | The Lead reads my notes app and lists what's new. Nothing is built from it until I say go |
+| "Read my new scenes" | The Lead reads your notes app and lists what's new. Nothing is built from it until you say go |
 | "How can we work better?" | `/team-improve` looks back at the real numbers and brings three changes at most. It never touches a game's style or story |
 | "Set me up" | Setup from zero, one click at a time |
 | `/team-new-game` | Takes a new idea to a first playable test |
 | `/team-slice` | Plans one playable section with a meaningful choice, a reason to return and a test before expanding |
 | `/team-netplay` | Plans who hosts, who decides shared outcomes, and tests for lag, reconnects and fair rewards |
-| "Check it" | The full checks run on everything since the last batch, while I keep going |
-| "Build session" | I build and play all day. Each change gets a short check and comes to me. No full tests until I say so |
+| "Check it" | The full checks run on everything since the last batch, while you keep going |
+| "Build session" | You build and play all day. Each change gets a short check and comes to you. No full tests until you say so |
 | "Test session" | One full test of everything since: bugs, saves, frame rate. Fixes in one round, then one report |
-| "Set up a playtest" | One question, what to say and a page for notes. Someone new plays for 20 minutes while I watch |
-| "What's only on this PC?" | Files and saved steps GitHub doesn't have, and a second copy of them where I want it |
+| "Set up a playtest" | One question, what to say and a page for notes. Someone new plays for 20 minutes while you watch |
+| "What's only on this PC?" | Files and saved steps GitHub doesn't have, and a second copy of them where you want it |
 | `/team-review` | The other AI checks finished work |
-| "Keep going" | The Lead works through the plan I approved without asking me per job |
+| "Keep going" | The Lead works through the plan you approved without asking per job |
 | `/team-swarm`, or "swarm it" | 8 agents at once, 12 at most, on jobs that don't touch each other. Good for using up the week |
-| "The gaming PC is free until 5" | It works through jobs of its own beside my main PC |
-| "I need my gaming PC" | It saves and stops, aiming for ten minutes, and another PC finishes the work. It warns me if something is still on that PC only |
+| "The gaming PC is free until 5" | It works through jobs of its own beside your main PC |
+| "I need my gaming PC" | It saves and stops, aiming for ten minutes, and another PC finishes the work. It warns you if something is still on that PC only |
 | "Show my PCs" | Which are working, ready, paused or offline, and what each can do |
 | "Make sure it runs on a smaller PC" | The launcher tells players before the download how it will run, and the first start picks graphics that fit their PC |
 | "Add this PC as Laptop" | A third or fourth computer on the list |
-| `/team-cleanup` | A list of junk on the PC: old builds, tests, logs, copies. Nothing is deleted until I pick |
+| `/team-cleanup` | A list of junk on the PC: old builds, tests, logs, copies. Nothing is deleted until you pick |
 
 In Codex, say the same things in plain words.
 
-## The team
+## Who's on the team
 
 | Role | Covers |
 |---|---|
@@ -82,11 +173,11 @@ In Codex, say the same things in plain words.
 | **Tool scout** | Finds tools and methods worth using |
 
 ```
-My idea -> Brief -> I say go -> Lead sizes it and picks Claude, Codex or local
+Your idea -> Brief -> You say go -> Lead sizes it and picks Claude, Codex or local
                                               |
                               one specialist builds it  <---- send back ----+
                                               |                             |
-                 quick build, I play it, and I ask for the next thing       |
+              quick build, you play it, and you ask for the next thing      |
                                               |                             |
                     later, the whole batch: free script checks              |
                                               |                             |
@@ -95,116 +186,23 @@ My idea -> Brief -> I say go -> Lead sizes it and picks Claude, Codex or local
                               Lead signs off -> main version -> scoreboard
 ```
 
-## Claude, Codex or local?
-
-No favourites. The Lead picks for each job, in this order: a script if one can do it, the free local model for drafts, whichever side still has usage, whoever has done best on this kind of job before (the scoreboard), then the first guess in `roster.json`. Whoever didn't build it checks it.
-
-They hand work to each other inside T3 Code. An unlinked PC may need me to start its chat.
+**Claude, Codex or local?** No favourites. The Lead picks for each job, in this order: a script if one can do it, a free local model for drafts, whichever side still has usage, whoever has done best on this kind of job before, then the first guess in `roster.json`. Whoever didn't build it checks it. One AI is enough.
 
 ## House rules
 
-- **We make our own models and textures**, so every game feels original.
-- **Protect quality and usage.** Use scripts first, send short job cards, reuse valid evidence and keep capacity for testing. Near a reset the Lead may offer a swarm, but never starts one by itself.
+- **Every game is its own.** Own models, own textures, own look, own story. The team shares how the work goes, never what a game is. The look is shared only if you pick a house style.
+- **Protect quality and usage.** Scripts first, short job cards, no test twice, and capacity kept for testing. Near a reset the Lead may offer a swarm, but never starts one by itself.
 - **One board per game.** A pinned issue in the game's own repo, so every chat knows what's taken, what's waiting and what's finished.
-- **My newest direction wins.** One pinned page per game says what I want now and what it replaced, so no chat goes back to an old model or idea.
-- **Approved models have a page** in `docs/models/`: why it works, what I turned down, how it was made, and its measurements. A variation has to match them.
-- **I never wait for tests.** Changes reach my gaming PC in a quick build over the home network. The full checks run later, for a whole batch at once.
-- **Up to three jobs** build at once by default, over all PCs and games together. A swarm is only for when I ask.
-- **The same two keys in every game.** Esc is the pause menu, with [full settings](team/shared/settings.md) from the start. F10 is the developer menu: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest is fitted to the kind of game.
-- **[One launcher](team/shared/launcher.md) for all my games.** Test versions reach my own PCs by themselves. Friends get a version when I say so.
+- **Your newest direction wins.** One pinned page per game says what you want now and what it replaced, so no chat goes back to an old idea.
+- **Approved models have a page** in `docs/models/`: why it works, what you turned down, how it was made, and its measurements. A variation has to match them.
+- **You never wait for tests.** Changes reach you in a quick build. The full checks run later, for a whole batch at once.
+- **Up to three jobs** build at once by default, over all PCs and games together. A swarm is only for when you ask.
+- **The same two keys in every game.** Esc is the pause menu, with [full settings](team/shared/settings.md) from the start. F10 is the developer menu: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button.
 
-## What changed in 1.13
-
-**[Save Point](savepoint/README.md):** one page over all my games, apps and websites. It shows what waits on me with answers to tap, pull requests, milestones, what's new to try, and the days we built, by project or person. "Go on stream" makes it safe to show. On one PC or a home server, or not at all.
-
-**[Cheat sheet](savepoint/cheat-sheet.html):** game words with moving examples, and GitHub in plain language. Comes with Save Point, or opens by itself.
-
-**[Questions with answers](team/shared/board.md):** the Lead writes the choices beside each question, so I tap instead of type.
-
-**[All my PCs](team/shared/pcs.md):** one list of my computers, as many as I have: working, ready, mine or offline, with Unreal, Blender and graphics card. I hand one over when I go to bed and take it back when I want to play. What it was doing gets finished on another one.
-
-**[Build sessions and test sessions](team/skills/team-session/SKILL.md):** I say "build session" and full tests stop, on every PC and in every chat. I play each change and say what's off. "Test session" then tests everything once: bugs, saves and frame rate.
-
-**[Playtests](team/shared/playtest.md):** how to watch somebody new play for 20 minutes, and turn it into three jobs.
-
-**[A second copy](team/shared/builds.md):** a list of what exists only on one PC, and a copy of it on another disk or my home server. It never deletes.
-
-**[A PC check for players](team/shared/pc-check.md):** the launcher says before the download how a game will run, and the first start picks graphics that run smoothly on that PC. A setting says how small a PC my games have to reach.
-
-**[Art styles, worlds and kinds of games](savepoint/cheat-sheet.html):** the cheat sheet draws one small place in 18 art styles, 8 worlds and from 8 cameras, and explains 30 kinds of games.
-
-**[Mocap at home](team/shared/mocap.md):** I act a move out in front of my phone and the team turns it into an animation. The cheat sheet says what to get and how to film.
-
-## What changed in 1.12
-
-**[One launcher](team/shared/launcher.md):** every game, also a new one, looks for my launcher and goes into it. Who may play what stays on its admin page.
-
-**[Full settings](team/shared/settings.md):** every setting is on the list from day one. Players see the ones that work. F10 > All settings shows me the rest and what each one waits for.
-
-**[Esc and F10](team/shared/dev-menu.md):** Esc is for playing, F10 for testing, the same in every game.
-
-**[Notes app](team/shared/notes-app.md):** the team reads my story where I write it.
-
-**[Progress page](team/shared/showcase.md):** each game's board, milestones and pictures are ready for one page that updates itself.
-
-**[Setup from zero](SETUP.md):** for someone who has never used GitHub.
-
-**[Swarm](team/skills/team-swarm/SKILL.md), rebuilt:** the same card, model and check for each job as when one agent does it. Small jobs get bundled, everything is prepared once, and it works in waves that are checked before they pile up.
-
-**[It keeps getting better](team/skills/team-improve/SKILL.md):** snags are written down when they happen, a free script counts what piles up, and once a week the team suggests three changes at most.
-
-**[Your settings](team/shared/my-team.md):** a few questions at setup, one page to change later. Each game gets its own look, unless you want your style in all of them.
-
-**[A building log and a clean-up](team/shared/builds.md):** scripts write down what was slow or failed, and old builds, tests and logs go when you say so.
-
-**[Windows, Mac and Linux](team/shared/platforms.md):** pick one, two or all three at setup.
-
-**Every game stays its own.** The team shares how we work, never a story or rules. The look is shared only if you pick a house style.
-
-## What changed in 1.11
-
-**[Three at once](team/shared/builders.md):** up to three jobs build side by side, sharing the work across Claude and Codex. One agent merges and compiles for everybody, and after five jobs the full check goes first.
-
-**Swarm:** `/team-swarm` aims for eight agents, with twelve at most including checkers. Fewer jobs means fewer agents.
-
-**Second PC:** `/team-second-pc` lets my other PC build while I sleep or work, and gives it back when I say wrap up.
-
-**Keep going:** one yes to a plan is enough. The Lead keeps working within that plan and can move to a fresh chat when I request one.
-
-## What changed in 1.9
-
-**[Our people](team/shared/people.md):** each game has one page that remembers what I like and don't like in its characters, who is already in the cast, and which faces I picked. A new person shares the look and gets different bones, skin, age and hair. The `team-person` skill shows eight faces at once, and I pick by number.
-
-**[MetaHuman by script](team/shared/metahuman.md):** the steps for a full-quality person with real skin, real eyes and a moving face, instead of a copy of the preview.
-
-**[Tools for models](team/shared/original-art.md):** MetaHuman, Blender and Unreal each do what they're best at, in the background or through MCP, to save usage. No new subscriptions.
-
-## What changed in 1.7
-
-**[Directions page](team/shared/directions.md):** every chat looks up what I want now before it changes how something looks, sounds or plays. A new direction goes on the page in the same turn, together with what it replaces.
-
-**[Model book](team/shared/model-book.md):** each model I approve gets a page and a checksum, so it can't be changed or swapped for an old version without anyone noticing. For a variation, a script compares the detail, materials and size with the original, and puts both in one picture with the same camera and light.
-
-## What changed in 1.6
-
-Each game gets one [shared board](team/shared/board.md) for its goal, work in progress, next jobs, questions for me and finished work. Every chat reads it first, takes a job before starting, and checks it off when it's done. A chat that picks up someone else's job puts its own name on it. The branch check points out work that isn't on the board and blocks a merge that skipped it. Finished jobs nobody checked off show up as out of date, and when two chats save at the same moment, both changes are kept. With three at once, or when GitHub doesn't answer, the script says exactly what to put back.
-
-## What changed in 1.5
-
-See the [audit](AUDIT.md) for findings and limits. The Lead can [check handoffs](team/shared/handoff.md) before spending a review. The [art workflow](team/shared/original-art.md) includes an optional local Blender export check. Each game opts into its own tools. Installing the team downloads no dependencies.
-
-## Start a new game
-
-1. Make an empty private repo and put it on the build PC.
-2. `python install.py <game folder> --new` adds the team, the starter pages and the big-file settings.
-3. Tell the Lead: `/team-new-game`.
-
-## Put it in a game, or update it
-
-Ask the Lead: **"Update the game team."** For the Lead:
+## For the Lead: put it in a game, or update it
 
 1. Keep this repo next to the game and pull the latest.
-2. In the game, start a new branch.
+2. In the game, start a new branch. A new game: an empty private repo, and `--new` in the next steps for the starter pages and big-file settings.
 3. `python install.py <game folder> --check` shows what would change.
 4. `python install.py <game folder>` does it.
 5. Compare the game's build rules with [How work flows](starter/AGENTS.md#how-work-flows). Include updates to old starter steps 3 and 4 in the game's pull request. Preserve custom commands and flag conflicting game rules before parallel work.
@@ -220,9 +218,11 @@ The installer refreshes its marked section of AGENTS.md and its manifest. It kee
 - `team/shared/`: the Lead's playbook, team rules, word book, art styles, game types, world feel (water, sand, skies), menus and settings, platforms, launcher, progress page, notes app, tool list
 - `team/skills/`: the slash commands
 - `team/*.py`: small free helpers: the board, directions, model book, branch check, how the building went, usage left, local model, clean-up, team check
-- `savepoint/`: the progress page and the cheat sheet. Runs from here, never copied into a game
+- `savepoint/`: the progress page, the team settings page and the cheat sheet. Runs from here, never copied into a game
+- `launcher/`: your own launcher for all your games, its server and what goes into a game. Runs from here, never copied into a game
 - `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
-- `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows. GitHub runs them too, on Windows, Mac and Linux, for every pull request (`.github/workflows/tests.yml`)
+- `docs/pictures/`: the pictures on this page, all made up
+- `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows. GitHub runs them too, on Windows, Mac and Linux, for every pull request (`.github/workflows/tests.yml`), and build and try the launcher on Windows (`launcher.yml`)
 
 MIT licence. Use it for your own team.

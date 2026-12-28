@@ -8,6 +8,7 @@ description: Design and test Unreal multiplayer features including cooperative p
 Treat as large work. Read the existing game rules and online code. The Lead puts these decisions in the issue. Missing decisions get a recommendation in plain words.
 
 - Players per session, platform, private invite or matchmaking, how to join, what happens when full, host leaves or versions differ. Start with direct local play for a prototype. Test the actual online service separately.
+- What players read and press is settled for every game: **Join** and the server's name, **Host a private game**, **Join a friend**, and one invite code. `launcher/TOGETHER.md` in the game-team repo has it, with code for the codes and the door, and `launcher/game/keeper.py` runs a dedicated server.
 - For trusted co-op consider a player host. For competitive results prefer a separate server. Record build availability, target region, cost limit and who operates it before choosing hosting. Keep paid services outside the prototype unless approved.
 - For each action write one row. Use the server's state for shared outcomes. Keep cross-session rewards in trusted persistent storage.
 

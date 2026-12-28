@@ -2,27 +2,40 @@
 
 You don't need to know how to code. You need a Windows PC, a Mac or a Linux PC, a free GitHub account, and an AI app that can work with files on your PC, like Claude Code or Codex. Your AI does most of it. You click, sign in and say yes.
 
-## The quick way: paste this to your AI
+## The quick way: one message
 
-Open a new chat in Claude Code or Codex, in an empty folder or in your game's folder, and paste:
+1. Open Claude Code or Codex. Start a new chat in an empty folder, or in your game's folder if you have a game.
+2. Paste this:
 
 ```text
-I want to make a game with this team of AI helpers:
+Set me up with this team of AI helpers for making games:
 https://github.com/TallTeezSteez/game-team
 
-I'm not a developer. Use plain words, one step at a time, with the exact
-clicks, and tell me what I should see when it worked.
-
-First read SETUP.md, README.md and team/skills/team-setup/SKILL.md in that
-repo. Then walk me through the setup. Check what my PC already has before
-you install anything. Ask before you install, delete, move or pay for
-anything. I'll type passwords and codes myself, never in this chat.
-
-When it all works, help me with my first idea. Ask me what I picture
-myself doing in the game.
+Read SETUP.md and team/skills/team-setup/SKILL.md there, and do as much
+as you can for me. I'm not a developer, so use plain words.
+Look at what my computer has first. Then show me ONE list of everything
+that's missing, with what it's for, how big it is and what it costs.
+After my one yes, download all of it now, at the start.
+Then take me through what only I can do, one thing at a time.
 ```
 
-Already have a game? Add: "My game is in this folder. Don't change anything in it until you've shown me what the team would add."
+Already have a game? Add: "My game is in this folder. Show me what you'd add before you change anything."
+
+Then it goes like this:
+
+| | Your AI | You |
+|---|---|---|
+| 1 | Asks five short questions: your computer, a new game or one you have, what it's made with, which AI you have, and whether you want a launcher | Answer, or say "you pick" |
+| 2 | Looks at what's there, and shows **one list** of what's missing with sizes and costs | Say **yes** once |
+| 3 | Downloads and installs all of it | Click **Yes** when Windows asks if a program may change your PC |
+| 4 | Tells you the clicks for Unreal, the biggest download | Sign in to Epic and press **Install**. It can run for hours, so it goes first |
+| 5 | Meanwhile sets up GitHub, your game's private place online, and the team | Sign in to GitHub in your browser |
+| 6 | Makes your launcher, if you want one, and checks that everything works | Open it |
+| 7 | Asks what you picture yourself doing in the game | Tell it |
+
+You can start on your idea while Unreal is still downloading.
+
+Want to pick everything yourself first? Say "open my team settings", or double-click `savepoint/team-settings.html` in your copy. You tap, and it writes the message for you.
 
 Chat apps that can't open files on your PC, like the normal ChatGPT or Claude website, can explain the steps but can't do them.
 
@@ -36,14 +49,21 @@ GitHub keeps an online copy of your game and every older version of it.
 ### 2. Install the basics
 On a Mac or Linux let your AI do this step; the lines below are for Windows.
 
-Press the Windows key, type `powershell`, press Enter. Paste one line at a time and press Enter. Each one installs one program:
+Press the Windows key, type `powershell`, press Enter. Paste this one line and press Enter. It installs everything in it, one after the other. Click **Yes** each time Windows asks:
 
-| Paste this | What it is |
+```
+winget install Git.Git GitHub.GitLFS GitHub.cli Python.Python.3.13 BlenderFoundation.Blender EpicGames.EpicGamesLauncher --accept-package-agreements --accept-source-agreements
+```
+
+| Part | What it is |
 |---|---|
-| `winget install --id Git.Git -e` | Git, which saves every version |
-| `winget install --id GitHub.GitLFS -e` | Git LFS, for big files like models and sounds |
-| `winget install --id GitHub.cli -e` | The GitHub tool, so your AI can use GitHub |
-| `winget install --id Python.Python.3.13 -e` | Python, which runs the team's small scripts |
+| `Git.Git` | Git, which saves every version |
+| `GitHub.GitLFS` | Git LFS, for big files like models and sounds |
+| `GitHub.cli` | The GitHub tool, so your AI can use GitHub |
+| `Python.Python.3.13` | Python, which runs the team's small scripts |
+| `BlenderFoundation.Blender` | Blender, for your own 3D models. Leave it out for a 2D game |
+| `EpicGames.EpicGamesLauncher` | Where you get Unreal. Leave it out if you use another engine |
+| the last two parts | Say yes to each program's terms, so it doesn't stop to ask |
 
 Close PowerShell and open it again. Then:
 
@@ -53,7 +73,7 @@ Close PowerShell and open it again. Then:
 | `gh auth login` | Signs you in. Pick **GitHub.com**, **HTTPS**, **Yes**, **Login with a web browser**, and type the code it shows in your browser |
 | `gh auth status` | Should say "Logged in to github.com" |
 
-Making an Unreal game? Install Unreal Engine from the Epic Games Launcher, and Blender from [blender.org](https://www.blender.org/download/). Together they need well over 100 GB.
+**Unreal:** open the Epic Games Launcher and sign in, or make a free account. Click **Unreal Engine** on the left, then **Library** at the top, then the **+** next to "Engine versions". Click **Install**. The size is shown before it starts. Keep about 100 GB free, and let it run overnight if you have to. Games with their own C++ code also need Visual Studio, your AI knows which parts.
 
 ### 3. Make a home for your game
 1. Go to [github.com/new](https://github.com/new).
@@ -75,7 +95,7 @@ Your AI asks these, with a suggestion for each. "You pick" is a fine answer.
 | May old builds and logs go by themselves? | **Show me the list first** (normal), or **yes** |
 | Want Save Point, one page over all your projects with a cheat sheet? | **Not now** (normal), **on this PC**, or **on my home server** |
 
-The answers are on one page in your game, `.team/my-team.md`. Say "change my settings" whenever you like.
+The answers are on one page in your game, `.team/my-team.md`. Say "open my team settings" whenever you like, tap what you want, and paste the message it writes.
 
 ### 6. Say hello
 Start a new chat in the game and type `/team` in Claude, or "You're the Lead, read AGENTS.md" in Codex. Then tell it your idea in your own words.
@@ -86,6 +106,6 @@ Start a new chat in the game and type `/team` in Claude, or "You're the Lead, re
 - **One AI or two?** One works. With two, one checks the other's work.
 - **Your models may differ.** The names in `team/roster.json` are the ones this owner uses. Your AI can switch them to yours.
 - **Your story in a notes app?** The team can read it there. Say "connect my notes app".
-- **Friends want to play?** Say "I want a launcher" once there's something to play.
+- **Friends want to play?** Say "I want friends to play" once there's something to play. Your AI makes one download page, and you send that link.
 - **Never paste a password, key or code into a chat.** No step here needs it.
 - **Stuck?** Say "set me up" and what you see on the screen. A picture helps.

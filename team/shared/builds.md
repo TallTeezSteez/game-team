@@ -16,7 +16,7 @@ The owner keeps building while testing happens beside it. He never waits for a c
 1. Branch from `play`, the branch that holds everything he's trying now. No `play` yet? Create it from the main version and push it first.
 2. For parallel jobs follow the train in `.team/builders.md`. On the combined result run `.team/run.cmd precheck.py --base origin/play`, compile, launch and try each change. **Changes to saves are the exception:** run the save check first too, because a bad one loses his progress.
 3. Fast-forward `play` to the tested commit and push. No pull request, tester or CHECK line yet. The Lead puts "In play, not fully checked" and the commit on each included row with `--update`. Keep those rows until merged to main.
-4. Make the build with the game's quick command and send it with `.team/run.cmd share_build.py <build>.zip`. It goes over the home network, not through GitHub. Does the owner's launcher have its own command for a test version? Use that one instead (`.team/launcher.md`).
+4. Make the build with the game's quick command and send it with `.team/run.cmd launcher.py test <folder of the build>`. It goes over the home network, not through GitHub, and shows up in the owner's launcher by itself. Has the owner a launcher from before? Use its own command (`.team/launcher.md`). None yet? `.team/run.cmd share_build.py <build>.zip`.
 5. Tell him the build's code, what to try, and what hasn't been checked, in three lines. Start the next approved job when the batch rule below allows.
 
 Several small changes in one message? One build for all of them. Text, plans and 3D work can go on while a build runs.

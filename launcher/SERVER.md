@@ -1,0 +1,53 @@
+# Your own server for the launcher
+
+Only needed when a game costs money, when you want to choose who may play, or to see who played and what they wrote. It can run on a home server or a rented one. **It has to be reachable by name over HTTPS** (`https://games.example.com`), also from a friend's home. Until that works, nothing here is live.
+
+## What runs there
+`service/service.py`, a small Python program without anything to install. It holds the private downloads and two small lists: who owns what (`library.sqlite`) and who may play (`people.sqlite`). Codes are kept as fingerprints only. Card numbers never come near it, Stripe has its own page for that.
+
+| Setting | What |
+|---|---|
+| `LIBRARY_BRAND` | The folder with your `brand.json` |
+| `LIBRARY_ROOT` | The folder for downloads and lists. `launcher.py official` fills `<builds folder>/<word>/library`: copy or share that |
+| `LIBRARY_OWNER_HASH` | From `launcher.py fingerprint`. It is no secret, the key itself stays on your PCs |
+| `LIBRARY_BEHIND_PROXY` | `1` when your HTTPS proxy sets `X-Forwarded-For` |
+| `LIBRARY_PAYMENTS` | `off`, `practice`, `stripe-test`, `stripe-live` |
+| `LIBRARY_STRIPE_KEY` | A **restricted** key (`rk_...`) that can only write and read Checkout Sessions and read charges and payment intents |
+| `LIBRARY_STRIPE_WEBHOOK` | The signing secret (`whsec_...`) |
+
+Keys go into the server's own settings or a password manager. Never into a file here, a repo, a chat, or the launcher.
+
+## Setting it up
+1. **Try it on one PC:** the settings above with `LIBRARY_PAYMENTS=practice`, then `python service.py check` and `python service.py serve`.
+2. **On the server:** the folders `service/` and `definition.py`, a folder for the lists that only this program can write, the folder with your `brand.json`, and a WSGI server. Waitress is free: `pip install waitress`, then inside the folder `service`: `waitress-serve --listen=127.0.0.1:8174 --call service:application`. With `--call`, because `application` makes the service. `practice` only runs with `serve`, so set `off` or `stripe-test` here.
+3. **In front of it** an HTTPS proxy, like Caddy, that passes on only `/library/` and `/api/`. It must not write headers or addresses with codes into its log.
+4. **From a phone without Wi-Fi** open `https://games.example.com/library/list.json`. It shows the list of games, and no file addresses.
+5. **Then** `setup --service ... --access locked`, build the launcher again, and give it to one friend first.
+6. **Each night** `python service.py backup`, and the folder `backups` onto another disk.
+
+## A locked game
+- Before each Official build: `launcher.py gate official --build <build name>`. It writes the start check into the game (`game/LauncherGate.h` says where it goes). `launcher.py` refuses a build without it.
+- A start gets a ticket that counts once, for two minutes, for this game and this version. It never stands on a command line.
+- Another engine than Unreal: read the variable `<WORD>_LAUNCH` at the start, delete it, and send an empty POST to `https://<your server>/library/start/<id>/<official or test>/<build name>` with the header `X-<Word>-Launch`. 204 means yes, anything else means no.
+- Without internet a locked game doesn't start. Players should know that before they pay.
+
+## Money, in this order
+1. `practice`: no internet, no Stripe. The tests go through buying, refunds, disputes, lost answers and wrong amounts this way.
+2. `stripe-test`: Stripe's sandbox and its test cards, with lists of its own that never count as real. Webhook address: `https://games.example.com/library/payment`, events `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created`.
+3. `stripe-live`: **the owner's own decision, on their own Stripe account.** Buy a game yourself, get the money back, and see the game lock again. Taxes, refunds and your country's rules for selling are yours to settle first.
+
+The price comes from the server's list, never from the launcher. Only `launcher.py price` changes the price of a game that is out: no new version, Test build or new look ever does. Whoever asks for the checkout after that gets one at the new price, and the older one is closed. One that is open in a browser and never asked for again keeps the price it shows for up to a day. A payment counts only after the server asked Stripe itself.
+
+## Five rights that never grant each other
+| Right | Who gives it | Where |
+|---|---|---|
+| Bought Official | Stripe says it is paid | `library.sqlite` |
+| Free Official copy | the owner, a code for one PC | `library.sqlite` |
+| Test | the owner, a code for one PC | `library.sqlite` |
+| The dedicated server | the owner, a code for each person | `people.sqlite` |
+| A private game | the host, an invite code that ends with the game | nowhere. It never comes here |
+
+## Dedicated servers for games
+`launcher.py keeper` makes a folder for a game's server: `keeper.py`, its settings and its key. Copy it to Unraid, an AMP instance or any PC, and start `python3 keeper.py` there. **One folder for each game**, so each has its own program, ports, settings, saves, backups and log. It updates itself, waits for the players first, copies the saves, starts again after a crash, and gives up after four crashes in a quarter of an hour. Memory and processor limits are set in AMP or Docker.
+
+A Windows server on Linux runs through Wine. The port for playing has to be open in the router, and players only ever see the server's name: `launcher.py server --name "Long Pond" --address play.example.com:7777 --asking play.example.com:7778`.

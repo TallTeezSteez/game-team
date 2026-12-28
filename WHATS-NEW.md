@@ -1,0 +1,93 @@
+# What's new
+
+The newest version first. Your games get it when you say "update the game team".
+
+## 1.14
+
+**[A front page and a setup for everybody](README.md):** what this is in plain words, with pictures. One message to paste, one list of what's missing, one yes, and everything downloads at the start.
+
+**Team settings you can tap:** pick how the team works, copy the message, paste it to your AI. Works by a double-click, and from Save Point's Settings.
+
+**[Your own launcher](launcher/README.md):** the repo now has a whole launcher in it. One command makes yours, with your name. Background, colour, a line of news and your own buttons you pick on a page inside it, for yourself first and then for everybody who has it. Each game you build shows up in it by itself, the second and the third one too, always with the newest version. It has updates, repair, save copies, Test and Official, playing together with codes, a page for who may play what, and buying through your own Stripe account if you ever want that.
+
+**[Playing together, the same everywhere](launcher/TOGETHER.md):** the words, the invite codes and the rules for the server, with code for the game's side and a keeper for dedicated servers.
+
+## 1.13
+
+**[Save Point](savepoint/README.md):** one page over all your games, apps and websites. It shows what waits on you with answers to tap, pull requests, milestones, what's new to try, and the days you built, by project or person. "Go on stream" makes it safe to show. On one PC or a home server, or not at all.
+
+**Cheat sheet:** game words with moving examples, and GitHub in plain language. Comes with Save Point, or opens by itself.
+
+**[Questions with answers](team/shared/board.md):** the Lead writes the choices beside each question, so you tap instead of type.
+
+**[All your PCs](team/shared/pcs.md):** one list of your computers, as many as you have: working, ready, yours or offline, with Unreal, Blender and graphics card. You hand one over when you go to bed and take it back when you want to play. What it was doing gets finished on another one.
+
+**[Build sessions and test sessions](team/skills/team-session/SKILL.md):** You say "build session" and full tests stop, on every PC and in every chat. You play each change and say what's off. "Test session" then tests everything once: bugs, saves and frame rate.
+
+**[Playtests](team/shared/playtest.md):** how to watch somebody new play for 20 minutes, and turn it into three jobs.
+
+**[A second copy](team/shared/builds.md):** a list of what exists only on one PC, and a copy of it on another disk or your home server. It never deletes.
+
+**[A PC check for players](team/shared/pc-check.md):** the launcher says before the download how a game will run, and the first start picks graphics that run smoothly on that PC. A setting says how small a PC your games have to reach.
+
+**[Art styles, worlds and kinds of games](savepoint/cheat-sheet.html):** the cheat sheet draws one small place in 18 art styles, 8 worlds and from 8 cameras, and explains 30 kinds of games.
+
+**[Mocap at home](team/shared/mocap.md):** You act a move out in front of your phone and the team turns it into an animation. The cheat sheet says what to get and how to film.
+
+## 1.12
+
+**[One launcher](team/shared/launcher.md):** every game, also a new one, looks for your launcher and goes into it. Who may play what stays on its admin page.
+
+**[Full settings](team/shared/settings.md):** every setting is on the list from day one. Players see the ones that work. F10 > All settings shows you the rest and what each one waits for.
+
+**[Esc and F10](team/shared/dev-menu.md):** Esc is for playing, F10 for testing, the same in every game.
+
+**[Notes app](team/shared/notes-app.md):** the team reads your story where you write it.
+
+**[Progress page](team/shared/showcase.md):** each game's board, milestones and pictures are ready for one page that updates itself.
+
+**[Setup from zero](SETUP.md):** for someone who has never used GitHub.
+
+**[Swarm](team/skills/team-swarm/SKILL.md), rebuilt:** the same card, model and check for each job as when one agent does it. Small jobs get bundled, everything is prepared once, and it works in waves that are checked before they pile up.
+
+**[It keeps getting better](team/skills/team-improve/SKILL.md):** snags are written down when they happen, a free script counts what piles up, and once a week the team suggests three changes at most.
+
+**[Your settings](team/shared/my-team.md):** a few questions at setup, one page to change later. Each game gets its own look, unless you want your style in all of them.
+
+**[A building log and a clean-up](team/shared/builds.md):** scripts write down what was slow or failed, and old builds, tests and logs go when you say so.
+
+**[Windows, Mac and Linux](team/shared/platforms.md):** pick one, two or all three at setup.
+
+**Every game stays its own.** The team shares how we work, never a story or rules. The look is shared only if you pick a house style.
+
+## 1.11
+
+**[Three at once](team/shared/builders.md):** up to three jobs build side by side, sharing the work across Claude and Codex. One agent merges and compiles for everybody, and after five jobs the full check goes first.
+
+**Swarm:** `/team-swarm` aims for eight agents, with twelve at most including checkers. Fewer jobs means fewer agents.
+
+**Second PC:** `/team-second-pc` lets your other PC build while you sleep or work, and gives it back when you say wrap up.
+
+**Keep going:** one yes to a plan is enough. The Lead keeps working within that plan and can move to a fresh chat when you request one.
+
+## 1.9
+
+**[Our people](team/shared/people.md):** each game has one page that remembers what you like and don't like in its characters, who is already in the cast, and which faces you picked. A new person shares the look and gets different bones, skin, age and hair. The `team-person` skill shows eight faces at once, and you pick by number.
+
+**[MetaHuman by script](team/shared/metahuman.md):** the steps for a full-quality person with real skin, real eyes and a moving face, instead of a copy of the preview.
+
+**[Tools for models](team/shared/original-art.md):** MetaHuman, Blender and Unreal each do what they're best at, in the background or through MCP, to save usage. No new subscriptions.
+
+## 1.7
+
+**[Directions page](team/shared/directions.md):** every chat looks up what you want now before it changes how something looks, sounds or plays. A new direction goes on the page in the same turn, together with what it replaces.
+
+**[Model book](team/shared/model-book.md):** each model you approve gets a page and a checksum, so it can't be changed or swapped for an old version without anyone noticing. For a variation, a script compares the detail, materials and size with the original, and puts both in one picture with the same camera and light.
+
+## 1.6
+
+Each game gets one [shared board](team/shared/board.md) for its goal, work in progress, next jobs, questions for you and finished work. Every chat reads it first, takes a job before starting, and checks it off when it's done. A chat that picks up someone else's job puts its own name on it. The branch check points out work that isn't on the board and blocks a merge that skipped it. Finished jobs nobody checked off show up as out of date, and when two chats save at the same moment, both changes are kept. With three at once, or when GitHub doesn't answer, the script says exactly what to put back.
+
+## 1.5
+
+See the [audit](AUDIT.md) for findings and limits. The Lead can [check handoffs](team/shared/handoff.md) before spending a review. The [art workflow](team/shared/original-art.md) includes an optional local Blender export check. Each game opts into its own tools. Installing the team downloads no dependencies.

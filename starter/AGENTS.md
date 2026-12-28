@@ -20,8 +20,8 @@ The first jobs: a grey-box of the core loop with a quick build command, then the
 ## PCs
 - Platforms: <Windows, Mac, Linux: which ones players get, and which computer makes and tests each (`.team/platforms.md`)>.
 - Build PC: <name>. Unreal, builds and tests happen here.
-- Play PC: <name>. The owner plays here. Quick builds reach it with `share_build.py`. Agents build here only while he says it's free (`team-second-pc`).
-- Launcher: <repo name, found with `.team/launcher.md`>. Test version: <command>. Official version: <command>, only when the owner says so.
+- Play PC: <name>. The owner plays here. Quick builds reach it through the launcher. Agents build here only while he says it's free (`team-second-pc`).
+- Launcher: <the team's, or a repo name, see `.team/launcher.md`>. Test version: `.team/run.cmd launcher.py test <folder>`. Official version: `.team/run.cmd launcher.py official <folder> --number <1.0>`, only when the owner says so.
 - The local model runs only where Unreal is closed.
 
 ## How work flows
