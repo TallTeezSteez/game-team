@@ -25,6 +25,8 @@ More PCs? Give setup a folder that all of them can open: `--builds "\\server\sha
 ## Your background, color and buttons
 In the launcher, on your own PC: **Settings > Make it yours**. Pick a background picture, a color, the name at the top left, a line everybody sees and up to four buttons that open a website. The launcher behind the page changes as you go.
 
+![A launcher with its own background, color, line and buttons](../docs/pictures/launcher-own-look.jpg)
+
 - **Save for me** keeps it on your own PCs.
 - **Give it to everybody** sends it to all who have your launcher. They see it within minutes, without an update.
 

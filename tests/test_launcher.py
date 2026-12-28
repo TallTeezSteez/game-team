@@ -1,5 +1,6 @@
 """The launcher's own command, the server behind it and playing together. No internet, no money, nothing of this PC's own launcher."""
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -164,7 +165,9 @@ class Command(unittest.TestCase):
 
     def test_the_download_page(self):
         """It says what is there now, and keeps what the owner wrote around it."""
-        import launcher
+        plan = importlib.util.spec_from_file_location("the_launcher", KIT / "launcher.py")  # team/ has a launcher.py of its own
+        launcher = importlib.util.module_from_spec(plan)
+        plan.loader.exec_module(launcher)
         brand = Brand(BRAND)
         index = {"launcher": {"version": "1.3.0"}, "games": [{"id": "town", "name": "River | Town", "line": "A [small] town", "build": BUILD, "number": "1.0", "date": "January 1"}, {"id": "soon", "name": "Not out yet"}]}
         page = launcher.front_page(brand, "you/games", index, "My own words\n")

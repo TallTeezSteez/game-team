@@ -59,6 +59,3 @@ jobs:
         with:
           name: launcher-pictures
           path: ${{ runner.temp }}/out/pictures/*.png
-      - name: Pictures in the log, only for this look
-        run: |
-          foreach($one in Get-ChildItem $env:OUT\pictures\*.png){ "PIC $($one.Name)"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($one.FullName)) -split '(.{4000})' | Where-Object {$_} | ForEach-Object {"B64 $_"} }
