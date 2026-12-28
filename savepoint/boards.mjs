@@ -66,6 +66,35 @@ export const parseNews=raw=>raw.split('\n').map(x=>x.split('|').map(plain)).filt
 const changeName=x=>plain(x.split('\n')[0]).replace(/^(feat|fix|chore|docs|refactor|style|perf|test|build|ci)(\([^)]*\))?!?:\s*/i,'').replace(/^./,c=>c.toUpperCase());
 export const day=(when,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(when));
 
+// The owner's computers, from the pinned issue that team/pcs.py keeps: a table with what the owner says, and one comment per PC.
+const stamp=x=>{const m=String(x||'').match(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d) ([+-]\d\d)(\d\d)$/),t=m&&new Date(`${m[1]}T${m[2]}:00${m[3]}:${m[4]}`);return t&&!isNaN(t)?t.toISOString():undefined};
+export function parsePcs(body,comments){
+ const cards={},name=x=>x.replace(/[*`]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+ for(const c of comments){
+  const raw=['OWNER','MEMBER','COLLABORATOR'].includes(c.author_association)&&c.body?.match(/<!-- pc (\{.*\}) -->/)?.[1];
+  if(raw)try{const x=JSON.parse(raw);cards[name(x.name)]=x}catch{}
+ }
+ return rows((body.replaceAll('\r','').split(/^## PCs\s*$/m)[1]||'').split(/^## /m)[0]).filter(r=>r.length===5&&r[0]).slice(0,20).map(([pc,part,says,share,link])=>{
+  const x=cards[name(pc)]||{},until=stamp(says.match(/^go until (.+)$/)?.[1]);
+  return {name:plain(pc),main:part==='main',says:says==='go'||until?'go':says==='off'?'off':'pause',...(until&&{until}),share:/^\d+$/.test(share)?+share:null,
+   link:link.match(/^until (\d{4}-\d\d-\d\d)$/)?.[1]||'',seen:stamp(x.seen),jobs:(Array.isArray(x.jobs)?x.jobs:[]).slice(0,12).map(j=>plain(j)),
+   has:Object.entries(x.has&&typeof x.has==='object'?x.has:{}).slice(0,8).map(([k,v])=>[plain(k).slice(0,30),plain(v).slice(0,60)]),chat:chat(x.chat)||''}})
+}
+// One list for all games. Found once in ten minutes, read every time.
+async function readPcs(projects,old={},get,owner){
+ const base=p=>`/repos/${p.includes('/')?p:owner+'/'+p}`,is=x=>x&&!x.pull_request&&x.state==='open'&&x.title?.startsWith('PCS |');
+ let {repo,issue,looked}=old,found;
+ try{
+  if(repo)try{const x=await get(`${base(repo)}/issues/${issue}`);if(is(x))found=x}catch(e){if(e.message!=='missing')throw e}
+  if(!found&&Date.now()-Date.parse(looked||0)>6e5){
+   looked=new Date().toISOString();
+   for(const p of projects.filter(p=>p.repo)){const x=(await get(`${base(p.repo)}/issues?state=open&per_page=100`).catch(()=>[])).find(is);if(x){repo=p.repo;found=x;break}}
+  }
+  if(!found)return {looked,list:[]};
+  return {repo,issue:found.number,looked,list:parsePcs(found.body||'',await get(`${base(repo)}/issues/${found.number}/comments?per_page=100`))}
+ }catch(e){return {...old,problem:e.message}}
+}
+
 export function reader(token,request=fetch){
  return async(path,kind='json')=>{
   if(!token)throw Error('setup');
@@ -96,7 +125,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
   return {...parseBoard(issue.body||''),issue:issue.number,updated:issue.updated_at}
  }));
  // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows.
- if(p.board&&(old.saved!==repo.pushed_at||!old.complete))jobs.push(part('closed',async()=>(await get(`${base}/issues?state=closed&sort=updated&direction=desc&per_page=100`)).filter(x=>!x.pull_request&&x.state_reason==='completed'&&!/^(BOARD|DIRECTIONS) \|/.test(x.title)).map(x=>[jobName(x.title.replace(/^\d{3}[A-Z]?\s*[|:]\s*/,'')),day(x.closed_at,zone),x.number])));
+ if(p.board&&(old.saved!==repo.pushed_at||!old.complete))jobs.push(part('closed',async()=>(await get(`${base}/issues?state=closed&sort=updated&direction=desc&per_page=100`)).filter(x=>!x.pull_request&&x.state_reason==='completed'&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>[jobName(x.title.replace(/^\d{3}[A-Z]?\s*[|:]\s*/,'')),day(x.closed_at,zone),x.number])));
  // Finished and waiting for a look. Drafts are still being worked on.
  jobs.push(part('pulls',async()=>(await get(`${base}/pulls?state=open&per_page=50`)).filter(x=>!x.draft).map(x=>({number:x.number,title:changeName(x.title),since:x.created_at,who:x.user?.login}))));
  // The rest only changes when something is saved to GitHub.
@@ -147,7 +176,8 @@ export async function readAll(projects,feed,token,options,request=fetch){
  if(!owner)try{owner=(await get('/user')).login}catch{}
  options={...options,owner};
  await Promise.all(projects.map(async p=>{out[p.id]=await readProject(p,feed.projects?.[p.id],get,options)}));
+ const pcs=await readPcs(projects,feed.pcs,get,owner);
  let others=feed.others||[];
  try{others=(await get('/user/repos?affiliation=owner&sort=pushed&per_page=100')).filter(x=>!x.archived&&!x.fork).map(x=>x.name).slice(0,100)}catch{}
- return {checked:new Date().toISOString(),owner,projects:out,others}
+ return {checked:new Date().toISOString(),owner,projects:out,others,pcs}
 }

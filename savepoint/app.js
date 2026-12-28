@@ -97,9 +97,34 @@ function project(p){
 }
 const why=x=>({setup:'Save Point has no GitHub key yet.',none:'No GitHub project is linked.',missing:'The GitHub key can’t see this project.',access:'The GitHub key isn’t allowed to read this, or it has expired.',board:'No single open board was found on GitHub.',format:'The board has a heading I can’t read.',busy:'GitHub asked for a short break.',network:'GitHub can’t be reached right now.'}[x]||'Something couldn’t be read.');
 const say=k=>setup[k]?`<p class="say ${setup[k][1]?'bad':''}" role="status">${e(setup[k][0])}</p>`:'';
+// The words are the same as state() in team/pcs.py: change both.
+const lastSeen=p=>p.seen?'Last seen '+low(p.seen):'Never seen';
+function pcState(p){
+ const over=p.until&&Date.parse(p.until)<=Date.now(),says=over?'pause':p.says,on=p.seen&&Date.now()-Date.parse(p.seen)<15e5,busy=p.jobs.length;
+ const till=p.until&&!over?` until ${low(p.until)}`:'';
+ if(says==='off')return ['Off','','Not for building.'];
+ if(says==='pause')return !busy?['Yours','mine','Paused. Nothing from the team runs here.']:on?['Saving','wait','You asked for it back. It’s putting its work away.']:['Look at it','bad',`${lastSeen(p)}, and it never said its work is saved.`];
+ return !on?['Offline','bad',`${lastSeen(p)}. Is it awake, with T3 Code open?${busy?' These were still open there:':''}`]:busy?['Working','on',`Building${till}.`]:['Ready','on',`It may build${till}.`]
+}
+function pcLink(p){
+ if(p.main)return 'The Lead works here, and sends work to the others.';
+ if(!p.link)return 'No T3 Code link written down, so work has to be started on that PC itself.';
+ const n=Math.ceil((Date.parse(p.link+'T12:00:00Z')-Date.now())/DAY);
+ return n<1?'The T3 Code link has run out. Make a new one to send it work.':`Linked in T3 Code, so the Lead can send it work. ${n>5?`${n} days left.`:`Only ${count(n,'day')} left: renew it.`}`
+}
+const PCADD=['On the new computer, install T3 Code, sign in, and open the game’s folder.','Start a chat there and say: “Add this PC to my list as Laptop.” Use any short name.','To let the Lead start work on it from your main PC: in T3 Code on both, open Settings, Labs, and turn on Linked environments. Then on the main PC open Settings, Environments, Linked environments, and pair them.','It starts paused. Say it may build when you want it to.'];
+function pcs(){
+ const l=S.pcs?.list||[],n=S.pcs?.issue,bad=S.pcs?.problem;
+ return `<section id="pcs"><div class="head"><h2>Your computers</h2>${n?out(`${GH}${encodeURI(S.pcs.repo)}/issues/${n}`,'GitHub',''):''}</div><p class="dim">${l.length?'Which ones build for you right now. Hand one over when you don’t need it, and take it back when you do: another one finishes the work.':'No list yet. Add the PC you’re on first, then any others.'}</p>${bad?`<p class="tagoff">${e(why(bad))} You see the last good copy.</p>`:''}
+ ${l.map((p,i)=>{const [w,c,t]=pcState(p),mine=w==='Yours'||w==='Off',wait=w==='Saving'||w==='Look at it';
+ return `<div class="pc"><div class="pc-top"><b>${e(p.name)}</b><span class="lamp ${c}">${w}</span><span class="dim small">${p.main?'Main PC':'Helper'}</span></div><div><p>${e(t)}</p>${p.jobs.length?`<ul class="pc-jobs">${p.jobs.map(j=>`<li>${e(j)}</li>`).join('')}</ul>`:''}<p class="dim small">${p.has.map(([k,v])=>e(k==='System'||k==='Graphics'?v:k==='Free disk'?v+' free':k+' '+v)).join(' · ')||'It hasn’t said what it can do yet.'}</p><p class="dim small">${e(pcLink(p))}</p></div><div class="pc-do"><button class="btn ${mine?'main':''}" data-pc="${i}" data-say="${mine?'go':wait?'now':'pause'}">${mine?'Let it build':wait?'Ask again':'I need it back'}</button>${wait||w==='Working'?(p.chat?out(p.chat,'T3 Code','out'):''):''}</div></div>`}).join('')}
+ <p class="say" id="pcsay" role="status"></p>
+ <details ${l.length?'':'open'}><summary>Add another computer</summary><ol class="how">${PCADD.map(x=>`<li>${x}</li>`).join('')}</ol><p class="dim small">Three, four or more is fine. T3 Code’s own free link, T3 Connect, covers three machines. After that, use your home network or Tailscale.</p></details>
+ <p class="dim small">“Ready” and “Working” mean it checked in during the last 25 minutes. This page can’t wake a sleeping PC.</p></section>`}
 function settings(){
  const gh='https://github.com/settings/personal-access-tokens/new';
  return `<div class="pad" style="max-width:940px">
+ ${pcs()}
  <section><h2>What viewers see</h2><p class="dim">“Go on stream” hides everything you switch off here, plus notes, settings and answers you typed.</p>
  ${S.projects.map(p=>`<div class="set"><div><b>${e(p.name)}</b><br><span class="dim small">${p.repo?(p.ok||S.preview?'Saved '+e(low(p.saved)):e(why(p.problems.repo))):'No GitHub project linked'}</span></div><button class="btn" data-air="${p.id}" data-on="${p.stream?0:1}" aria-pressed="${p.stream}">${p.stream?'On stream':'Hidden on stream'}</button><button class="quiet" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Links</button><button class="quiet" data-drop="${p.id}">${open['drop'+p.id]?'Sure? Take it off the page':'Remove'}</button>${open.edit===p.id?`<form class="form edit" id="edit" data-id="${p.id}"><div><label for="e-lead">The Lead’s chat in T3 Code</label><input id="e-lead" value="${e(p.ownLead)}" placeholder="https://app.t3.codes/threads/…" autocomplete="off"><p class="dim small">In T3 Code, use Copy link in the thread’s menu, then paste it here.</p></div><div><label for="e-links">Links, one per line</label><textarea class="box" id="e-links" rows="4" placeholder="Storyboard | drift://open?page=…">${e(p.links.map(l=>l.name+' | '+l.url).join('\n'))}</textarea><p class="dim small">A name, a line, then the address. In Drift, right-click a page and pick Copy link. Drift links open on a computer that has Drift.</p></div><div><button class="btn main">Save links</button></div>${say('e')}</form>`:''}</div>`).join('')}</section>
  <section><h2>Words that never show on stream</h2><p class="dim">Names, places or story secrets, one per line. Any line with one of these words disappears on stream. Pictures aren’t checked.</p><div class="form"><textarea class="box" id="words" rows="5" aria-label="Words that never show on stream">${e(setup.words??S.words.join('\n'))}</textarea><div><button class="btn main" id="savewords">Save words</button></div>${say('w')}</div></section>
@@ -143,13 +168,16 @@ document.addEventListener('click',async ev=>{
   if(S.stream&&!sure){sure=true;draw();setTimeout(()=>{if(sure){sure=false;draw()}},4000);return}
   air=!S.stream;sure=false;box.set(air);
   // Clear the private page first, then load the other one.
-  if(air){S={...S,stream:true,projects:[],answers:{},notes:[],words:[],others:[]};seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Getting the stream page…</p>'}
+  if(air){S={...S,stream:true,projects:[],answers:{},notes:[],words:[],others:[],pcs:null};seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Getting the stream page…</p>'}
   if(!air&&new URLSearchParams(location.search).has('stream'))history.replaceState(null,'','/');
   drafts={};open={};setup={};at=['setup','notes'].includes(at)?'today':at;return poll(true)}
  if(d.go){at=d.go;shot=0;setup={};draw(true)}
  else if(d.ask){const a=mine({id:d.ask})===d.a?'':d.a;open[d.ask]=false;saveAnswer(d.ask,a);draw();document.querySelector(`[data-ask="${d.ask}"][data-a="${CSS.escape(d.a)}"]`)?.focus({preventScroll:true})}
  else if(d.own){open[d.own]=b.getAttribute('aria-expanded')!=='true';draw();document.querySelector(`[data-t="${d.own}"]`)?.focus()}
  else if(d.copy){const p=by(d.copy);if(await copy(b,`My answers for ${p.name}:\n${asks(p.id).filter(mine).map(a=>`- ${a.title} ${mine(a)}`).join('\n')}\n\nPut them on the board and carry on.`,'Copied. Paste it to the Lead')&&p.lead)window.open(p.lead,'_blank','noopener,noreferrer')}
+ else if(d.pc){const p=S.pcs.list[d.pc],lead=S.projects.filter(x=>x.lead).sort((a,b)=>(b.saved||'').localeCompare(a.saved||''))[0]?.lead,go=d.say==='go',to=go?lead:p.chat||lead;
+  const t=go?`The ${p.name} is free. Let it build beside this one until I say I need it back.`:`I need the ${p.name}${d.say==='now'?' now':' back'}. Save and push what's open there, wrap up, and finish that work on another PC.`;
+  if(await copy(b,t,'Copied')){$('#pcsay').textContent=to?`Copied. Paste it in the chat that just opened.`:go?'Copied. Paste it to your Lead.':`Copied. Paste it to your Lead, or press “I need this PC” in T3 Code on the ${p.name}.`;if(to)window.open(to,'_blank','noopener,noreferrer')}}
  else if(b.id==='people'){open.people=!open.people;draw()}
  else if(d.week){open['week'+d.week]=!open['week'+d.week];draw()}
  else if(d.show)present(by(d.of),+d.show,b);

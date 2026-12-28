@@ -1,7 +1,7 @@
 // node test.mjs   Uses made-up boards and a throwaway folder. Never talks to GitHub.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import assert from 'node:assert/strict';
 import {createServer} from 'node:http';import {DatabaseSync} from 'node:sqlite';
-import {chat,parseBoard,parseAsk,parseMilestones,parseNews,plain,readAll} from './boards.mjs';
+import {chat,parsePcs,parseBoard,parseAsk,parseMilestones,parseNews,plain,readAll} from './boards.mjs';
 // The owner's own files, made up: three games and apps, one of them kept off the stream.
 const own=fs.mkdtempSync(path.join(os.tmpdir(),'sp-own-'));process.env.SAVEPOINT_OWN=own;
 fs.mkdirSync(path.join(own,'art'));fs.writeFileSync(path.join(own,'art','one-1.webp'),'x');
@@ -46,7 +46,12 @@ assert.deepEqual(parseMilestones('| | Milestone | You can | State |\n|---|---|--
 assert.deepEqual(parseNews('Boots | Walk.\nnonsense'),[['Boots','Walk.']]);
 assert.deepEqual(b.jobs.map(x=>[x.issue,x.chat?.slice(-1)]),[[3,'1'],[undefined,undefined],[4,'2']],'each job and its question know their issue and their chat');
 assert.equal(parseBoard(board.replace(/^Chats.*/,'Lead chat: https://app.t3.codes/threads/e/t')).lead,'https://app.t3.codes/threads/e/t');assert.deepEqual(b.done,[['Farm','2026-12-26',3]]);
-console.log('Passed: boards, questions, chats, milestones');
+const pcPage='Last updated: x\n\n## PCs\n| PC | Part | The owner says | Jobs at once | T3 Code link |\n|---|---|---|---|---|\n| Main PC | main | go | the rest | - |\n| Gaming PC | helper | go until 2026-12-29 05:00 -0700 | 1 | until 2027-01-20 |\n| Laptop | helper | whatever | 2 | - |\n';
+const pcCard=(x,who='OWNER')=>({author_association:who,body:`**x**\n<!-- pc ${JSON.stringify(x)} -->\n`}),pcNotes=[pcCard({name:'Gaming PC',seen:'2026-12-28 21:00 -0700',jobs:['space-game: 012 mill (#12)'],has:{Unreal:'5.9',Graphics:'RTX 4080, 16 GB'},chat:'https://app.t3.codes/threads/env-2/x'}),pcCard({name:'Laptop',seen:'2026-12-28 21:00 -0700',jobs:[],has:{},chat:'https://evil.com/a/b'}),pcCard({name:'Main PC',seen:'2026-12-28 21:00 -0700',jobs:['fake']},'NONE'),{body:'hello'}];
+const pc=parsePcs(pcPage,pcNotes);
+assert.deepEqual(pc[1],{name:'Gaming PC',main:false,says:'go',until:'2026-12-29T12:00:00.000Z',share:1,link:'2027-01-20',seen:'2026-12-29T04:00:00.000Z',jobs:['space-game: 012 mill'],has:[['Unreal','5.9'],['Graphics','RTX 4080, 16 GB']],chat:'https://app.t3.codes/threads/env-2/x'});
+assert.deepEqual([pc[0].main,pc[0].seen,pc[0].jobs.length,pc[2].says,pc[2].chat],[true,undefined,0,'pause',''],'a stranger can’t speak for a PC, and an unclear word means pause');assert.deepEqual(parsePcs('nothing here',[]),[]);
+console.log('Passed: boards, questions, chats, milestones, computers');
 
 // A key that sees one project only: the others keep their last good copy.
 const calls=[],remote=async(url,o)=>{
@@ -56,7 +61,7 @@ const calls=[],remote=async(url,o)=>{
  if(!u.startsWith('/repos/Somebody/one'))return new Response('{}',{status:404});
  const x=u.slice('/repos/Somebody/one'.length);
  if(x.startsWith('/issues?state=closed'))return J([{title:'012 | Old well',closed_at:'2026-12-22T03:00:00Z',state_reason:'completed',number:5},{title:'farm',closed_at:'2026-12-26T09:00:00Z',state_reason:'completed',number:3},{title:'Dropped idea',closed_at:'2026-12-22T09:00:00Z',state_reason:'not_planned',number:6},{title:'A pull',pull_request:{},closed_at:'2026-12-22T09:00:00Z',state_reason:'completed',number:8}]);
- if(x==='')return J({pushed_at:'2026-12-27T05:00:00Z'});if(x==='/issues/7')return J(issue);if(x.startsWith('/issues?'))return J([{...issue,pull_request:{}},issue]);
+ if(x==='')return J({pushed_at:'2026-12-27T05:00:00Z'});if(x==='/issues/7')return J(issue);if(x==='/issues/8')return J({state:'open',title:'PCS | Which computers',number:8,body:pcPage});if(x.startsWith('/issues/8/comments'))return J(pcNotes);if(x.startsWith('/issues?'))return J([{...issue,pull_request:{}},issue,{state:'open',title:'PCS | Which computers',number:8,body:pcPage}]);
  if(x.startsWith('/contents/docs/showcase/'))return new Response(Buffer.from([0xff,0xd8,1]));
  if(x==='/contents/docs/showcase')return J([{type:'file',name:'1.jpg',size:9,sha:'a'.repeat(40)},{type:'file',name:'evil.html',size:9,sha:'b'.repeat(40)}]);
  if(x.startsWith('/contents/'))return new Response('',{status:403});
@@ -71,8 +76,8 @@ assert(bell.ok);assert.equal(bell.board.issue,7);assert.deepEqual(bell.changes,[
 assert.deepEqual(bell.history,[['Farm','2026-12-26',3],['Old well','2026-12-21',5],['Goat fence','2026-12-19'],['Hidden cellar (spoiler)','2026-12-18']],'finished work only grows');
 assert.deepEqual(bell.people,{Somebody:['2026-12-26'],Friend:['2026-12-20','2026-12-24']},'days follow the owner’s time zone');assert.equal(bell.activity,'2026-12-27T05:00:00Z');assert.deepEqual(bell.pulls.map(x=>x.number),[12]);assert(bell.board.asks[0].since);
 assert.deepEqual(saved,['one-aaaaaaaaaaaa.jpg']);assert.equal(bell.problems.milestones,'access');assert.equal(bell.milestones.length,shipped.feed.projects.one.milestones.length);
-assert.equal(one.projects.two.ok,false);assert.deepEqual(one.projects.two.board,shipped.feed.projects.two.board);assert.deepEqual(one.others,['one','newthing']);
-const n=calls.length;one.projects.one.complete=true;await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,remote);assert(calls.length-n<=4,'nothing new means few calls');
+assert.equal(one.projects.two.ok,false);assert.deepEqual(one.projects.two.board,shipped.feed.projects.two.board);assert.deepEqual(one.others,['one','newthing']);assert.deepEqual([one.pcs.repo,one.pcs.issue,one.pcs.list.length],['one',8,3]);
+const n=calls.length;one.projects.one.complete=true;await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,remote);assert(calls.length-n<=6,'nothing new means few calls');
 const none=await readAll(shipped.projects,one,'',opts,remote);assert.equal(none.projects.one.problems.repo,'setup');assert.equal(none.projects.one.board.issue,7);
 console.log('Passed: read only, limited key, saved copies');
 
@@ -107,8 +112,8 @@ try{
  assert.equal(await post('words',{words:['bridge']}),200);assert.equal(await post('hide',{id:s.projects.find(p=>p.id==='one').board.jobs[0].id,hidden:true}),200);
  assert.equal(await post('note',{game:'one',kind:'Idea',body:'Private idea',archived:false}),201);
  const air=await state('?stream=1'),raw=JSON.stringify(air);
- for(const x of ['took the money','my own words','bridge','Bridge','Goat pen','Private idea','kraken','Home Budget','newthing','"repo"','"people"','"links"','"lead"','"number"','app.t3','drift:','"issue"','"chat"','Hidden cellar','"words"','"notes"','"others"'])assert(!raw.includes(x),'on stream: '+x);
- assert(raw.includes('Keep it'));assert(raw.includes('Clothes'));
+ for(const x of ['took the money','my own words','bridge','Bridge','Goat pen','Private idea','kraken','Home Budget','newthing','"repo"','"people"','"links"','"lead"','"number"','app.t3','drift:','"issue"','"chat"','Hidden cellar','"words"','"notes"','"others"','"pcs"','Gaming PC'])assert(!raw.includes(x),'on stream: '+x);
+ assert(raw.includes('Keep it'));assert.equal((await state()).pcs.list[1].name,'Gaming PC');assert(raw.includes('Clothes'));
  s=await state();assert.equal(Object.keys(s.answers).length,2);assert.equal(s.projects.find(p=>p.id==='one').changes.length,1);assert.deepEqual(s.others,['newthing']);
  assert.equal(await post('answer',{id:asks[0].id,answer:''}),200);assert.equal(Object.keys((await state()).answers).length,1);
  assert.equal(await post('project',{name:'New',kind:'Apps',repo:'newthing'}),200);assert.equal(await post('project',{name:'New',kind:'Apps',repo:'NewThing'}),409);assert.equal(await post('project',{name:'x',kind:'Apps',repo:'../x'}),400);
@@ -125,7 +130,7 @@ try{
  assert.equal((await get('/api/page/one/1/pic')).headers.get('content-type'),'image/png');for(const x of ['one/2','one/9','none/0','one/1/bad','one/0/pic'])assert.equal((await get('/api/page/'+x)).status,404,x);
  assert.equal((await get('/api/page/one/0',{...h,'Tailscale-User-Login':'friend@example.com'})).status,404,'never for a viewer');
  // A viewer gets the stream page only, with who built when, and can't write.
- const v={...h,'Tailscale-User-Login':'friend@example.com'},guest=await (await get('/api/state',v)).json();assert(guest.guest&&guest.stream);assert(guest.projects.some(p=>p.people?.Friend));assert(!/took the money|my own words|kraken|"links"|"repo"/.test(JSON.stringify(guest)));
+ const v={...h,'Tailscale-User-Login':'friend@example.com'},guest=await (await get('/api/state',v)).json();assert(guest.guest&&guest.stream);assert(guest.projects.some(p=>p.people?.Friend));assert(!/took the money|my own words|kraken|"links"|"repo"|"pcs"/.test(JSON.stringify(guest)));
  assert.equal(await post('answer',{id:asks[0].id,answer:'x'},v),403);
  const note=s.notes.find(x=>x.id==='n1');assert.equal(await post('note',{...note,body:'Two krakens',archived:false}),200);assert.equal(await post('note',{...note,body:'stale',archived:false}),409);
  assert.equal(await post('connect',{token:'github_pat_'+'a'.repeat(40)}),403);

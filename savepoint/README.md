@@ -37,6 +37,9 @@ Works with a folder of Markdown pages and Excalidraw boards, like Drift or Obsid
 
 A frame on a board is one slide. A page is cut at `---` lines, or else at its headings. Without the folder the same button opens the notes app.
 
+## Your computers
+Settings starts with every PC on your list: working, ready, yours or offline, what it's doing and what it can do. The list comes from the team (`team/shared/pcs.md`): say "add this PC to my list" in a chat on each one. The buttons copy the right words and open the right chat, because this page can only read. Viewers never see it.
+
 ## Good to know
 - Your own things live in `data/`, `art/` and `snapshot.json`. Git ignores them. Never put them in a public repo.
 - A line shows on stream unless you hid it, used one of your secret words, or it says `(spoiler)` or `(private)` on the board. Look at Settings once before the first stream. Pictures aren't checked.

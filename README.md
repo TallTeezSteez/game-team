@@ -118,6 +118,8 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 
 **[All my PCs](team/shared/pcs.md):** one list of my computers, as many as I have: working, ready, mine or offline, with Unreal, Blender and graphics card. I hand one over when I go to bed and take it back when I want to play. What it was doing gets finished on another one.
 
+**[Mocap at home](team/shared/mocap.md):** I act a move out in front of my phone and the team turns it into an animation. The cheat sheet says what to get and how to film.
+
 ## What changed in 1.12
 
 **[One launcher](team/shared/launcher.md):** every game, also a new one, looks for my launcher and goes into it. Who may play what stays on its admin page.

@@ -8,6 +8,7 @@ from unittest import mock
 
 from test_team import ROOT, install, precheck
 import board
+import pcs
 
 board.GUIDE = ROOT / "team/shared/board.md"  # the installer puts it beside the script
 
@@ -80,6 +81,9 @@ class WithHub(unittest.TestCase):
         plain.start()
         self.addCleanup(plain.stop)
         os.environ.pop("T3CODE_THREAD_ID", None)
+        alone = mock.patch.object(pcs, "HOME", self.base / "nobody")  # and on a PC that is on a real list
+        alone.start()
+        self.addCleanup(alone.stop)
         self.use(FakeGitHub((3, "A normal job", "x"), (5, "BOARD | Start here", board.template())))
 
     def use(self, hub):

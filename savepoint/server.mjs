@@ -104,7 +104,7 @@ export function view(db,stream,{preview=false,guest=false,pictures=()=>true,page
  const known=new Set(shipped.projects.map(p=>p.repo).concat(db.projects().map(p=>p.repo)).filter(Boolean).map(x=>x.toLowerCase()));
  const gone=new Set(shipped.projects.filter(p=>p.repo&&!db.projects().some(x=>x.id===p.id)).map(p=>p.repo.toLowerCase()));
  return {stream,guest,preview,checked:feed.checked,every:EVERY,zone:shipped.zone,projects,answers,
-  ...(stream?{}:{me:owner,words:set.words,notes:db.notes(),others:(feed.others||[]).filter(x=>!known.has(x.toLowerCase())||gone.has(x.toLowerCase()))})}
+  ...(stream?{}:{me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,notes:db.notes(),others:(feed.others||[]).filter(x=>!known.has(x.toLowerCase())||gone.has(x.toLowerCase()))})}
 }
 const TYPES={'.webp':'image/webp','.jpg':'image/jpeg'};
 // local: only this PC, no sign-in. viewers: other sign-ins that get the stream page and can't change anything.

@@ -121,7 +121,7 @@ class PCs(WithHub):
         self.take()
         shown = self.run_it()
         self.assertIn("Gaming PC (helper): WORKING. 1 under way. 1 of 3 jobs", shown)
-        self.assertRegex(shown, r"    - \w+: 012 mill \(#12\)")
+        self.assertRegex(shown, r"    - \w+: 012 Mill \(#12\)")
         self.assertIn("Main PC (main): READY. May build. 2 of 3 jobs", shown)
         with self.assertRaises(SystemExit) as go:
             self.run_it("--check")
@@ -133,7 +133,7 @@ class PCs(WithHub):
             self.run_it("--check")
         self.assertEqual(halt.exception.code, 3)
         self.assertIn("Not taken", self.stopped(self.take, "011"))
-        self.assertIn("012 mill", self.stopped(self.run_it, "--stopped"))
+        self.assertIn("012 Mill", self.stopped(self.run_it, "--stopped"))
         self.assertIn("still has work open", self.stopped(self.run_it, "--remove", "Gaming PC"))
         self.run_it("--update", "012", "--by", "Space Game: Gaming PC", "--stands", "Stopped halfway, pushed at abc1234", "--next", "FREE TO TAKE: roof", script=board)
         self.assertIn("nothing under way", self.run_it("--stopped"))

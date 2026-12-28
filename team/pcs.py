@@ -86,7 +86,7 @@ def mark(root, title, stands=""):
         path.unlink(missing_ok=True)
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"game": game_of(root).name, "title": board.key(title)[:120]}), encoding="utf-8")
+        path.write_text(json.dumps({"game": game_of(root).name, "title": title[:120]}), encoding="utf-8")
     tick(root, now_=True)
 
 
@@ -280,7 +280,7 @@ def stopped(root):
     """Everything here is saved, released and closed. Refuses while a job is still this PC's."""
     text = board.need(root)["body"]
     for path, what in jobs():
-        if what["game"] == game_of(root).name and not any(board.key(row[0]) == what["title"] for _, row in board.table(text, "Doing now")):
+        if what["game"] == game_of(root).name and not any(board.key(row[0])[:120] == board.key(what["title"]) for _, row in board.table(text, "Doing now")):
             path.unlink()  # finished, or it has another name now
     left = [f"{what['game']}: {what['title']}" for _, what in jobs()]
     check_in(root)
