@@ -12,7 +12,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 
 import payments
@@ -140,30 +140,54 @@ class Library:
         return {}
 
     def purchase(self, db, device, game, buy):
+        """Asked to buy, it gives the address of a checkout at today's price, and only one is ever open. An older one with another price is closed first."""
         require(device != "owner" and self.provider)
-        entry = self.shelf("official").get(game)
-        require(entry)
-        cost, now = self.cost(entry), int(self.clock())
+        for _ in range(4):  # each turn settles one older checkout
+            row, cost, name = self.order(db, device, game, buy)
+            if not row:
+                return {}
+            if not cost:  # theirs already, or free by now: nobody should pay for it in a page that is still open
+                with suppress(OSError, Refused):
+                    if self.settle(db, row):
+                        self.close(db, row)
+                return {}
+            if not row["session"]:
+                if not buy:
+                    return {}
+                # The same order gives the same checkout, also when the first answer got lost on its way
+                made = self.provider.create(row, name, row["amount"], row["currency"])
+                db.execute("UPDATE orders SET session=?, state='open' WHERE id=? AND state='creating'", (made["id"], row["id"]))
+                row, found = db.execute("SELECT * FROM orders WHERE id=?", (row["id"],)).fetchone(), {"url": made["url"]}
+            else:
+                found = self.settle(db, row)
+            if not buy:
+                return {}
+            if found and (row["amount"], row["currency"]) == cost:
+                return found
+            if found:
+                self.close(db, row)
+        raise OSError("The checkouts can't be settled just now")
+
+    def order(self, db, device, game, buy):
+        """(the order that isn't settled yet or None, what the game costs this player today as (amount, currency) or None when it's theirs, its name)."""
         with db:
             db.execute("BEGIN IMMEDIATE")
-            if self.may(db, device, game, "official"):
-                return {}
+            entry, now = self.shelf("official").get(game), int(self.clock())
+            require(entry)
+            price_ = self.cost(entry)
+            cost = None if self.may(db, device, game, "official") else (price_["amount"], price_["currency"])
             # An answer that got lost asks for the same checkout again. After a day the provider has forgotten it, and nobody ever saw its page
-            db.execute("UPDATE orders SET state='expired' WHERE device=? AND game=? AND state='creating' AND created<?", (device, game, now - 23 * 3600))
-            if buy:
-                db.execute("INSERT OR IGNORE INTO orders VALUES(?,?,?,NULL,'creating',?,?,?,?)",
-                           (secrets.token_hex(16), device, game, cost["amount"], cost["currency"], self.practice, now))
-            row = db.execute("SELECT * FROM orders WHERE device=? AND game=? AND state IN ('creating','open')", (device, game)).fetchone()
-        if not row:
-            return {}
-        if row["session"]:
-            found = self.settle(db, row)
-            return found if buy else {}
-        if not buy:
-            return {}
-        made = self.provider.create(row, entry["name"], row["amount"], row["currency"])
-        db.execute("UPDATE orders SET session=?, state='open' WHERE id=? AND state='creating'", (made["id"], row["id"]))
-        return {"url": made["url"]}
+            db.execute("UPDATE orders SET state='expired' WHERE device=? AND game=? AND state='creating' AND (created<? OR ?)", (device, game, now - 23 * 3600, cost is None))
+            if buy and cost:
+                db.execute("INSERT OR IGNORE INTO orders VALUES(?,?,?,NULL,'creating',?,?,?,?)", (secrets.token_hex(16), device, game, *cost, self.practice, now))
+            return db.execute("SELECT * FROM orders WHERE device=? AND game=? AND state IN ('creating','open')", (device, game)).fetchone(), cost, entry["name"]
+
+    def close(self, db, row):
+        """An open checkout with a price from before. Paid in the meantime? Then it counts. Can't be closed? Then nobody gets its address again."""
+        with suppress(OSError):
+            self.provider.expire(row["session"])
+        if self.settle(db, row):
+            raise OSError("The old checkout is still open")
 
     def notified(self, db, env):
         require(self.provider)

@@ -37,27 +37,8 @@ sealed partial class Launcher
         {
             foreach (string game in answer.paid ?? new List<string>()) paidGames.Add(game);
             foreach (string game in answer.buy ?? new List<string>()) forSale.Add(game);
-            foreach (Library.Entry offer in answer.games)
-            {
-                var index = fresh.games.FindIndex(g => g.id == offer.id);
-                if (index < 0) continue;
-                offer.Granted = true;
-                offer.server = fresh.games[index].server;
-                fresh.games[index] = offer;
-            }
-            if (owner == null && answer.tests.Count > 0)
-            {
-                previews = new Library { format = 1 };
-                foreach (Library.Entry test in answer.tests)
-                {
-                    if (!fresh.games.Any(g => g.id == test.id)) continue;
-                    test.Tests = test.Preview = test.Granted = true;
-                    test.server = null;
-                    test.before = "";
-                    test.saves = "";
-                    previews.games.Add(test);
-                }
-            }
+            Library invited = GameAccess.Merge(fresh, answer);
+            if (owner == null) previews = invited;
         }
         Take(fresh, previews);
         return !unavailable;

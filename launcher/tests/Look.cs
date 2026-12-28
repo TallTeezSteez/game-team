@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Documents;
@@ -27,6 +28,12 @@ static class Look
         Lay(words[3], new Library.Entry { id = "look", picture = look.background });
         Library bare = Library.Read(Launcher.Words("index")); bare.look = look;
         shell.Take(bare, null); Draw(shell, to, "0-own-look");
+
+        // somebody who was invited to test a game that isn't out yet
+        Library invited = GameAccess.Merge(bare, new GameAccess.Reply { games = new List<Library.Entry>(), tests = new List<Library.Entry> { new Library.Entry { id = "not-out-yet", name = "Not Out Yet", line = "Only for those who help to test it.", accent = "#A77BE0", build = "20260321-090000-0123abc", files = "private/x", exe = "x/x.exe", size = 900000000, download = 700000000 } } });
+        shell.Take(bare, invited); Draw(shell, to, "0-only-a-test");
+        if (shell.shelves.Count != 1 || !shell.shelves[0].Tests || !shell.shelves[0].Entry.Granted) throw new Exception("A game with only a Test version doesn't show");
+        shell.Take(bare, null);
 
         Library made = Library.Read(File.ReadAllText(words[1]));
         foreach (Library.Entry one in made.games) { one.picture = "x/" + one.id + ".jpg"; Lay(words[3], one); }

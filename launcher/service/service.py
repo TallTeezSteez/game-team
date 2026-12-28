@@ -5,7 +5,7 @@
     python service.py serve [--port 8174]       this computer only, for building and trying out
     python service.py backup                    checked copies of who owns what and who may play
 
-For players it runs behind HTTPS as a WSGI app (service:application()), see SERVER.md in this folder. The settings come from the environment, so
+For players it runs behind HTTPS as a WSGI app that application() makes, see SERVER.md one folder up. The settings come from the environment, so
 no key is ever in a file here: LIBRARY_BRAND (the folder with brand.json), LIBRARY_ROOT, LIBRARY_OWNER_HASH, and for payments LIBRARY_PAYMENTS,
 LIBRARY_STRIPE_KEY and LIBRARY_STRIPE_WEBHOOK. Payments are off until somebody sets them. Only Python's own library, nothing to install.
 """
@@ -65,6 +65,7 @@ def configured(env=os.environ):
 
 
 def application():
+    """Makes the app, once, when the server starts: waitress-serve --call service:application. A setting that is wrong stops it there."""
     service, mode = configured()
     require(mode != "practice")
     return service

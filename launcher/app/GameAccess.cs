@@ -66,6 +66,31 @@ static class GameAccess
         }
     }
 
+    /// Puts what this PC may have into the public list, and gives back its Test versions, or null without any. A game that has only a Test version
+    /// isn't on the public list at all. It still shows, because this PC was invited to it.
+    internal static Library Merge(Library open, Reply mine)
+    {
+        foreach (Library.Entry offer in mine.games)
+        {
+            offer.Granted = true;
+            int at = open.games.FindIndex(one => one.id == offer.id);
+            offer.server = at < 0 ? null : open.games[at].server;
+            if (at < 0) open.games.Add(offer); // it came out a moment ago, and the list on this PC is older
+            else open.games[at] = offer;
+        }
+        if (mine.tests.Count == 0) return null;
+        var tests = new Library { format = 1 };
+        foreach (Library.Entry test in mine.tests)
+        {
+            test.Tests = test.Preview = test.Granted = true;
+            test.server = null;
+            test.before = "";
+            test.saves = "";
+            tests.games.Add(test);
+        }
+        return tests;
+    }
+
     internal static string Track(Library.Entry game) { return game.Tests ? "test" : "official"; }
 
     internal static string FileUrl(Library.Entry game, string file)

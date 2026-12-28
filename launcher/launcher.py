@@ -11,6 +11,8 @@ In a game's folder, or with --game <its folder>:
     python launcher.py test <finished build>                  a new Test version. A game the launcher doesn't know yet is added by itself
     python launcher.py official <finished build> --number 1.0 a new Official version, only when the owner said so for this one
 
+    python launcher.py price                                  gives a game that is out the price in its launcher.json. Nothing else ever changes it
+
     python launcher.py look --background hills.jpg --message "Playtest on Saturday"
                                                               how the whole launcher looks, on your own PCs. With --everybody the others get it too
     python launcher.py list                                   what is out there
@@ -41,7 +43,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from definition import BRAND_FILE, BUILD, GAME_FILE, Brand, Game, Wrong, brand_in, free, look as looks, need, read, write
+from definition import BRAND_FILE, BUILD, GAME_FILE, KEYS, SIGNED, Brand, Game, Wrong, brand_in, free, look as looks, need, public, read, write
 
 HERE = Path(__file__).resolve().parent
 NOTE = Path(os.environ.get("LAUNCHER_NOTE") or Path.home() / ".game-launcher")    # where the owner's launcher folder and this file are. Every game on this PC finds them through it
@@ -51,6 +53,17 @@ NOTES = 40       # so many versions under "What's new"
 HEAD = re.compile(r"== (\S+)(?: (\d{1,3}(?:\.\d{1,3}){1,2}))?")
 LIVE = ("build", "number", "date", "files", "sha256", "size", "download", "notes", "has", "server")  # what changes from version to version
 SKIP = re.compile(r"(^|/)Manifest_[^/]*$|\.pdb$|\.log$|^[^/]+/Saved/|^(whats-new|checked)\.txt$")
+# What has no place in a download. By its name:
+PRIVATE = re.compile(r"(?i)(^|/)(\.env([._-][^/]*)?|\.(npmrc|yarnrc|pypirc|netrc|pgpass|git-credentials|htpasswd)|id_(rsa|dsa|ecdsa|ed25519)[^/]*|owner\.(json|part)|key\.txt|(library|people)\.sqlite)$"
+                     r"|(^|/)\.(git|ssh|aws|azure|gnupg|kube|docker|team)/|\.(key|p8|p12|pfx|ppk|jks|keystore|kdbx)$"
+                     r"|(secret|credential|passwd|password|api.?key|private.?key|service.?account)[^/]*\.(json|txt|ini|cfg|conf|toml|ya?ml|xml|csv|config|properties|pem|md)$")
+# and by a line in a settings file, like api_key=...
+SETTINGS = re.compile(r"(?i)(\.(json|ini|cfg|conf|toml|ya?ml|xml|properties|config|txt|env)|(^|/)[^./]+)$")
+SCRIPTS = re.compile(r"(?i)\.(m?js|cjs|ts|py|lua|gd|bat|cmd|ps1|sh)$")
+NAMED = re.compile(r"(?i)(?:(?:api|access|secret|private|client|signing|auth|webhook|owner)[_ -]?(?:key|token|secret)|passw(?:or)?d|passphrase)(?P<quote>[\"']?)\s{0,9}(?:[:=]|>)\s{0,9}[\"']?(?![\"'\s${<%*]|null\b|none\b|true\b|false\b)[^\s\"'<,;}]{4}")
+NAMED_CODE = re.compile(r"(?i)(?:(?:api|access|secret|private|client|signing|auth|webhook|owner)_?(?:key|token|secret)|passw(?:or)?d)[\"']?\s{0,9}[:=]\s{0,9}[\"'](?=[^\s\"']{0,99}\d)[^\s\"']{8}")  # in code only a value in quotes
+MARKS = ("k_live_", "k_test_", "whsec_", "ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_", "glpat-", "AKIA", "AIza", "xoxb-", "xoxp-", "sk-ant-", "sk-proj-", "api/webhooks/", "PRIVATE KEY-----")
+LOOK_IN = 64 << 20  # a program is read whole, anything else up to here. Bigger files are the game's packed pictures and sounds, nobody looks into those
 COLOURS = ("#D9A441", "#6FB7A8", "#A77BE0", "#E07A5F", "#6C9BD9", "#8DB85A", "#D97BA6", "#C9B27C")
 
 
@@ -435,6 +448,61 @@ def staged(folder, to):
             shutil.copyfile(file, there)
 
 
+def own(value):
+    """Every key and code in the owner's file, whatever it's called there."""
+    if isinstance(value, dict):
+        return [one for each in value.values() for one in own(each)]
+    return [value] if isinstance(value, str) and len(value) >= 8 else []
+
+
+def kept_back(mine, folder, programs=True):
+    """[(file, what is wrong with it, can the owner wave it through?)] for a finished build. Packing takes everything that lies in the folder, and
+    whoever downloads a version can open all of it."""
+    file, found = home_folder(mine.brand) / "owner.json", []
+    secrets_ = own(read(file)) if file.is_file() else []
+    signs = [one.encode(how) for one in (*secrets_, *MARKS, mine.brand.code + "-") for how in ("utf-8", "utf-16-le")]
+    codes = re.compile(rf"(?<![\w-]){re.escape(mine.brand.code)}-(?:move-)?[0-9a-f]{{32}}")
+    for file in sorted(folder.rglob("*")):
+        name = file.relative_to(folder).as_posix()
+        if file.is_dir() or SKIP.search(name):
+            continue
+        if PRIVATE.search(name):
+            found.append((name, "is a file for keys and passwords, by its name", True))
+        program = file.suffix.lower() in (".exe", ".dll")
+        if not programs if program else file.stat().st_size > LOOK_IN:
+            continue
+        data = file.read_bytes()
+        if any(one in data for one in signs):
+            text = data.replace(b"\0", b"").decode("latin-1")
+            if any(one.encode().decode("latin-1") in text for one in secrets_):
+                found.append((name, "holds the launcher's own key or a code of the owner", False))
+                continue
+            if KEYS.search(text) or codes.search(text):
+                found.append((name, "holds a key or a code", False))
+                continue
+        way = NAMED if SETTINGS.search(name) else NAMED_CODE if SCRIPTS.search(name) else None
+        if way and not PRIVATE.search(name):
+            text = data.replace(b"\0", b"").decode("utf-8", "replace")
+            strict = way is NAMED and name.lower().endswith(".json")  # there a name stands in quotes. "Say the password: please" is only talk
+            if any(not strict or hit["quote"] for hit in way.finditer(text)) or way is NAMED and SIGNED.search(text):
+                found.append((name, "seems to hold a password or a key", True))
+    return found
+
+
+def clean(mine, options, folder, players=True):
+    """Nothing private goes into a version for others. On the owner's own PCs it only says so."""
+    fine = {one.replace("\\", "/") for one in getattr(options, "fine", None) or []}
+    bad = [one for one in kept_back(mine, folder, players) if not (one[2] and one[0] in fine)]
+    if not bad:
+        return
+    lines = "\n".join(f"  {name} {why}" for name, why, _ in bad[:12]) + (f"\n  and {len(bad) - 12} more" if len(bad) > 12 else "")
+    if not players:
+        return say(f"This stays on your own PCs, but nobody else may get it like this:\n{lines}")
+    wave = next((name for name, _, may in bad if may), None)
+    raise Wrong(f"Nothing was sent. Everybody who downloads this version could open:\n{lines}\nTake them out of the finished build. A key that was in a version somebody else has needs to be replaced."
+                + (f'\nIs one of them part of the game? After the owner looked at it: --fine "{wave}"' if wave else ""))
+
+
 def told(file, build, before, number):
     """The lines for "What's new" out of the game's history file: "== build number", then "Short name | the whole of it".
     Official versions are few, so one of those holds everything since the one before it."""
@@ -476,14 +544,21 @@ def has(exe, game, entry):
     return found
 
 
-def listed(mine, place, index):
-    """The games in the owner's order: how they look and start comes from games.json, and which version is out from the list so far."""
+def listed(mine, place, index, now=None):
+    """The games in the owner's order, and which version of each is out. On the owner's own PCs the rest comes from games.json as it is today.
+    Everywhere else a game that is out stays exactly as it was sent, its price too: only the one that comes out now is made anew, and it keeps
+    the price it had. What the owner changes for a Test version is nobody else's business yet."""
+    home = place.channel == "test" and not isinstance(place, Locked)
     out, games = {one["id"]: one for one in index["games"]}, []
     for one in mine.games():
+        before = out.get(one["id"], {})
+        if not home and one["id"] != now and before.get("build"):
+            games.append(before)
+            continue
         entry = {key: value for key, value in one.items() if key not in ("test", "ports")}
-        if place.channel == "test" and not isinstance(place, Locked):
+        if home:
             entry.update(one.get("test", {}))
-        entry.update({key: out[one["id"]][key] for key in LIVE if key in out.get(one["id"], {})})
+        entry.update({key: before[key] for key in (*LIVE, *(() if home else ("price",))) if key in before})
         for key in ("invite", "host"):  # an older version would do nothing with them
             if key not in entry.get("has", []):
                 entry.pop(key, None)
@@ -498,7 +573,7 @@ def listed(mine, place, index):
             if file.is_file():
                 entry["picture"] = place.picture(file, file.name)
         games.append(entry)
-    if place.channel == "test" and not isinstance(place, Locked):  # the others keep the look they have until the owner says so
+    if home:  # the others keep the look they have until the owner says so
         index = {**index, "look": shown(mine, place)}
     return {**index, "donate": mine.brand.donate, "format": 1, "games": games}
 
@@ -596,15 +671,20 @@ def bring(mine, options):
     if apart and game.engine == "unreal":
         need(carries(exe, mine.brand.start_path(game.id, place.channel, build)), f"This build doesn't check who may start it. Before building: python launcher.py gate {place.channel} --build {build}")
 
+    apart_server = getattr(options, "server", None)
+    for part in (folder, apart_server if "server" in game.modes else None):
+        if part and part.is_dir():
+            clean(mine, options, part, not test or apart)
     index = place.read()
     now = next((one for one in index["games"] if one["id"] == game.id), {})
     need(now.get("build", "") <= build, f"{now.get('build')} is newer and already out")
-    begun, title, notes, apart_server = time.monotonic(), f"{game.name} {number or build}", [], getattr(options, "server", None)
+    begun, title, notes = time.monotonic(), f"{game.name} {number or build}", []
     history = options.history or next((one for one in (options.game / "whats-new.txt", folder / "whats-new.txt") if one.is_file()), None)
     if history:
         notes = told(history, build, now.get("build", ""), number)
     if not test:
         notes = [one for one in notes + now.get("notes", []) if one["lines"]][:NOTES]
+    public(notes, "what's new")
     if not test and "server" in game.modes:
         if apart_server:
             need((apart_server / game.server["exe"]).is_file(), f"{game.server['exe']} isn't in {apart_server}")
@@ -615,19 +695,39 @@ def bring(mine, options):
         place.bring(made, game.id, build, title, "\n".join(f"- **{short}** {long}" for short, long in notes[0]["lines"]) if notes else "")
     fresh = {"id": game.id, "build": build, "number": number, "date": day(build), "files": place.address(game.id, build) + "/files.txt",
              "sha256": facts["sha256"], "size": facts["size"], "download": facts["download"], "notes": notes, "has": has(exe, game, game.entry())}
-    if "server" in now:
-        fresh["server"] = now["server"]
     if not test and apart_server and "server" in game.modes:
         for_servers(mine, game, build, apart_server.resolve())
     with mine.alone():
         keys(mine)  # the owner's PCs know by it that they are the owner's
-        index = place.read()  # another game may have come out meanwhile
+        index = place.read()  # another game may have come out meanwhile, or this one's price or server changed
+        now = next((one for one in index["games"] if one["id"] == game.id), {})
+        fresh.update({key: now[key] for key in ("server", "price") if key in now})
         index["games"] = [one for one in index["games"] if one["id"] != game.id] + [fresh]
-        place.offer(listed(mine, place, index), title)
+        place.offer(listed(mine, place, index, game.id), title)
     place.tidy(game.id)
     say(f"{title} is out: {place.name}. {time.monotonic() - begun:.0f} s")
+    costs = now.get("price", game.price)
+    if not test and (costs["amount"] or game.price["amount"]):
+        say(f"It costs {money(costs)}" + (f", as before. {GAME_FILE} says {money(game.price)}: python launcher.py price changes it" if costs != game.price else ""))
     if "invite" in game.modes:
         say("In this version: " + ("private games" if {"invite", "host"} <= set(fresh["has"]) else "no private games yet"))
+
+
+def money(found):
+    return f"{found['amount'] / 100:.2f} {found['currency'].upper()}" if found["amount"] else "nothing"
+
+
+def price(mine, options):
+    """The only way a game that is out gets another price. It comes from the game's launcher.json."""
+    game, place = add(mine, options)[0], official(mine)
+    with mine.alone():
+        index = place.read()
+        entry = next((one for one in index["games"] if one["id"] == game.id), None)
+        need(entry, "It isn't out yet. Its first Official version brings the price along")
+        old, entry["price"] = entry.get("price", mine.brand.price), game.price
+        if old != game.price:
+            place.offer(listed(mine, place, index), f"{game.name}: the price")
+    say(f"{game.name} costs {money(game.price)}" + (f" from now on, before it was {money(old)}" if old != game.price else " already"))
 
 
 # ---------------------------------------------------------------------------------------------- the launcher itself
@@ -745,14 +845,15 @@ def server(mine, options):
     need("server" in game.modes, f"{game.name} has no dedicated server in its {GAME_FILE}")
     if options.name:
         need(named(options.address) and (not options.asking or named(options.asking)), "Only a name goes on the list, like play.example.com:7777, for --address and for --asking. Everybody can read the list, and a plain number could lead to somebody's home. Nothing was changed")
-    index = place.read()
-    entry = next((one for one in index["games"] if one["id"] == game.id), None)
-    need(entry, "Bring out an Official version first")
-    if options.name:
-        entry["server"] = {"name": options.name, "address": options.address, "asking": options.asking}
-    else:
-        entry.pop("server", None)
-    place.offer(listed(mine, place, index), f"{game.name}: the server")
+    with mine.alone():
+        index = place.read()
+        entry = next((one for one in index["games"] if one["id"] == game.id), None)
+        need(entry, "Bring out an Official version first")
+        if options.name:
+            entry["server"] = {"name": options.name, "address": options.address, "asking": options.asking}
+        else:
+            entry.pop("server", None)
+        place.offer(listed(mine, place, index), f"{game.name}: the server")
     say("The launchers know it within ten minutes")
 
 
@@ -890,8 +991,10 @@ def main():
         ("--from", {"dest": "given", "type": Path, "help": "all of it in one file, the launcher's own page does that"}), game=False)
     job("add", ("--check", {"action": "store_true"}))
     history = ("--history", {"type": Path})
-    job("test", ("folder", {"type": Path}), ("--build", {}), history, ("--testers", {"action": "store_true", "help": "for people you invited to Test, through your own server"}))
-    job("official", ("folder", {"type": Path}), ("--number", {}), ("--build", {}), history, ("--server", {"type": Path, "help": "the finished build of the dedicated server, when it is a program of its own"}))
+    fine = ("--fine", {"action": "append", "metavar": "FILE", "help": "the owner looked at this file, and players may have it"})
+    job("test", ("folder", {"type": Path}), ("--build", {}), history, fine, ("--testers", {"action": "store_true", "help": "for people you invited to Test, through your own server"}))
+    job("official", ("folder", {"type": Path}), ("--number", {}), ("--build", {}), history, fine, ("--server", {"type": Path, "help": "the finished build of the dedicated server, when it is a program of its own"}))
+    job("price")
     job("server", ("--name", {}), ("--address", {"default": ""}), ("--asking", {"default": ""}))
     job("keeper", ("--new", {"action": "store_true", "help": "another key, when the old one got into wrong hands"}))
     job("gate", ("channel", {"choices": ("official", "test")}), ("--build", {}))
@@ -901,7 +1004,7 @@ def main():
     try:
         if options.job == "setup":
             return setup(options)
-        work = {"build": build, "release": release, "look": look, "add": add, "test": bring, "official": bring, "server": server, "keeper": keeper, "heard": heard, "list": out, "fingerprint": fingerprint, "gate": gate}
+        work = {"build": build, "release": release, "look": look, "add": add, "test": bring, "official": bring, "price": price, "server": server, "keeper": keeper, "heard": heard, "list": out, "fingerprint": fingerprint, "gate": gate}
         work[options.job](Mine(), options)
     except Wrong as problem:
         raise SystemExit(str(problem)) from None

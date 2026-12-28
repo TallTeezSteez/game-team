@@ -3,7 +3,7 @@
 Stripe    the real thing, or its test mode. The key stays on the server
 Practice  no internet, no money: for building a game and for the tests
 
-Another provider needs the same three: create(order, title, amount, currency), read(session) and event(env).
+Another provider needs the same four: create(order, title, amount, currency), read(session), expire(session) and event(env).
 """
 import hmac
 import json
@@ -48,7 +48,7 @@ class Stripe:
         headers = {"Authorization": "Bearer " + self.key}
         if once:
             headers["Idempotency-Key"] = once  # asked twice, it is still one checkout
-        body = urllib.parse.urlencode(form).encode() if form else None
+        body = None if form is None else urllib.parse.urlencode(form).encode()
         with urllib.request.urlopen(urllib.request.Request(self.api + path, data=body, headers=headers), timeout=12) as reply:
             return json.load(reply)
 
@@ -67,6 +67,11 @@ class Stripe:
     def read(self, session):
         require(re.fullmatch(r"cs_[A-Za-z0-9_]+", session))
         return self.ask("/" + session + "?expand[]=payment_intent.latest_charge")
+
+    def expire(self, session):
+        """Closes a checkout nobody has paid yet. It says no when that is too late."""
+        require(re.fullmatch(r"cs_[A-Za-z0-9_]+", session))
+        return self.ask("/" + session + "/expire", {})
 
 
 class Practice(Stripe):
@@ -99,6 +104,8 @@ class Practice(Stripe):
         return self.note("checkout.session.completed", one)
 
     def expire(self, session):
+        if self.sessions[session]["status"] != "open":
+            raise OSError("only an open checkout can be closed")
         self.sessions[session]["status"] = "expired"
         return self.note("checkout.session.expired", self.sessions[session])
 

@@ -19,7 +19,7 @@ Keys go into the server's own settings or a password manager. Never into a file 
 
 ## Setting it up
 1. **Try it on one PC:** the settings above with `LIBRARY_PAYMENTS=practice`, then `python service.py check` and `python service.py serve`.
-2. **On the server:** the folders `service/` and `definition.py`, a folder for the lists that only this program can write, and a WSGI server, like `waitress-serve --listen=127.0.0.1:8174 service:application`. Waitress is free.
+2. **On the server:** the folders `service/` and `definition.py`, a folder for the lists that only this program can write, the folder with your `brand.json`, and a WSGI server. Waitress is free: `pip install waitress`, then inside the folder `service`: `waitress-serve --listen=127.0.0.1:8174 --call service:application`. With `--call`, because `application` makes the service. `practice` only runs with `serve`, so set `off` or `stripe-test` here.
 3. **In front of it** an HTTPS proxy, like Caddy, that passes on only `/library/` and `/api/`. It must not write headers or addresses with codes into its log.
 4. **From a phone without Wi-Fi** open `https://games.example.com/library/list.json`. It shows the list of games, and no file addresses.
 5. **Then** `setup --service ... --access locked`, build the launcher again, and give it to one friend first.
@@ -36,7 +36,7 @@ Keys go into the server's own settings or a password manager. Never into a file 
 2. `stripe-test`: Stripe's sandbox and its test cards, with lists of its own that never count as real. Webhook address: `https://games.example.com/library/payment`, events `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created`.
 3. `stripe-live`: **the owner's own decision, on their own Stripe account.** Buy a game yourself, get the money back, and see the game lock again. Taxes, refunds and your country's rules for selling are yours to settle first.
 
-The price comes from the server's list, never from the launcher. A payment counts only after the server asked Stripe itself.
+The price comes from the server's list, never from the launcher. Only `launcher.py price` changes the price of a game that is out: no new version, Test build or new look ever does. Whoever asks for the checkout after that gets one at the new price, and the older one is closed. One that is open in a browser and never asked for again keeps the price it shows for up to a day. A payment counts only after the server asked Stripe itself.
 
 ## Five rights that never grant each other
 | Right | Who gives it | Where |

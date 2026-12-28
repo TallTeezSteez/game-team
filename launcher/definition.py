@@ -19,7 +19,16 @@ PLAIN = re.compile(r"[A-Za-z0-9-]+")
 MODES = ("server", "host", "invite")
 TAKEN = ("official", "test", "library", "launcher", "pictures", "server", "servers")
 CHANNELS = ("official", "test")
-SECRET = r"pass(?:word|code)|secret|token|ticket|\{code\}|-key"
+# Keys and sign-ins that show by themselves, wherever they stand
+KEYS = re.compile(r"\b[rs]k_(?:live|test)_\w{6}|\bwhsec_\w{6}|\bgh[oprsu]_\w{20}|\bgithub_pat_\w{20}|\bglpat-[\w-]{16}|\bAKIA[0-9A-Z]{16}|\bAIza[\w-]{30}|\bxox[abeoprs]-[\w-]{10}"
+                  r"|\bsk-(?:ant-|proj-)?\w{20}|discord(?:app)?\.com/api/webhooks/\d|PRIVATE KEY-----(?:\\[nr]|\s){1,4}[\w+/=:,-]{10}")
+SIGNED = re.compile(r"://[^\s/:@\"'<>]{0,64}:[^\s/@\"'<>{$]{1,128}@")  # https://name:password@...
+# The name of an option, as "--name", "/name" or "name=". Which words in it speak of a secret, anywhere or as the last one
+OPTION = re.compile(r"(?<![^\s\"',])(?:-{1,2}|/|\+)([A-Za-z][\w.-]*)|([A-Za-z_][\w.-]*)[\"']?\s{0,9}=")
+SECRET = re.compile(r"passw|passwd|passphrase|passcode|secret|token|ticket|credential|(?:api|access|private|auth|steam|user|license|sign|signing|join|server|host|client|account|encryption"
+                    r"|invite|friend|room|lobby|game|master|admin|session)(?:key|code)s?(?![a-z])", re.I)
+SPEAKS, LAST = {"pwd", "pw", "auth", "authorization", "jwt", "bearer", "otp", "creds", "cred"}, {"key", "keys", "code", "codes", "pass", "pin", "login"}
+AFTER = {"value", "text", "string", "file", "path", "id"}
 REACH = ("home", "tailscale", "internet")
 ENGINES = ("unreal", "other")
 
@@ -37,6 +46,34 @@ def safe(path):
     """A path inside the game's own folder, on every system."""
     return (isinstance(path, str) and 0 < len(path) <= 200 and not re.search(r'[\\:*?"<>|\x00-\x1f]', path)
             and all(part not in ("", ".", "..") and part[-1] not in ". " for part in path.split("/")))
+
+
+def tells(words):
+    """What in these start words is, or names, a key, a code or a password. Other programs on the PC can read a command line, and the list of games
+    is public. "" when there is nothing."""
+    if KEYS.search(words) or SIGNED.search(words) or re.search(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{24,}(?![0-9A-Za-z])", words):
+        return "a value in them"
+    if "{code}" in words.lower():
+        return "{code}"
+    for hit in OPTION.finditer(words):
+        name = hit[1] or hit[2]
+        parts = [one.lower() for one in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", name)]
+        while len(parts) > 1 and parts[-1] in AFTER:
+            parts.pop()
+        if SECRET.search(re.sub(r"[_.:-]", "", name)) or SPEAKS & set(parts) or parts and parts[-1] in LAST:
+            return name
+    return ""
+
+
+def quiet(words, where):
+    found = tells(words)
+    need(not found, f"{where}: {found} looks like a key, a code or a password. Those never go in start words, other programs on the PC can read them and the list of games is public. launcher/TOGETHER.md says how a game gets them")
+
+
+def public(found, where):
+    """Everybody can read this file or a list made from it."""
+    text = json.dumps(found, ensure_ascii=False)
+    need(not KEYS.search(text) and not SIGNED.search(text), f"There is a key or a password in {where}. Everybody can read what comes out of it. Take it out, and make a new one if it was sent anywhere")
 
 
 def number(value, least, most):
@@ -69,6 +106,7 @@ class Brand:
 
     def __init__(self, found):
         known(found, self.WORDS, BRAND_FILE)
+        public(found, BRAND_FILE)
         self.found = {"company": "", "accent": "#5B8DEF", "site": "", "service": "", "releases": "", "access": "open", "price": {"amount": 0, "currency": "usd"}, "donate": "", **found}
         need(all(isinstance(self.found.get(one, ""), str) for one in self.WORDS if one != "price"), f"Everything in {BRAND_FILE} but the price is text")
         self.name, self.word = self.found.get("name", ""), self.found.get("word", "")
@@ -110,6 +148,7 @@ LOOK = {"background": "", "behind": "empty", "accent": "", "one": False, "title"
 def look(found):
     """How the whole launcher looks, for everybody who has it. It travels with the list of games, so nobody needs a new launcher for it."""
     known(found, LOOK, "The look")
+    public(found, "the look")
     found = {**LOOK, **found}
     need(isinstance(found["background"], str) and re.fullmatch(r"(look-[0-9a-f]{12}\.jpg)?", found["background"]), "The background is set with --background <picture>")
     need(found["behind"] in ("empty", "all"), "'behind' is empty (only where a game has no picture) or all (behind every game)")
@@ -139,6 +178,7 @@ class Game:
 
     def __init__(self, found, brand):
         known(found, self.WORDS, GAME_FILE)
+        public(found, GAME_FILE)
         need(found.get("format") == 1, f"{GAME_FILE} needs \"format\": 1")
         self.brand, self.found = brand, found
         self.id, self.name, self.line = found.get("id", ""), found.get("name", ""), found.get("line", "")
@@ -169,7 +209,7 @@ class Game:
         need(not self.saves or self.parts, "A game with its own save folder has to say which files in it are saves")
         self.words = found.get("words", '-UserDir="{saves}/"' if self.engine == "unreal" else '--saves "{saves}"')
         need(isinstance(self.words, str) and (self.saves or "{saves}" in self.words), "The start words have to hand over {saves}, or the game names its own save folder")
-        need(not re.search(SECRET, self.words, re.I), "Codes and passwords never go in the start words. Other programs can read those")
+        quiet(self.words, "'words'")
 
         together = found.get("multiplayer", {})
         need(isinstance(together, dict), "'multiplayer' says what the game supports")
@@ -192,12 +232,13 @@ class Game:
             known(self.server, ("exe", "words", "port", "asking", "name"), "server")
             need(safe(self.server.get("exe", "")), "The server's program is a path inside its own finished build")
             need(isinstance(self.server.get("words", []), list) and all(isinstance(one, str) for one in self.server.get("words", [])), "The server's start words are a list")
-            need(not re.search(SECRET, " ".join(self.server.get("words", [])), re.I), "Codes and passwords never go in the start words. Other programs can read those")
+            quiet(" ".join(self.server.get("words", [])), "The server's 'words'")
             need(isinstance(self.server.get("name"), str) and 0 < len(self.server["name"].strip()) <= 40, "Players see the server's name on the button, so it needs one")
             need(all(number(self.server.get(one), 1024, 65535) for one in ("port", "asking")) and self.server["port"] != self.server["asking"], "The server needs two different ports between 1024 and 65535: port for playing, asking for \"are you open?\"")
         self.price = price(found.get("price", brand.price))
         self.open, self.pipe = found.get("open", ""), found.get("pipe", "")
         need(isinstance(self.open, str) and (self.open == "" or "{slot}" in self.open), "'open' is what is added to go straight into a save, with {slot} for its name")
+        quiet(self.open, "'open'")
         need(isinstance(self.pipe, str) and re.fullmatch("[A-Z0-9]{0,12}", self.pipe), "'pipe' is one word in capitals, for a game that gets its key through its input")
 
     def server_words(self):

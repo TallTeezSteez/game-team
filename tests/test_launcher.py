@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -241,6 +242,77 @@ class Command(unittest.TestCase):
         self.run_("official", "done", "--number", "1.1", "--build", BUILD, game=folder, wrong="another build name")
         self.assertIn("LIBRARY_OWNER_HASH=", self.run_("fingerprint"))
 
+    def test_a_price_changes_only_when_somebody_says_so(self):
+        """A Test build, a new look, a new launcher, another game or a new version: what is out keeps its price and how it starts."""
+        for more in (("--service", "https://games.example.com", "--access", "locked"), ()):
+            with self.subTest(more=more):
+                shutil.rmtree(self.root / "shared")
+                (self.root / "shared").mkdir()
+                for old in ("mine", "River Town", "Sky Farm"):
+                    shutil.rmtree(self.root / old, ignore_errors=True)
+                self.setup_(*more)
+                there = lambda: json.loads((self.home / ("library/official" if more else "official") / "index.json").read_text(encoding="utf-8"))["games"]
+                folder = self.game("River Town", price={"amount": 500, "currency": "usd"})
+                self.assertIn("5.00 USD", self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder))
+                first = there()[0]
+                told = {**json.loads((folder / "launcher.json").read_text()), "price": {"amount": 0, "currency": "usd"}, "words": '--saves "{saves}" --new', "line": "Not for everybody yet"}
+                (folder / "launcher.json").write_text(json.dumps(told))
+                self.run_("test", "done", "--build", BUILD, game=folder)
+                self.assertEqual({"amount": 0, "currency": "usd"}, self.listed()[0]["price"])
+                self.run_("look", "--message", "Hello", "--everybody")
+                self.assertEqual([first], there())
+                self.run_("official", "done", "--number", "0.1", "--build", BUILD, game=self.game("Sky Farm"))
+                self.assertEqual(first, there()[0])
+                self.assertIn("launcher.py price changes it", self.run_("official", "done", "--number", "1.1", "--build", NEXT, game=folder))
+                self.assertEqual((500, "Not for everybody yet"), (there()[0]["price"]["amount"], there()[0]["line"]))
+                self.assertIn("before it was 5.00 USD", self.run_("price", game=folder))
+                self.assertEqual((0, NEXT), (there()[0]["price"]["amount"], there()[0]["build"]))
+
+    def test_nothing_private_goes_into_a_version(self):
+        self.setup_()
+        folder = self.game("River Town")
+        done, own = folder / "done", json.loads((self.home / "owner.json").read_text())["key"]
+        send = lambda *more, **wrong: self.run_("official", "done", "--number", "1.0", "--build", BUILD, *more, game=folder, **wrong)
+        key = "rk_" + "live_" + "a1b2c3d4e5f6"
+        for name, text in ((".env", "A=1"), ("owner.json", '{"key": "made-up", "code": "made-up"}'), ("Data/.env.live", "A=1"), (".git/config", "[core]"), ("settings.json", '{"api_key": 12345}'), ("server.ini", "Password=swordfish"),
+                           ("readme.txt", "Stripe: " + key), ("Data/level.dat", "x" + own), ("play.js", 'const apiKey = "abc12345x"'), ("codes.csv", "riv-" + "0a" * 16), ("a.pem", "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n")):
+            file = done / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text)
+            said = subprocess.run([sys.executable, str(KIT / "launcher.py"), "official", "done", "--number", "1.0", "--build", BUILD], cwd=folder, env=self.env, capture_output=True, text=True, encoding="utf-8").stderr
+            self.assertIn(name, said)
+            self.assertIn("Nothing was sent", said)
+            self.assertNotIn(own, said)
+            file.unlink()
+        (done / "RiverTown.exe").write_bytes(b"MZ\0" + own.encode("utf-16-le"))  # as a program for Windows keeps its words
+        send(wrong="RiverTown.exe holds the launcher's own key")
+        (done / "RiverTown.exe").write_bytes(b"MZ")
+        self.assertEqual([], self.listed("official"))
+        self.assertFalse((self.home / "official/river-town").exists())
+        # What a game may well have. And what only sounds like a secret goes along once the owner looked at it, a real key never
+        for name, text in (("Data/keys.json", '{"key": "barn", "keyframes": 12}'), ("cacert.pem", "-----BEGIN CERTIFICATE-----\nMIID\n"), ("strings.json", '{"door": "Say the password: please"}'), ("lib.js", "input.password = value; token = next()")):
+            (done / name).parent.mkdir(exist_ok=True)
+            (done / name).write_text(text)
+        (done / "story.json").write_text('{"password": "swordfish"}')
+        (done / "note.txt").write_text(key)
+        send("--fine", "story.json", "--fine", "note.txt", wrong="note.txt holds a key")
+        (done / "note.txt").unlink()
+        self.assertIn("nobody else may get it", self.run_("test", "done", "--build", BUILD, game=folder))
+        send("--fine", "story.json")
+        self.assertEqual(1, len(self.listed("official")))
+
+    def test_nothing_private_goes_into_a_server_or_whats_new(self):
+        self.setup_()
+        folder = self.game("River Town", multiplayer={"server": True, "most": 8, "reach": ["internet"]}, server={"exe": "Server.exe", "name": "Long Pond", "port": 7777, "asking": 7778})
+        (folder / "server").mkdir()
+        (folder / "server/Server.exe").write_bytes(b"server")
+        (folder / "server/.env").write_text("A=1")
+        self.run_("official", "done", "--number", "1.0", "--build", BUILD, "--server", "server", game=folder, wrong=".env is a file for keys")
+        (folder / "server/.env").unlink()
+        (folder / "whats-new.txt").write_text(f"== {BUILD}\nNew | whsec_" + "a" * 20)
+        self.run_("official", "done", "--number", "1.0", "--build", BUILD, "--server", "server", game=folder, wrong="what's new")
+        self.assertEqual([], self.listed("official"))
+
     def test_only_a_name_goes_on_the_list(self):
         self.setup_()
         folder = self.game("River Town", multiplayer={"server": True, "most": 8, "reach": ["internet"]}, server={"exe": "S.exe", "name": "Long Pond", "port": 7777, "asking": 7778})
@@ -255,9 +327,19 @@ class Definitions(unittest.TestCase):
     def test_secrets_never_go_in_the_start_words(self):
         with self.assertRaises(Wrong):
             Game({"format": 1, "id": "official", "name": "A", "engine": "other", "exe": "a.exe"}, Brand(BRAND))
-        for words in ('--saves "{saves}" -password=x', '--saves "{saves}" --token={who}', '--saves "{saves}" {code}'):
+        game = lambda **more: Game({"format": 1, "id": "a", "name": "A", "engine": "other", "exe": "a.exe", **more}, Brand(BRAND))
+        for words in ("-password=x", "--token={who}", "{code}", "--apiKey abc", "--api-key=abc", "--API_KEY abc", "--code 1234", "--password x", "--pwd=x", "-AccessCode=x", "/key:abc", "-ini:Engine:[A]:ClientSecret=x", "Map?Password=x",
+                      "--auth abc", "-joinkey=x", "--passFile a", "--id rk_" + "test_abcdef12", "--host https://sam:pw1@host", "--user " + "0a" * 16):
+            for more in ({"words": f'--saves "{{saves}}" {words}'}, {"open": f'--slot "{{slot}}" {words}'},
+                         {"multiplayer": {"server": True, "most": 8, "reach": ["home"]}, "server": {"exe": "s.exe", "name": "Pond", "port": 7777, "asking": 7778, "words": words.split(" ")}}):
+                with self.assertRaises(Wrong, msg=(words, more)) as no:
+                    game(**more)
+                self.assertNotIn("abcdef12", str(no.exception))
+        for words in ("-nosound", "-UserDir={saves}", "--keyboard=us", "-HostPrivate", "--difficulty=hard", "--KeyBindings a.json", "-ResX=1920 -windowed", "--monkeys 12", "/Game/Maps/Town?listen"):
+            game(words=f'--saves "{{saves}}" {words}', open=f'--slot "{{slot}}" {words}')
+        for more in ({"line": "Try rk_" + "live_abcdef123456"}, {"story": ["https://sam:pw1@example.com"]}):
             with self.assertRaises(Wrong):
-                Game({"format": 1, "id": "a", "name": "A", "engine": "other", "exe": "a.exe", "words": words}, Brand(BRAND))
+                game(**more)
 
     def test_brand(self):
         for wrong in ({"service": "https://203.0.113.7"}, {"service": "http://games.example.com"}, {"word": "river"}, {"name": "a/b"}, {"key": "x"}, {"service": "", "access": "locked"}):
@@ -372,6 +454,57 @@ class Served(unittest.TestCase):
         self.assertEqual(204, self.notify(self.shop.refund(session)))
         self.assertFalse(self.access("check", self.ben)["play"])
 
+    def cost(self, amount):
+        file = self.root / "official/index.json"
+        found = json.loads(file.read_text())
+        found["games"][0]["price"]["amount"] = amount
+        file.write_text(json.dumps(found))
+
+    def test_a_checkout_has_todays_price(self):
+        name = lambda url: url.rpartition("/")[2]
+        old = name(self.access("buy")["url"])
+        self.cost(100)
+        fresh = name(self.access("buy")["url"])
+        self.assertEqual(("expired", "open", 100), (self.shop.sessions[old]["status"], self.shop.sessions[fresh]["status"], self.shop.sessions[fresh]["amount_total"]))
+        self.assertEqual(fresh, name(self.access("buy")["url"]))
+        # An answer that got lost: the checkout it made has the old price, and nobody gets it
+        self.cost(200)
+        self.shop.lose_answer = True
+        self.access("buy", expected=503)
+        self.cost(300)
+        last = name(self.access("buy")["url"])
+        self.assertEqual([300], [one["amount_total"] for one in self.shop.sessions.values() if one["status"] == "open"])
+        # Paid at the price they saw, just before it changed: that counts, and they aren't asked again
+        note = self.shop.pay(last)
+        self.cost(400)
+        self.assertEqual({}, self.access("buy"))
+        self.assertTrue(self.access("check")["play"])
+        self.assertEqual(204, self.notify(note))
+
+    def test_an_old_checkout_that_stays_open_is_not_handed_out(self):
+        first = self.access("buy")["url"]
+        self.cost(100)
+        expire, self.shop.expire = self.shop.expire, lambda session: (_ for _ in ()).throw(OSError("no answer"))
+        self.assertEqual({}, self.access("buy", expected=503))
+        self.shop.expire = expire
+        self.assertNotEqual(first, self.access("buy")["url"])
+
+    def test_nobody_pays_for_a_game_that_is_free_by_now(self):
+        session = self.access("buy")["url"].rpartition("/")[2]
+        self.cost(0)
+        self.assertTrue(self.access("check")["play"])
+        self.assertEqual(("expired", {}), (self.shop.sessions[session]["status"], self.access("buy")))
+
+    def test_how_stripe_is_asked(self):
+        """What goes to them for closing a checkout: a POST without a word in it, to the address of that checkout."""
+        asked, real = [], service.payments.urllib.request.urlopen
+        self.addCleanup(setattr, service.payments.urllib.request, "urlopen", real)
+        service.payments.urllib.request.urlopen = lambda call, timeout: asked.append((call.get_method(), call.full_url, call.data)) or io.BytesIO(b"{}")
+        shop = service.payments.Stripe("rk_" + "test_x", "whsec_x", "https://games.example.com")
+        shop.expire("cs_test_1")
+        shop.read("cs_test_1")
+        self.assertEqual([("POST", shop.api + "/cs_test_1/expire", b""), ("GET", shop.api + "/cs_test_1?expand[]=payment_intent.latest_charge", None)], asked)
+
     def test_a_wrong_amount_unlocks_nothing(self):
         session = self.access("buy")["url"].rpartition("/")[2]
         self.notify(self.shop.pay(session, amount_total=100))
@@ -445,6 +578,19 @@ class Served(unittest.TestCase):
             no.exception.close()
             self.assertEqual(404, no.exception.code)
             small.shutdown()
+
+    def test_the_server_starts_as_the_page_says(self):
+        """SERVER.md names a command for a WSGI server. What it points at has to answer, or everything is a 500."""
+        words = re.search(r"`waitress-serve ([^`]+)`", (KIT / "SERVER.md").read_text(encoding="utf-8"))[1].split()
+        self.assertIn("--call", words)  # so Waitress calls it once and serves what comes back
+        module, name = words[-1].split(":")
+        self.assertEqual("service", module)
+        (self.root / "brand.json").write_text(json.dumps(BRAND))
+        before = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(before)))
+        os.environ.update(LIBRARY_BRAND=str(self.root), LIBRARY_ROOT=str(self.root), LIBRARY_OWNER_HASH="a" * 64)
+        self.app = getattr(service, name)()
+        self.assertEqual((200, 404), (self.ask("/library/list.json")[0], self.ask("/")[0]))
 
     def test_backup_and_settings(self):
         self.assertEqual(2, len(service.backup(self.root)))

@@ -31,6 +31,8 @@ The first Test version adds it by itself, so the owner's PCs have the game from 
 5. **Playing together?** Fill in `multiplayer` only for what was tried with two PCs. `launcher/TOGETHER.md` in the game-team repo has the words, the codes and the list to try.
 6. **Official** only when the owner says so: `.team/run.cmd launcher.py official <folder> --number 1.0`. Players hear of the game with that first one.
 
+**It says "Nothing was sent"?** A file in the build looks private. Take it out of the build. `--fine <file>` only after the owner saw what's in it and said yes. **Another price** is a step of its own, on the owner's word: change it in `launcher.json`, then `.team/run.cmd launcher.py price`. No version and no new look changes it.
+
 What's new comes from `whats-new.txt` in the game: a line `== <build name>`, then `- Short name | what it is and how to see it`.
 
 ## Make it theirs

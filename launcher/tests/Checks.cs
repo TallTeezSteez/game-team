@@ -303,6 +303,15 @@ static class Checks
             mine.may["river-town"] = false; mine.Tell(list, game1 => Access.For(mine, game1, false, old27)); string told3 = File.ReadAllText(Path.Combine(Library.Root, @"servers\river-town.txt")); mine.may.Clear();
             Is("and somebody who was taken out finds none in it", told3.Contains("name = Long Pond") && !told3.Contains("code =") && !told3.Contains("long-pond-27"));
 
+            // an own server: what this PC may have, on top of what everybody may see
+            Func<string, string, Library.Entry> game2 = (id2, build2) => new Library.Entry { id = id2, name = id2, build = build2, files = "private/x" };
+            var open2 = new Library { format = 1 }; open2.games.Add(game2("river-town", "1")); open2.games[0].server = town.server;
+            var may2 = new GameAccess.Reply { games = new List<Library.Entry> { game2("river-town", "1"), game2("just-out", "1") }, tests = new List<Library.Entry> { game2("river-town", "2"), game2("not-out-yet", "2") } };
+            Library tests2 = GameAccess.Merge(open2, may2);
+            Is("invited to test a game that isn't out yet, and it shows", tests2.games.Count == 2 && tests2.games.All(one2 => one2.Tests && one2.Preview && one2.Granted) && tests2.games[1].id == "not-out-yet" && !open2.games.Any(one2 => one2.id == "not-out-yet"));
+            Is("what they own is theirs, with its server", open2.games.Count == 2 && open2.games.All(one2 => one2.Granted && !one2.Tests) && open2.games[0].server == town.server && open2.games[1].server == null);
+            Is("no invitation, no Test", GameAccess.Merge(new Library(), new GameAccess.Reply { games = new List<Library.Entry>(), tests = new List<Library.Entry>() }) == null);
+
             // an old download, opened once more
             Func<string, string> numbered = number => { string made = Path.Combine(root, "launcher-" + number + ".exe"); using (var maker = new Microsoft.CSharp.CSharpCodeProvider()) maker.CompileAssemblyFromSource(new System.CodeDom.Compiler.CompilerParameters { GenerateExecutable = true, OutputAssembly = made }, "[assembly: System.Reflection.AssemblyVersion(\"" + number + "\")] class A { static void Main() { } }"); return made; };
             string older = numbered("1.9.2.0"), newer = numbered("1.10.0.0"), broken = Path.Combine(root, "launcher-broken.exe"); File.WriteAllText(broken, "MZ");
