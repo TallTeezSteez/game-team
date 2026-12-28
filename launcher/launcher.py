@@ -58,7 +58,7 @@ def beside(name):
     return made
 
 
-gives_away = beside("keys_in").gives_away  # the same answer as for the second copy
+holds_key = beside("keys_in").holds_key  # the same answer as for the second copy
 NOTE = Path(os.environ.get("LAUNCHER_NOTE") or Path.home() / ".game-launcher")    # where the owner's launcher folder and this file are. Every game on this PC finds them through it
 BUILDS = Path(os.environ.get("LAUNCHER_BUILDS") or Path.home() / ".game-builds")  # one line: the folder all of the owner's PCs can open. share_build.py uses it too
 KEEP = 2         # so many versions in the owner's folder can still be downloaded
@@ -72,7 +72,6 @@ PRIVATE = re.compile(r"(?i)(^|/)(\.env([._-][^/]*)?|\.(npmrc|yarnrc|pypirc|netrc
                      r"|(secret|credential|passwd|password|api.?key|private.?key|service.?account)[^/]*\.(json|txt|ini|cfg|conf|toml|ya?ml|xml|csv|config|properties|pem|md)$")
 MARKS = ("k_live_", "k_test_", "whsec_", "ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_", "glpat-", "AKIA", "AIza", "xoxb-", "xoxp-", "sk-ant-", "sk-proj-", "api/webhooks/", "PRIVATE KEY-----")
 LOOK_IN = 64 << 20  # a program is read whole, anything else up to here. Bigger files are the game's packed pictures and sounds, nobody looks into those
-TEXTS = 16 << 20  # and as text up to here
 COLOURS = ("#D9A441", "#6FB7A8", "#A77BE0", "#E07A5F", "#6C9BD9", "#8DB85A", "#D97BA6", "#C9B27C")
 
 
@@ -489,10 +488,8 @@ def kept_back(mine, folder, programs=True):
             if KEYS.search(text) or codes.search(text):
                 found.append((name, "holds a key or a code", False))
                 continue
-        wide = data[:2] in (b"\xff\xfe", b"\xfe\xff")
-        if not program and len(data) <= TEXTS and (wide or b"\0" not in data[:4096]) and not PRIVATE.search(name):
-            if gives_away(data.decode("utf-16" if wide else "utf-8", "replace").replace("\0", ""), file.suffix.lower()):
-                found.append((name, "seems to hold a password or a key", True))
+        if not program and not PRIVATE.search(name) and holds_key(data, file.suffix.lower()):
+            found.append((name, "seems to hold a password or a key", True))
     return found
 
 
@@ -647,16 +644,12 @@ def packed(mine, place, game, build, folder, now):
 
 
 def for_servers(mine, game, build, folder):
+    """Packs the dedicated server and lays it beside the others. Its line for the list: no server takes this version before the game is out too."""
     place = Servers(mine)
     now = next((one for one in place.read()["games"] if one["id"] == game.id), {})
     with packed(mine, place, game, build, folder, now) as (facts, made):
         place.bring(made, game.id, build, "", "")
-    with mine.alone():
-        index = place.read()
-        index["games"] = [one for one in index["games"] if one["id"] != game.id] + [{"id": game.id, "build": build, "files": place.address(game.id, build) + "/files.txt", "sha256": facts["sha256"]}]
-        place.offer(index, "")
-    place.tidy(game.id)
-    say(f"{game.server['name']} gets it by itself")
+    return {"id": game.id, "build": build, "files": place.address(game.id, build) + "/files.txt", "sha256": facts["sha256"]}
 
 
 def bring(mine, options):
@@ -706,8 +699,7 @@ def bring(mine, options):
         place.bring(made, game.id, build, title, "\n".join(f"- **{short}** {long}" for short, long in notes[0]["lines"]) if notes else "")
     fresh = {"id": game.id, "build": build, "number": number, "date": day(build), "files": place.address(game.id, build) + "/files.txt",
              "sha256": facts["sha256"], "size": facts["size"], "download": facts["download"], "notes": notes, "has": has(exe, game, game.entry())}
-    if not test and apart_server and "server" in game.modes:
-        for_servers(mine, game, build, apart_server.resolve())
+    servers = for_servers(mine, game, build, apart_server.resolve()) if not test and apart_server and "server" in game.modes else None
     with mine.alone():
         keys(mine)  # the owner's PCs know by it that they are the owner's
         index = place.read()  # another game may have come out meanwhile, or this one's price or server changed
@@ -718,7 +710,13 @@ def bring(mine, options):
         index = listed(mine, place, index, entry)
         place.offer(index, title)
         costs = next((one for one in index["games"] if one["id"] == game.id), {}).get("price", game.price)  # what the list says now, not what was meant
+        if servers:
+            index = Servers(mine).read()
+            Servers(mine).offer({**index, "games": [one for one in index["games"] if one["id"] != game.id] + [servers]}, "")
     place.tidy(game.id)
+    if servers:
+        Servers(mine).tidy(game.id)
+        say(f"{game.server['name']} gets it by itself")
     say(f"{title} is out: {place.name}. {time.monotonic() - begun:.0f} s")
     if not test and (costs["amount"] or game.price["amount"]):
         say(f"It costs {money(costs)}" + (f", as before. {GAME_FILE} says {money(game.price)}: python launcher.py price changes it" if costs != game.price else ""))

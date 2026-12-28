@@ -56,7 +56,7 @@ That makes `launcher.json` in the game and puts it in the list. Fill in the line
 `id` and `module` or `exe` never change. Everything else can, and players get it with the next Official version. **The price is the exception:** a game that is out keeps its price until you say `launcher.py price`. A solo game leaves out `multiplayer` and `server`. Another engine than Unreal: `"engine": "other"` and `"exe"`. What the game itself has to do is in [TOGETHER.md](TOGETHER.md).
 
 ## What never goes out
-Packing takes every file in the finished build, and whoever downloads it can open all of them. So `launcher.py` looks through the build first and stops when it finds a file for keys (`.env`, `owner.json`, `.pem` with a private key), a real key, or a password in a settings file. A word in your story that only sounds like one goes along after you looked at it: `--fine <file>`, or `--fine "locales/*"` for many. It can't look into packed files (`.pak`, `.zip`), so **never put a key into the game's project either**.
+Packing takes every file in the finished build, and whoever downloads it can open all of them. So `launcher.py` looks through the build first and stops when it finds a file for keys (`.env`, `owner.json`, `.pem` with a private key), a real key, or any value behind a name like `password` or `api_key`, in settings, scripts and code. A word in your story that only sounds like one goes along after you looked at it: `--fine <file>`, or `--fine "locales/*"` for many. It can't look into packed files (`.pak`, `.zip`) or programs, and it can't know a password that has no such name beside it, so **never put a key into the game's project either**.
 
 Start words are public too. `launcher.json` can't hold a key, a code or a password there.
 

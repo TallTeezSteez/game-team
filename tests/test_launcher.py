@@ -308,6 +308,25 @@ if not pathlib.Path({str(note)!r}).exists():
         self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder, wrong="came out meanwhile")
         self.assertEqual("1.1", self.listed("official")[0]["number"])
 
+    def test_the_dedicated_server_stays_with_the_newer_version_too(self):
+        """1.0 is being packed, first the game and then its server, and 1.1 comes out in the middle of either."""
+        self.setup_()
+        folder = self.game("River Town", multiplayer={"server": True, "most": 8, "reach": ["internet"]}, server={"exe": "Server.exe", "name": "Long Pond", "port": 7777, "asking": 7778})
+        (folder / "server").mkdir()
+        (folder / "server/Server.exe").write_bytes(b"server")
+        for turn, (old, new, number) in enumerate(((BUILD, NEXT, 1), ("20260103-120000-0123abc", "20260104-120000-0123abc", 3)), 1):
+            count = self.root / "shared" / f"packed-{number}"
+            (self.root / "packer.py").write_text(f"""import pathlib, subprocess, sys
+count = pathlib.Path({str(count)!r})
+count.write_text(count.read_text() + "x" if count.exists() else "x")
+if len(count.read_text()) == {turn}:
+    code = {self.typed("official", "done", "--number", f"1.{number}", "--build", new, "--server", "server")!r}
+    subprocess.run([sys.executable, "-c", code], cwd={str(folder)!r}, check=True, stdout=subprocess.DEVNULL)
+""" + PACKER)
+            self.run_("official", "done", "--number", f"1.{number - 1}", "--build", old, "--server", "server", game=folder, wrong="came out meanwhile")
+            servers = json.loads((self.home / "server/index.json").read_text(encoding="utf-8"))["games"]
+            self.assertEqual((new, new), (self.listed("official")[0]["build"], servers[0]["build"]))
+
     def test_nothing_private_goes_into_a_version(self):
         self.setup_()
         folder = self.game("River Town")
@@ -315,7 +334,7 @@ if not pathlib.Path({str(note)!r}).exists():
         send = lambda *more, **wrong: self.run_("official", "done", "--number", "1.0", "--build", BUILD, *more, game=folder, **wrong)
         key = "rk_" + "live_" + "a1b2c3d4e5f6"
         for name, text in ((".env", "A=1"), ("owner.json", '{"key": "made-up", "code": "made-up"}'), ("Data/.env.live", "A=1"), (".git/config", "[core]"), ("settings.json", '{"api_key": 12345}'), ("server.ini", "Password=swordfish"), ("a.ini", "password=$ecret"), ("b.ini", "API_KEY=123"), ("Data/c.dat", "token: 7"), ("d.cfg", "url=https://sam:$ecret@host/x"),
-                           ("readme.txt", "Stripe: " + key), ("Data/level.dat", "x" + own), ("play.js", 'const apiKey = "abc12345x"'), ("codes.csv", "riv-" + "0a" * 16), ("a.pem", "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n")):
+                           ("readme.txt", "Stripe: " + key), ("Data/level.dat", "x" + own), ("play.js", 'const apiKey = "abc12345x"'), ("tool.py", 'API_KEY: str = "DemoCredentialsAbc123"'), ("start.ps1", 'tool.exe --password "TestOnly_Example123!"'), ("e.json", '{"password": "\\"Swordfish"}'), ("codes.csv", "riv-" + "0a" * 16), ("a.pem", "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n")):
             file = done / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text)
@@ -324,6 +343,10 @@ if not pathlib.Path({str(note)!r}).exists():
             self.assertIn("Nothing was sent", said)
             self.assertNotIn(own, said)
             file.unlink()
+        for how in ("utf-16", "utf-16-le", "utf-16-be", "utf-8-sig"):
+            (done / "client.ini").write_bytes("[Client]\r\nPassword=Swordfish\r\n".encode(how))
+            send(wrong="client.ini seems to hold a password")
+        (done / "client.ini").unlink()
         (done / "RiverTown.exe").write_bytes(b"MZ\0" + own.encode("utf-16-le"))  # as a program for Windows keeps its words
         send(wrong="RiverTown.exe holds the launcher's own key")
         (done / "RiverTown.exe").write_bytes(b"MZ")
