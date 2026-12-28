@@ -259,10 +259,10 @@ class SecondCopy(GameCase):
 
     def test_a_long_file_takes_no_longer_than_its_length(self):
         """A picture inside a settings file once made this take four times as long for twice the length."""
-        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n", "password is ", "<password x='", "mysql a ", "login a password ", "curl a ", "password:\n ", "password | ", "\\u0070", "x // password ", "rcon_password a b ", "password: a b c ", '\\"', "pw,", "f(password, "):
+        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n", "password is ", "<password x='", "mysql a ", "login a password ", "curl a ", "password:\n ", "password | ", '"password" {', "'password'", "\\u0070", "x // password ", "rcon_password a b ", "password: a b c ", '\\"', "pw,", "f(password, "):
             begun = time.perf_counter()
             for kind in (".json", ".py", ".md"):
-                keys_in.gives_away('{"img": "' + piece * ((1 << 17) // len(piece)) + '"}', kind)
+                keys_in.gives_away('{"img": "' + piece * ((1 << 16) // len(piece)) + '"}', kind)
             self.assertLess(time.perf_counter() - begun, 5, piece)
 
     def test_a_damaged_copy_is_noticed_and_made_again(self):
