@@ -115,12 +115,17 @@ def running_linux(proc=Path("/proc")):
     return found or None
 
 
+def note(folder, name):
+    """The note with this name in the folder, also when somebody wrote Keep.txt or KEEP.TXT. None if there isn't one."""
+    return next((p for p in sorted(folder.iterdir()) if p.name.lower() == name), None) if folder.is_dir() else None
+
+
 def held(root, stage, commit):
     """Does its keep.txt still count? Until the build's change is in play, or in main if the note starts with "batch"."""
-    note = stage / "keep.txt"
-    if not note.exists():
+    keep = note(stage, "keep.txt")
+    if keep is None:
         return False
-    first = (note.read_text(encoding="utf-8-sig", errors="replace").split() or [""])[0].lower().strip(":,.")
+    first = (keep.read_text(encoding="utf-8-sig", errors="replace").split() or [""])[0].lower().strip(":,.")
     if first == "always":
         return True
     target = cleanup.main_branch(root) if first == "batch" else "origin/play"
@@ -214,7 +219,7 @@ def plan(root, sending="", now=None):
             # One that failed halfway is only a log. It doesn't take the place of a real build.
             real = [n for n, paths in builds.items() if any(p.is_file() or any(q.is_dir() for q in p.iterdir()) for p in paths)]
             stay = set(sorted(real)[-int(values["Builds kept"]):]) | {sending}
-            stay |= set(sorted(n for n, paths in builds.items() if any((p / "verified.txt").exists() for p in paths))[-1:])
+            stay |= set(sorted(n for n, paths in builds.items() if any(note(p, "verified.txt") for p in paths))[-1:])
             for name, paths in sorted(builds.items()):
                 commit = NAME.fullmatch(name)[1]
                 if (name in stay or age(name, now) < FRESH or any(commit.startswith(c) or c.startswith(commit) for c in named)
@@ -223,7 +228,7 @@ def plan(root, sending="", now=None):
                 add("old build", paths, now - FRESH)
         for place in spots(copy, ("Runs",), bases) if not busy and active is not None else ():
             for test in place.iterdir():
-                last = now - NOTED * DAY if (test / "keep.txt").exists() else limit
+                last = now - NOTED * DAY if note(test, "keep.txt") else limit
                 if (test.is_dir() and not is_link(test) and test.name.lower() not in NEVER and not test.name.endswith(".going")):
                     add("old test run", [test], min(last, limit))
         if sure and not busy:

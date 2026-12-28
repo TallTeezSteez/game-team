@@ -147,6 +147,9 @@ class Tidy(GameCase):
                 (run / "keep.txt").write_text("review")
             aged(run, days)
             self.assertEqual(f"Saved/Runs/{name}" not in self.going(), stays, name)
+        (self.game / "Saved/Runs/proof/keep.txt").rename(self.game / "Saved/Runs/proof/Keep.TXT")
+        aged(self.game / "Saved/Runs/proof", 4)
+        self.assertNotIn("Saved/Runs/proof", self.going())
 
     def test_links_and_tracked_files_stay(self):
         outside = self.game.parent / "outside"
@@ -307,20 +310,22 @@ class Tidy(GameCase):
             self.stage(f"20260101-00000{number}-{self.merged}", "task 1")
         build = self.game / f"Saved/Builds/20260101-000001-{self.merged}"
         newer = self.put(f"Saved/Builds/{build.name}/Windows/new.txt")
-        aged(build)
-        os.utime(newer, (time.time() - 200 * 86400,) * 2)
-        note = build / "keep.txt"
-        for same_date in (False, True):
-            note.write_text("task 1")
-            os.utime(note, (time.time() - 300 * 86400,) * 2)
-            before = note.stat()
-            going = tidy.plan(self.game)[0]
-            self.assertEqual([i.path for i in going], [build])
-            note.write_text("always")
-            os.utime(note, ns=(before.st_atime_ns, before.st_mtime_ns - (0 if same_date else 86400 * 10**9)))
-            self.assertIn("changed", tidy.clear(self.game, going)[1][0])
-            self.assertEqual(self.going(), set())
-        self.assertTrue(note.exists())
+        (build / "keep.txt").unlink()
+        for name in ("keep.txt", "Keep.txt", "KEEP.TXT"):
+            for same_date in (False, True):
+                with self.subTest(name, same_date=same_date):
+                    note = build / name
+                    note.write_text("task 1")
+                    aged(build)
+                    os.utime(newer, (time.time() - 200 * 86400,) * 2)
+                    before = note.stat()
+                    going = tidy.plan(self.game)[0]
+                    self.assertEqual([i.path for i in going], [build])
+                    note.write_text("always")
+                    os.utime(note, ns=(before.st_atime_ns, before.st_mtime_ns - (0 if same_date else 86400 * 10**9)))
+                    self.assertIn("changed", tidy.clear(self.game, going)[1][0])
+                    self.assertEqual(self.going(), set())
+                    note.unlink()
 
     def test_do_clears_the_list_the_owner_saw_and_nothing_else(self):
         def tidy_up(*args):

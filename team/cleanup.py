@@ -89,13 +89,13 @@ def look(path):
             mark = mark or f"{stat.S_IFMT(info.st_mode)}-{info.st_dev}-{info.st_ino}"
             last, total = max(last, info.st_mtime), total + info.st_size
             seen.append(repr((here.relative_to(top).as_posix(), info.st_mode, info.st_ino, info.st_mtime_ns, info.st_size,
-                              here.read_bytes() if here.name in NOTES and here.is_file() else "")))
+                              here.read_bytes() if here.name.lower() in NOTES and here.is_file() else "")))
             if here.is_dir() and not is_link(here):
                 inside = list(here.iterdir())
                 if inside and here.name.lower() in ("savegames", "autosaves"):
                     holds = holds or "saved games"
                 todo += inside
-            if here.name == ".git":
+            if here.name.lower() == ".git":
                 holds = "a Git project"
     except OSError:
         last, holds = time.time(), "something that can't be read"
