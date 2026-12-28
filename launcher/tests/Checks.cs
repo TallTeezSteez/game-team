@@ -315,11 +315,11 @@ static class Checks
             Is("the names come from the owner's file", Brand.Name != "" && Brand.Header("Owner") == "X-" + Brand.Word + "-Owner" && Brand.Ticket == Brand.Word.ToUpperInvariant() + "_LAUNCH");
 
             // the owner's page: who somebody is on all of their PCs, and what they may do
-            string sample = "{\"people\":[{\"who\":\"a\",\"name\":\"Joey\",\"played\":[{\"game\":\"river-town\",\"start\":\"2026-12-26T18:00:00Z\",\"minutes\":30}]},{\"who\":\"b\",\"name\":\"\",\"played\":[{\"game\":\"river-town-test\",\"start\":\"2026-12-27T18:00:00Z\",\"minutes\":5}]},{\"who\":\"c\",\"name\":\"Pat\",\"played\":[{\"game\":\"bell-game\",\"start\":\"2026-12-25T18:00:00Z\",\"minutes\":5}]}],"
-                + "\"access\":{\"games\":{\"river-town\":{\"open\":false,\"shared\":true}},\"servers\":{\"river-town\":true},\"people\":[{\"id\":\"1\",\"name\":\"Uncle Joe\",\"who\":[\"a\",\"b\"],\"games\":{\"river-town\":\"in\",\"bell-game\":\"out\"},\"own\":true,\"used\":{\"a\":\"2026-12-26T17:00:00Z\",\"b\":\"2026-12-27T17:00:00Z\"}},{\"id\":\"2\",\"name\":\"Rose\",\"someday\":1}]}}";
+            string sample = "{\"people\":[{\"who\":\"a\",\"name\":\"Maxi\",\"played\":[{\"game\":\"river-town\",\"start\":\"2026-12-26T18:00:00Z\",\"minutes\":30}]},{\"who\":\"b\",\"name\":\"\",\"played\":[{\"game\":\"river-town-test\",\"start\":\"2026-12-27T18:00:00Z\",\"minutes\":5}]},{\"who\":\"c\",\"name\":\"Pat\",\"played\":[{\"game\":\"bell-game\",\"start\":\"2026-12-25T18:00:00Z\",\"minutes\":5}]}],"
+                + "\"access\":{\"games\":{\"river-town\":{\"open\":false,\"shared\":true}},\"servers\":{\"river-town\":true},\"people\":[{\"id\":\"1\",\"name\":\"Uncle Max\",\"who\":[\"a\",\"b\"],\"games\":{\"river-town\":\"in\",\"bell-game\":\"out\"},\"own\":true,\"used\":{\"a\":\"2026-12-26T17:00:00Z\",\"b\":\"2026-12-27T17:00:00Z\"}},{\"id\":\"2\",\"name\":\"Rose\",\"someday\":1}]}}";
             Rules rules = Rules.Read(sample); List<Friend> friends = Friend.All(Person.Read(sample), rules);
-            Friend joe = friends.Single(each => each.Name == "Uncle Joe"), rose = friends.Single(each => each.Name == "Rose"), pat = friends.Single(each => each.Name == "Pat");
-            Is("two PCs are one person", friends.Count == 3 && joe.Called == "Joey" && joe.Rounds("river-town").Sum(each => each.minutes) == 35 && joe.Codes == 2);
+            Friend joe = friends.Single(each => each.Name == "Uncle Max"), rose = friends.Single(each => each.Name == "Rose"), pat = friends.Single(each => each.Name == "Pat");
+            Is("two PCs are one person", friends.Count == 3 && joe.Called == "Maxi" && joe.Rounds("river-town").Sum(each => each.minutes) == 35 && joe.Codes == 2);
             Is("who may play what", joe.At("river-town", rules) == Friend.Door.In && joe.At("bell-game", rules) == Friend.Door.Out && joe.At("sea-game", rules) == Friend.Door.Open && rose.At("river-town", rules) == Friend.Door.Shut && !pat.May("river-town", rules) && pat.May("bell-game", rules));
             Is("each game shows who has to do with it", joe.Here("bell-game", rules) && !rose.Here("river-town", rules) && pat.Here("bell-game", rules) && !pat.Here("river-town", rules));
             Is("an older website knows no such list", Rules.Read("{\"people\":[]}") == null && Friend.All(Person.Read(sample), null).Count == 3 && pat.At("river-town", null) == Friend.Door.Open);
@@ -334,9 +334,7 @@ static class Checks
             Is("letters come from the list", Invite.Games.Count == 3 && Invite.Games['B'] == "bell-game");
             // the invite code of a private game: the examples from TOGETHER.md, which the games test against as well
             Func<string, byte[]> hex = text => Enumerable.Range(0, text.Length / 2).Select(at1 => Convert.ToByte(text.Substring(at1 * 2, 2), 16)).ToArray();
-            string folder = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-            while (!File.Exists(Path.Combine(folder, "TOGETHER.md"))) folder = Path.GetDirectoryName(folder);
-            string page = File.ReadAllText(Path.Combine(folder, "TOGETHER.md"));
+            string page = File.ReadAllText(Environment.GetEnvironmentVariable("TOGETHER")); // check.ps1 says where it is
             foreach (string line in new[] { "C 203.0.113.7 7777 0123456789 ACC-WDM-XBW-CY8-2C3-GMW-GV4", "B 198.51.100.23 7779 c0ffee4711 ABC-NEA-8AY-UMC-25Z-VDU-CN6", "P 192.0.2.200 50123 ffffffffff APC-B4T-Z63-BNR-CB9-EDG-G2H", "C 0.0.0.0 7777 5eed5eed5e AC2-222-222-CFF-A6H-M8D-4M2" })
             {
                 string[] one1 = line.Split(' ');

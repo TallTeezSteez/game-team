@@ -1,5 +1,6 @@
 # Tries to break the launcher, six parts side by side. About half a minute. check.ps1 <folder that doesn't exist yet> <the owner's folder Saved>
 param([Parameter(Mandatory)][string]$Folder,[Parameter(Mandatory)][string]$Built)
+$env:TOGETHER=(Resolve-Path (Join-Path (Split-Path $PSScriptRoot) 'TOGETHER.md')).Path
 $ErrorActionPreference='Stop' # a part that never started is no pass
 $checks=(Resolve-Path (Join-Path $Built 'Checks.exe')).Path
 New-Item -ItemType Directory $Folder -ErrorAction Stop | Out-Null
