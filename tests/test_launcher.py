@@ -327,6 +327,30 @@ if len(count.read_text()) == {turn}:
             servers = json.loads((self.home / "server/index.json").read_text(encoding="utf-8"))["games"]
             self.assertEqual((new, new), (self.listed("official")[0]["build"], servers[0]["build"]))
 
+    def test_an_interrupted_release_leaves_game_and_server_together_and_can_be_sent_again(self):
+        """The list for the servers, then the game's own, can't be written. A folder with the name of its first draft stands in the way."""
+        for more in ((), ("--service", "https://games.example.com", "--access", "locked")):
+            with self.subTest(more=more):
+                shutil.rmtree(self.root / "shared")
+                (self.root / "shared").mkdir()
+                for old in ("mine", "River Town"):
+                    shutil.rmtree(self.root / old, ignore_errors=True)
+                self.setup_(*more)
+                folder = self.game("River Town", multiplayer={"server": True, "most": 8, "reach": ["internet"]}, server={"exe": "Server.exe", "name": "Long Pond", "port": 7777, "asking": 7778})
+                (folder / "server").mkdir()
+                (folder / "server/Server.exe").write_bytes(b"server")
+                lists = [self.home / "server", self.home / ("library/official" if more else "official")]
+                out = lambda: [json.loads((one / "index.json").read_text(encoding="utf-8"))["games"][0]["build"] for one in lists]
+                send = lambda number, build, **wrong: self.run_("official", "done", "--number", number, "--build", build, "--server", "server", game=folder, **wrong)
+                send("1.0", BUILD)
+                for place in lists:
+                    (place / "index.part").mkdir()
+                    send("1.1", NEXT, wrong="run the same command once more")
+                    self.assertEqual([BUILD, BUILD], out())
+                    (place / "index.part").rmdir()
+                send("1.1", NEXT)
+                self.assertEqual([NEXT, NEXT], out())
+
     def test_nothing_private_goes_into_a_version(self):
         self.setup_()
         folder = self.game("River Town")

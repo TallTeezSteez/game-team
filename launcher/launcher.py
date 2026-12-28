@@ -190,8 +190,11 @@ class Home:
     def offer(self, index, title):
         self.folder.mkdir(parents=True, exist_ok=True)
         part = self.folder / "index.part"
-        write(part, index)
-        os.replace(part, self.folder / "index.json")
+        try:
+            write(part, index)
+            os.replace(part, self.folder / "index.json")
+        except OSError as wrong:
+            raise Wrong(f"Can't change {self.folder / 'index.json'}: {wrong.strerror}. When that works again, run the same command once more")
 
     def tidy(self, game):
         """Older versions go, except for the packs a newer one still takes pieces from."""
@@ -238,7 +241,7 @@ class Locked(Home):
         return f"{self.site}{folder}/{name}"
 
     def bring(self, made, game, build, title, notes):
-        if (self.folder / game / build).exists():
+        if any(one["id"] == game and one.get("build") == build for one in self.read()["games"]):  # one that never came out can be sent again
             raise SystemExit("That version is there already. Give this one another build name")
         super().bring(made, game, build, title, notes)
 
@@ -652,6 +655,25 @@ def for_servers(mine, game, build, folder):
     return {"id": game.id, "build": build, "files": place.address(game.id, build) + "/files.txt", "sha256": facts["sha256"]}
 
 
+@contextlib.contextmanager
+def together(mine, game, build, servers, place):
+    """The dedicated server's list changes first and goes back if the game doesn't come out after all. Neither gets ahead of the other."""
+    if not servers:
+        yield
+        return
+    old = Servers(mine).read()
+    Servers(mine).offer({**old, "games": [one for one in old["games"] if one["id"] != game.id] + [servers]}, "")
+    try:
+        yield
+    except BaseException:
+        out = False
+        with contextlib.suppress(BaseException):  # only the last word didn't arrive?
+            out = any(one["id"] == game.id and one.get("build") == build for one in place.read()["games"])
+        if not out:
+            Servers(mine).offer(old, "")
+        raise
+
+
 def bring(mine, options):
     options.folder = options.folder.resolve()
     need(options.folder.is_dir(), f"There is no folder {options.folder}. It takes the folder with the game's program in it, not a zip")
@@ -708,11 +730,9 @@ def bring(mine, options):
         fresh.update({key: now[key] for key in ("server", "price") if key in now})
         index["games"] = [one for one in index["games"] if one["id"] != game.id] + [fresh]
         index = listed(mine, place, index, entry)
-        place.offer(index, title)
+        with together(mine, game, build, servers, place):
+            place.offer(index, title)
         costs = next((one for one in index["games"] if one["id"] == game.id), {}).get("price", game.price)  # what the list says now, not what was meant
-        if servers:
-            index = Servers(mine).read()
-            Servers(mine).offer({**index, "games": [one for one in index["games"] if one["id"] != game.id] + [servers]}, "")
     place.tidy(game.id)
     if servers:
         Servers(mine).tidy(game.id)
