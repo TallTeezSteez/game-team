@@ -56,8 +56,10 @@ assert.deepEqual(pc[1],{name:'Gaming PC',main:false,says:'go',until:'2026-12-29T
 assert.deepEqual([pc[0].main,pc[0].seen,pc[0].jobs.length,pc[2].says,pc[2].chat],[true,undefined,0,'pause',''],'a stranger can’t speak for a PC, and an unclear word means pause');assert.deepEqual(parsePcs('nothing here',[]),[]);
 // The mark counts in any column of a row, on a second line, and beside a link.
 {
- const more=parseBoard(board.replace('| 2026-12-26 | Farm (#3) | main |','| 2026-12-26 | Farm (#3) | main |\n| 2026-12-26 | Spoiler | Local (private) |').replace('| Sound | Parked at aa2834f2 | - | b | c |','| Sound | Parked | - | b (spoiler) | c |').replace('1. New item','1. New item\n   with the twin (private)\n2. Other item').replace('it came first','see https://x.y/z(private)'));
- assert.deepEqual(more.done,[['Farm','2026-12-26',3],['Spoiler (private)','2026-12-26']]);assert.deepEqual(more.jobs.map(x=>x.secret),[false,true,false]);assert.deepEqual(more.next,['New item (private)','Other item']);
+ const more=parseBoard(board.replace('| 2026-12-26 | Farm (#3) | main |','| 2026-12-26 | Farm (#3) | main |\n| 2026-12-26 | Spoiler | Local (private) |').replace('| Sound | Parked at aa2834f2 | - | b | c |','| Sound | Parked | - | b (spoiler) | c |').replace('1. New item','1. New item\n   with the twin (private)\n2. Other item\n3. Third\n   - a point\n     - **( _spoiler_ )** #88\n4. Fourth\n\n   (<b>private</b>)\n5. Fifth\n\nSome (private) talk').replace('it came first','see https://x.y/z(private)'));
+ assert.deepEqual(more.done,[['Farm','2026-12-26',3],['Spoiler (private)','2026-12-26']]);assert.deepEqual(more.jobs.map(x=>x.secret),[false,true,false]);assert.deepEqual(more.next,['New item (private)','Other item','Third (private)','Fourth (private)','Fifth']);assert(more.quiet.includes(88));
+ for(const mark of ['  **(private)**','\t(*private*)','  `(private)`','  - ( Private )','(private)','  more\n\n  __(spoiler)__','  - [ ] Ask Sam (private)'])assert.equal(parseBoard(board.replace(/^- \[ \] Keep the barn.*$/m,x=>x+'\n'+mark)).asks[0].secret,true,mark);
+ assert.deepEqual(parseBoard(board).asks.map(x=>x.secret),[false,true,false]);assert.deepEqual(parseAsk('Red or blue? Answers: Red / Blue (private)').options,['Red','Blue','You pick']);
  assert.deepEqual(parseMilestones('| | Milestone | You can | Notes |\n|---|---|---|---|\n| 1 | One | Go | (private) |').map(x=>x.title),['One (private)']);assert.deepEqual(parseNews('Boots | Walk. | (spoiler)'),[['Boots (private)','Walk.']]);
 }
 const long='Word '.repeat(160);for(const x of [`${long}(spoiler)`,'Who did it ( private )?'])assert.equal(parseAsk(x).secret,true,'a mark still counts after a cut');assert(/\(private\)$/.test(plain(long+'(spoiler)')));
@@ -223,6 +225,13 @@ try{
  let onAir=JSON.stringify(await state('?stream=1'));assert(!/Closed as something else|Work for it/.test(onAir));assert(onAir.includes('Open work'));
  l1.board.jobs=[];l1.history.unshift(['Any name at all','2026-12-27']);put();onAir=JSON.stringify(await state('?stream=1'));assert(!onAir.includes('Any name at all'));assert(JSON.stringify(await state()).includes('Any name at all'));
  db.saveFeed(kept);
+ // Hidden in one project, also after it's gone: the commits of the others stay on stream. A hidden thing nobody can place still closes all of them.
+ const two=structuredClone(kept),other=db.projects().find(p=>p.id!=='one'&&p.stream!==false).id;two.projects.one.changes=[['Commit in one','2026-12-27T01:00:00Z',null,[]]];two.projects[other]={...two.projects[other],changes:[['Commit in two','2026-12-27T01:00:00Z',null,[]]]};
+ db.saveSettings({...db.settings(),hidden:[],where:{}});db.saveFeed(two);const onAirNow=async()=>JSON.stringify(await state('?stream=1')),both=await onAirNow();assert(both.includes('Commit in one')&&both.includes('Commit in two'));
+ const pull=(await state()).projects.find(p=>p.id==='one').pulls[0];assert(pull);assert.equal(await post('hide',{id:pull.id,hidden:true}),200);two.projects.one.pulls=[];db.saveFeed(two);
+ const later1=await onAirNow();assert(!later1.includes('Commit in one')&&later1.includes('Commit in two'));
+ db.saveSettings({...db.settings(),where:{}});assert(!(await onAirNow()).includes('Commit in two'));
+ assert.equal(await post('hide',{id:pull.id,hidden:false}),200);assert((await onAirNow()).includes('Commit in one'));db.saveFeed(kept);
  // A viewer gets the stream page only, with who built when, and can't write.
  const v={...h,'Tailscale-User-Login':'friend@example.com'},guest=await (await get('/api/state',v)).json();assert(guest.guest&&guest.stream);assert(guest.projects.some(p=>p.people?.Friend));assert(!/took the money|my own words|kraken|"links"|"repo"|"pcs"/.test(JSON.stringify(guest)));
  assert.equal(await post('answer',{id:asks[0].id,answer:'x'},v),403);
