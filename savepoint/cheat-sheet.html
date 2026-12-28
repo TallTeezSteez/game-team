@@ -49,7 +49,7 @@ nav a{flex:none;color:var(--dim);text-decoration:none;padding:13px 12px;font-wei
 nav a{padding-inline:10px}
 /* styles */
 #styles{background:var(--sheet)}#styles .stage{background:var(--bg)}#mixv{cursor:auto;touch-action:auto;user-select:auto;-webkit-user-select:auto}#mixn::first-letter{text-transform:uppercase}
-.tag.low{top:auto;bottom:12px;left:12px}.busy .tag.low{opacity:0}
+.tag.low{top:auto;bottom:12px;left:12px}#mixi{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pic.real{background-size:cover!important;background-position:center!important}.busy .tag.low{opacity:0}
 .facts{margin:0;display:grid;gap:8px}.facts div{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px}.facts dt{color:var(--dim)}.facts dd{margin:0}
 .tell{display:flex;gap:10px;align-items:center;padding:14px 18px}.tell p{flex:1;font-size:15px}.tell b{display:block;font-size:14px;color:var(--dim);font-weight:500}.tell button{flex:none}.now{margin:10px 0 0;max-width:90ch;color:var(--dim)}.now b{color:var(--ink);font-weight:600}
 .pics{display:grid;gap:10px;grid-template-columns:repeat(8,minmax(0,1fr))}.pics.six{grid-template-columns:repeat(6,minmax(0,1fr))}.pics button{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:start;font-size:15px;line-height:1.3}.pics span{padding:8px 10px}
@@ -126,14 +126,14 @@ table thead{display:none}table tr{display:grid;padding-block:10px;border-bottom:
 <p class="fine">These are small drawings of each idea made in your browser, not pictures from Unreal. In the game the same words do the same job, with far more detail.</p>
 </div></section>
 
-<section id="styles"><div class="wrap"><h2>Art styles, worlds and cameras</h2><p class="lead">The art style is how a game is drawn. The world is what's in it. Cyberpunk is a world, so it can be realistic, anime or pixel art. Pick one of each and see them together.</p>
-<div class="stage"><div><div class="view busy" id="mixv"><canvas id="mixc" role="img" aria-labelledby="mixn"></canvas><div class="tag low" id="mixn" aria-live="polite"></div></div>
+<section id="styles"><div class="wrap"><h2>Art styles, worlds and cameras</h2><p class="lead">The art style is how a game is drawn. The world is what's in it. Cyberpunk is a world, so it can be realistic, anime or pixel art. Pick one of each. The words to give your AI put all three together.</p>
+<div class="stage"><div><div class="view busy" id="mixv"><canvas id="mixc" role="img" aria-labelledby="mixn"></canvas><img id="mixi" alt="" hidden><div class="tag low" id="mixn" aria-live="polite"></div></div>
 <div class="tell"><p><b>What to tell your AI</b><span id="mixa"></span></p><button id="mixk">Copy</button><button id="mixr">Surprise me</button></div></div>
 <div class="info"><h3 id="mixt"></h3><p id="mixp"></p><dl class="facts" id="mixd"></dl></div></div>
 <h3 class="mini" id="h-s">Art style</h3><div class="pics six" id="mixsp" role="group" aria-labelledby="h-s"></div>
 <h3 class="mini" id="h-w">World</h3><div class="pics" id="mixwp" role="group" aria-labelledby="h-w"></div><p class="now" id="mixws"></p>
 <h3 class="mini" id="h-c">Camera</h3><div class="pics" id="mixcp" role="group" aria-labelledby="h-c"></div><p class="now" id="mixcs"></p>
-<p class="fine" style="margin-top:18px">Your browser draws these as quick sketches of the same little place, so you compare the style and nothing else. A real game has far more detail, most of all in the realistic styles. The games named are only there to picture it. Yours should look like yours.</p>
+<p class="fine" style="margin-top:18px"><span id="mixf">Your browser draws these as quick sketches of the same little place. A real game has far more detail.</span> The games named are only there to picture it. Yours should look like yours.</p>
 </div></section>
 
 <section id="types"><div class="wrap"><h2>Kinds of games</h2><p class="lead">Most games mix two or three of these. Pick one as the main one, and let it win when they pull in different directions. Open one to see what makes it good and what to build first.</p>
@@ -1116,13 +1116,22 @@ const KND=[
 ['MMO','Together','Live in one world with thousands','Belonging','A town that feels alive with 50 people','Servers and new content, forever','World of Warcraft, Final Fantasy XIV','third','Huge']];
 const GRP={Action:'Action',Explore:'Explore and story',Build:'Build and run things',Think:'Think',Together:'With other people'};
 const SIZ={Small:'Small. A good first game.',Medium:'Medium. Fine if you keep it short.',Big:'Big. Start with one small slice.',Huge:'Huge. Big studios need years, so build one tiny piece of it.'};
-let mixS=0,mixW=0,mixV=2,mixJob=0,mixGL=null,mixOn=false;const mixP=new Map(),mixC=$('mixc'),mixVw=$('mixv');
+let mixS=0,mixW=0,mixV=2,mixJob=0,mixGL=null,mixOn=false,mixL='s',mixArt=false;const mixP=new Map(),mixC=$('mixc'),mixVw=$('mixv');
 const mixName=()=>`${STY[mixS][1]}, ${WLD[mixW][0].toLowerCase()}, ${CAM[mixV][1].toLowerCase()}`;
 const mixAsk=()=>`Show me how this game could look as ${STY[mixS][7]}. Set it in ${WLD[mixW][3]}, seen in ${CAM[mixV][6]}. Build one small test scene first, and change nothing in the real game until I say go.`;
 function mixProg(k,src){if(mixP.has(k))return mixP.get(k);const g=mixGL,mk=(t,x)=>{const o=g.createShader(t);g.shaderSource(o,x);g.compileShader(o);return o},p=g.createProgram();
  g.attachShader(p,mk(g.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));g.attachShader(p,mk(g.FRAGMENT_SHADER,src));g.bindAttribLocation(p,0,'p');g.linkProgram(p);mixP.set(k,p);if(mixP.size>14){const o=mixP.keys().next().value;g.deleteProgram(mixP.get(o));mixP.delete(o)}return p}
+/* Pictures are optional: art/style-<key>.webp, art/world-<number>.webp and art/cam-<key>.webp beside this page. Without one, the browser draws a sketch. */
+const mixFile=(k,i)=>'art/'+(k==='s'?'style-'+STY[i][0]:k==='w'?(i?'world-'+i:'style-photo'):CAM[i][0]==='third'?'style-photo':'cam-'+CAM[i][0])+'.webp';
+const mixLoad=u=>new Promise(ok=>{const i=new Image();i.onload=()=>ok(true);i.onerror=()=>ok(false);i.src=u});
+const mixHas=new Set(),mixNow=()=>mixL==='s'?mixS:mixL==='w'?mixW:mixV;
+async function mixPics(){if(!await mixLoad(mixFile('s',0)))return;mixArt=true;
+ $('mixf').textContent='The pictures were made with AI (elevenlabs.io) to show what a finished game can look like. The big one shows what you picked last.';
+ await Promise.all([['s','mixsp',STY],['w','mixwp',WLD],['c','mixcp',CAM]].flatMap(([k,id,l])=>l.map(async(x,i)=>{const u=mixFile(k,i);if(!await mixLoad(u))return;mixHas.add(k+i);const p=$(id).children[i].firstChild;p.style.backgroundImage=`url(${u})`;p.classList.add('real');if(k===mixL&&i===mixNow())mixDraw()})))}
 function mixFail(t){mixVw.classList.remove('busy');$('mixn').textContent=t||'This browser can\'t draw the 3D picture'}
-function mixDraw(){if(!mixOn)return;const me=++mixJob;if(mixGL===null){const c=document.createElement('canvas');mixGL=c.getContext('webgl',{preserveDrawingBuffer:true,antialias:false})||false;const g=mixGL;if(g){g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.par=g.getExtension('KHR_parallel_shader_compile')}}
+function mixDraw(){if(!mixOn)return;const me=++mixJob,has=mixHas.has(mixL+mixNow()),im=$('mixi');im.hidden=!has;
+ if(has){im.src=mixFile(mixL,mixNow());$('mixn').textContent=mixL==='s'?STY[mixS][1]:mixL==='w'?WLD[mixW][0]:CAM[mixV][1];mixVw.classList.remove('busy');return}
+ $('mixn').textContent=mixName()+(mixArt?' (quick sketch)':'');if(mixGL===null){const c=document.createElement('canvas');mixGL=c.getContext('webgl',{preserveDrawingBuffer:true,antialias:false})||false;const g=mixGL;if(g){g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.par=g.getExtension('KHR_parallel_shader_compile')}}
  const g=mixGL;if(!g)return mixFail();const st=STY[mixS][0],v=MV[CAM[mixV][0]],lo=MS[st][4];mixVw.classList.add('busy');
  setTimeout(()=>{if(me!==mixJob)return;const p=mixProg(st+mixW,MF(st,mixW));
  const go=()=>{if(me!==mixJob)return;if(g.par&&!g.getProgramParameter(p,g.par.COMPLETION_STATUS_KHR))return setTimeout(go,40);if(!g.getProgramParameter(p,g.LINK_STATUS)){for(const o of g.getAttachedShaders(p)||[])console.error(g.getShaderInfoLog(o));return mixFail('This one can\'t be drawn on this device')}
@@ -1138,17 +1147,17 @@ function mixShow(){const s=STY[mixS],w=WLD[mixW],c=CAM[mixV];$('mixn').textConte
 const pics=(id,l,n,cols,name)=>{const rows=Math.ceil(l.length/cols);$(id).innerHTML=l.map((x,i)=>`<button data-i="${i}"><i class="pic ${n}" style="background-size:${cols*100}% ${rows*100}%;background-position:${i%cols/(cols-1)*100}% ${Math.floor(i/cols)/(rows-1)*100}%"></i><span>${name(x)}</span></button>`).join('')};
 pics('mixsp',STY,'ps',6,x=>x[1]);pics('mixwp',WLD,'pw',4,x=>x[0]);pics('mixcp',CAM,'pv',4,x=>x[1]);
 const mixPick=(id,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;f(+b.dataset.i);mixShow();if(mixVw.getBoundingClientRect().bottom<130)$('styles').scrollIntoView({block:'start'})});
-mixPick('mixsp',i=>mixS=i);mixPick('mixwp',i=>mixW=i);mixPick('mixcp',i=>mixV=i);
-$('mixr').onclick=()=>{const o=mixName(),r=l=>Math.floor(Math.random()*l.length);do{mixS=r(STY);mixW=r(WLD);mixV=r(CAM)}while(mixName()===o);mixShow()};
+mixPick('mixsp',i=>{mixS=i;mixL='s'});mixPick('mixwp',i=>{mixW=i;mixL='w'});mixPick('mixcp',i=>{mixV=i;mixL='c'});
+$('mixr').onclick=()=>{const o=mixName(),r=l=>Math.floor(Math.random()*l.length);do{mixS=r(STY);mixW=r(WLD);mixV=r(CAM);mixL='s'}while(mixName()===o);mixShow()};
 const copyBtn=(b,f)=>b.onclick=async()=>{const t=b.textContent;try{await navigator.clipboard.writeText(f());b.textContent='Copied'}catch{b.textContent='Select the text to copy it'}setTimeout(()=>b.textContent=t,1800)};
-copyBtn($('mixk'),mixAsk);mixShow();
-new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){o.disconnect();mixOn=true;mixDraw()}},{rootMargin:'300px'}).observe(mixVw);
+copyBtn($('mixk'),mixAsk);mixShow();const mixReady=mixPics();
+new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){o.disconnect();mixReady.then(()=>{mixOn=true;mixDraw()})}},{rootMargin:'300px'}).observe(mixVw);
 let mixw=mixVw.clientWidth,mixt;new ResizeObserver(()=>{if(Math.abs(mixVw.clientWidth-mixw)<40)return;mixw=mixVw.clientWidth;clearTimeout(mixt);mixt=setTimeout(mixDraw,250)}).observe(mixVw);
 /* ---------- kinds of games ---------- */
 function kinds(g){$('kg').innerHTML=['All',...Object.keys(GRP)].map(k=>`<button data-g="${k}" aria-pressed="${k===g}">${GRP[k]||'All'}</button>`).join('');
  $('kl').innerHTML=KND.map((k,i)=>[k,i]).filter(([k])=>g==='All'||k[1]===g).map(([k,i])=>`<details><summary>${k[0]}<span>${k[2]}</span></summary><dl class="facts">${row('Must feel great',k[3])}${row('Build this first',k[4])}${row('Common trap',k[5])}${row('Known from',k[6])}${row('Size',SIZ[k[8]])}</dl><button data-k="${i}">See ${CAM.find(c=>c[0]===k[7])[1].toLowerCase()}, its usual camera</button></details>`).join('')}
 kinds('All');$('kg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){kinds(b.dataset.g);document.querySelector(`#kg [data-g="${b.dataset.g}"]`).focus({preventScroll:true})}});
-$('kl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mixV=CAM.findIndex(c=>c[0]===KND[b.dataset.k][7]);mixShow();$('styles').scrollIntoView({block:'start'})});
+$('kl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mixV=CAM.findIndex(c=>c[0]===KND[b.dataset.k][7]);mixL='c';mixShow();$('styles').scrollIntoView({block:'start'})});
 copyBtn($('kk'),()=>$('ka').textContent);
 /* ---------- moving demos ---------- */
 const C={i:'#f3f1f8',d:'#b3b4c1',a:'#bca5ff',g:'#76dfba',b:'#8cbeff',o:'#ffcf8e',r:'#ff9d94',l:'#343844'};
