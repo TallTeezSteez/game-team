@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The owner's computers: which ones build, which one he's using, and what each can do. As many as he has.
+"""The owner's computers: which ones build, which one they're using, and what each can do. As many as they have.
 
     .team/run.cmd pcs.py                          show them all
     .team/run.cmd pcs.py --add "Gaming PC"        put this PC on the list, or refresh what it can do. The first is the main one
     .team/run.cmd pcs.py --pause                  the owner needs this PC. Add a name for another one: --pause "Gaming PC"
-    .team/run.cmd pcs.py --go --until 05:00       it may build, until then. Without --until: until he says pause
+    .team/run.cmd pcs.py --go --until 05:00       it may build, until then. Without --until: until they say pause
     .team/run.cmd pcs.py --off "Old PC"           not for building at all
     .team/run.cmd pcs.py --stay                   keep saying "this PC is on" while the window is open
 
@@ -121,7 +121,7 @@ def find(text, name):
 
 
 def order(says, moment=None):
-    """(go, pause or off, when it ends or None). Anything unclear means pause: it's his PC."""
+    """(go, pause or off, when it ends or None). Anything unclear means pause: it's their PC."""
     says = says.strip()
     if says in ("go", "pause", "off"):
         return says, None
