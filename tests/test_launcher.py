@@ -35,7 +35,7 @@ Path(out).mkdir()
 data = b"".join(one.read_bytes() for one in files)
 (Path(out) / "pack-1.bin").write_bytes(data)
 text = f"river 1\\nbuild {build}\\npack {base}/pack-1.bin\\n" + "".join(f"file {one.stat().st_size} - {one.relative_to(stage).as_posix()}\\n" for one in files) + "end\\n"
-(Path(out) / "files.txt").write_text(text)
+(Path(out) / "files.txt").write_bytes(text.encode())
 print(json.dumps({"sha256": hashlib.sha256(text.encode()).hexdigest(), "size": len(data), "download": len(data), "fresh": len(data)}))
 '''
 CPP = r'''#include "LauncherLink.h"
