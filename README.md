@@ -52,7 +52,7 @@ Not in a game at all? Then he's asking about the team or changing it. Read `AGEN
 | `/team-swarm`, or "swarm it" | 8 agents at once, 12 at most, on jobs that don't touch each other. Good for using up the week |
 | "Start a sub-lead chat on the gaming PC until 5" | On a linked PC it works through the marked jobs |
 | "Wrap up, I need my PC" | It aims to stop within ten minutes and warns me if work is still on that PC only |
-| `/team-cleanup` | A list of junk on the PC. Nothing is deleted until I pick |
+| `/team-cleanup` | A list of junk on the PC: old builds, tests, logs, copies. Nothing is deleted until I pick |
 
 In Codex, say the same things in plain words.
 
@@ -124,9 +124,13 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 
 **[It keeps getting better](team/skills/team-improve/SKILL.md):** snags are written down when they happen, a free script counts what piles up, and once a week the team suggests three changes at most.
 
+**[Your settings](team/shared/my-team.md):** five questions at setup, one page to change later. Each game gets its own look, unless you want your style in all of them.
+
+**[A building log and a clean-up](team/shared/builds.md):** scripts write down what was slow or failed, and old builds, tests and logs go when you say so.
+
 **[Windows, Mac and Linux](team/shared/platforms.md):** pick one, two or all three at setup.
 
-**Every game stays its own.** The team shares how we work, never a look, a story or rules.
+**Every game stays its own.** The team shares how we work, never a story or rules. The look is shared only if you pick a house style.
 
 ## What changed in 1.11
 

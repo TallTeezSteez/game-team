@@ -79,13 +79,13 @@ def walk(root):
             yield Path(folder, name)
 
 
-def removable(root):
+def removable(root, days=7):
     caches = [root / "Intermediate", root / "DerivedDataCache"]
     if (root / "Plugins").is_dir():
         caches += [p for p in (root / "Plugins").rglob("Intermediate") if p.is_dir()]
     return {
-        "logs": older(root / "Saved" / "Logs", 7),
-        "crashes": older(root / "Saved" / "Crashes", 14),
+        "logs": older(root / "Saved" / "Logs", days),
+        "crashes": older(root / "Saved" / "Crashes", max(14, days)),
         "pycache": sorted({p.parent for p in walk(root) if p.parent.name == "__pycache__"}),
         "build-cache": [p for p in caches if p.is_dir() and not is_link(p)],
     }
@@ -163,6 +163,15 @@ def saved_piles(root):
              f"{time.strftime('%Y-%m-%d', time.localtime(p.stat().st_mtime))}") for n, p in found]
 
 
+def shared_caches():
+    """What Unreal keeps for all games together, outside every game folder. Windows only: that's where it piles up."""
+    local, roaming = os.environ.get("LOCALAPPDATA"), os.environ.get("APPDATA")
+    spots = [(local, "UnrealEngine/Common/DerivedDataCache", "Unreal's cache for all games. Made again, but slowly"),
+             (local, "UnrealEngine/Common/Zen/Data", "Unreal's newer cache for all games. Made again, but slowly"),
+             (roaming, "Unreal Engine/AutomationTool/Logs", "Logs of every packaging run")]
+    return [(size(Path(base, rel)), f"{Path(base, rel)}: {text}") for base, rel, text in spots if base and Path(base, rel).is_dir()]
+
+
 def report(root):
     print(f"Looking in {root}. Nothing is changed.\n\nSAFE TO REMOVE (by name, with --remove)")
     for name, paths in removable(root).items():
@@ -174,7 +183,7 @@ def report(root):
             (size(root / "Backups"), "Backups: old full copies of the project"),
             (sum(p.stat().st_size for p in files if p.suffix in (".blend1", ".blend2")), "Blender's older saves (.blend1)"),
             (sum(p.stat().st_size for p in files if p.name.startswith("TMP_")), "Temporary test files (TMP_...)")]
-    shown = [item for item in look + saved_piles(root) if item[0]]
+    shown = [item for item in look + saved_piles(root) + shared_caches() if item[0]]
     for number, text in sorted(shown, reverse=True):
         print(f"  {nice(number):>8}  {text}")
     copies = work_copies(root)
@@ -194,6 +203,7 @@ def report(root):
             print(f"  {nice(number):>8}  {path.relative_to(root)}")
 
     tracked = [n for n in git(root, "ls-files", "-z").split("\0") if n]
+    print("\nOld builds, test runs and logs in all work copies together: run tidy.py")
     print("\nSIZE CHECK")
     print(f"  {nice(sum(real_size(root / n) for n in tracked)):>8}  the project itself ({len(tracked)} files)")
     common = git(root, "rev-parse", "--git-common-dir").strip()

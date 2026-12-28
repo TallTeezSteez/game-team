@@ -8,7 +8,7 @@ description: Look back at how the building went and make the team itself better,
 It improves **how we work, never what a game is**. Style, story, rules, look and sound belong to each game and stay out.
 
 ## Look back (about 15 minutes, one agent)
-1. Run `.team/run.cmd pulse.py`, then `usage.py --chats` on each PC that built. Read `.team/lessons.md`, the new rows in `.team/scoreboard.md`, and the send-backs in the last merged batches. Don't read whole threads.
+1. Run `.team/run.cmd pulse.py` on each PC that built (it reads that PC's building log too), then `usage.py --chats`. Read `.team/lessons.md`, the new rows in `.team/scoreboard.md`, and the send-backs in the last merged batches. Don't read whole threads.
 2. Sort what you find: **snag** (came back, broke, collided), **waste** (done twice, waiting, too much reading, a strong model on simple work), **gap** (no rule, tool or role for it), **worked well** (keep it).
 3. Look for the cause in the files or logs. A number is a hint. Say "likely" when you couldn't check it.
 4. Pick **three at most**, the ones that cost the most. For each: what happened with its proof, the smallest change, what should get better, and how we'll see that. "Nothing worth changing" is a good answer.

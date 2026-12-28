@@ -63,7 +63,20 @@ Making an Unreal game? Install Unreal Engine from the Epic Games Launcher, and B
 ### 4. Put the team in
 Open your AI app in your game's folder and paste this repo's link with "use this team". It shows you what it will add before it does.
 
-### 5. Say hello
+### 5. Answer five questions
+Your AI asks these, with a suggestion for each. "You pick" is a fine answer.
+
+| Question | You can say |
+|---|---|
+| Should your games look alike? | **Each its own** (normal), **my house style** in all of them, or **ask me** each time |
+| Where do projects live? | **Keep my folders**, or **one tidy Developer folder** with Games, Apps, Websites, Tools and so on |
+| How should it talk to you? | **Short**, **teach me** the words as we go, or **everything** |
+| What may it decide alone? | **Small things**, **most things**, or **ask me everything** |
+| May old builds and logs go by themselves? | **Show me the list first** (normal), or **yes** |
+
+The answers are on one page in your game, `.team/my-team.md`. Say "change my settings" whenever you like.
+
+### 6. Say hello
 Start a new chat in the game and type `/team` in Claude, or "You're the Lead, read AGENTS.md" in Codex. Then tell it your idea in your own words.
 
 ## Good to know

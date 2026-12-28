@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import ask_local  # noqa: E402
+import my_team  # noqa: E402
 import usage  # noqa: E402
 from cleanup import git, nice, unreal_open  # noqa: E402
 
@@ -145,6 +146,11 @@ def checks(root):
     state = unreal_open()
     yield ("LOOK", "Couldn't check whether Unreal is open") if state is None else \
         ("OK", "Unreal is open, so the local model stays off" if state else "Unreal is closed, so the local model may run")
+    synced = next((part for part in root.parts if re.match(r"(?i)(onedrive|dropbox|google ?drive|my drive|icloud)", part)), None)
+    if synced:
+        yield "LOOK", f"The game is inside {synced}. Two programs syncing the same files can break it (.team/folders.md)"
+    for problem in my_team.read(root)[1]:
+        yield "LOOK", f".team/my-team.md: {problem}"
     free = shutil.disk_usage(root).free
     yield ("OK" if free > 100e9 else "LOOK"), f"{nice(free)} free on this drive"
 

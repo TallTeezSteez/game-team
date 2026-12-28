@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TEAM = HERE / "team"
 MANIFEST = ".team/manifest.json"
-SEEDS = (".team/my-words.md", ".team/tools.md", ".team/scoreboard.md", ".team/lessons.md", "t3.json")  # made once, then they're the game's
+SEEDS = (".team/my-words.md", ".team/tools.md", ".team/scoreboard.md", ".team/lessons.md", ".team/my-team.md", "t3.json")  # made once, then they're the game's
 STARTER = HERE / "starter"
 RENAME = {"gitignore.txt": ".gitignore", "gitattributes.txt": ".gitattributes"}
 BEGIN = "<!-- game-team:begin -->"

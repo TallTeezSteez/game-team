@@ -1,0 +1,17 @@
+# My team settings
+
+How the owner wants the team to work in this game. Change a word under "Yours", or tell your AI what you want different. Team updates never touch this file. `.team/run.cmd my_team.py` shows it and says when a value isn't understood.
+
+| Setting | Yours | You can pick | What it does |
+|---|---|---|---|
+| Look across games | its own | its own, house style, ask me | "Its own": this game gets a look none of your others have. "House style": it shares your look on purpose. Story, map and rules are always this game's own |
+| House style page | none | a page or link | The style page your games share, like the `docs/style.md` of the game you like best |
+| Answers | short | short, teach me, full | "Teach me" explains each game-dev word and why it's done that way |
+| Decide for me | small things | small things, most things, ask me everything | What the team decides by itself and tells you afterwards. "Ask first" in `.team/rules.md` always holds |
+| Jobs at once | 3 | 1 to 3 | A swarm is separate: you ask for it each time |
+| Folders | keep mine | keep mine, developer folder | One tidy place for all your projects (`.team/folders.md`) |
+| Clean up by itself | list only | list only, yes | "Yes": each sent build clears the old ones, old test runs and old logs, in every work copy on that PC |
+| Builds kept | 2 | 2 to 20 | The newest ones. Checked, held and running builds stay as well |
+| Test runs kept, days | 3 | 1 to 60 | Pictures and logs of tests. With a `keep.txt` at least 14 |
+| Unreal logs kept, days | 7 | 1 to 90 | Unreal's own logs. Crash reports stay at least 14 |
+| Building log kept, days | 30 | 7 to 365 | The small log the team learns from (`.team/routines.md`) |

@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import board  # noqa: E402
+import worklog  # noqa: E402
 from cleanup import git  # noqa: E402
 
 BATCH = 5  # jobs in play before the full check is due (.team/builds.md)
@@ -89,6 +90,7 @@ def report(root, days, page):
     yield "OK", f"Scoreboard: {jobs} jobs, {back} sent back at least once"
     if unknown:
         yield "LOOK", f"{unknown} of them have no usage number, so nobody can say what was cheap"
+    yield from worklog.summary(root, days)
     snags = [line for line in lines_of(root / ".team/lessons.md") if line.startswith("| 20")]
     yield "OK", f"{len(snags)} snags written down in .team/lessons.md"
 

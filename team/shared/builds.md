@@ -35,13 +35,14 @@ Code, approved art and the board. Pushing those is free. What runs out is the bi
 - **Big art files** are committed once per finished step, not per try.
 
 ## A new build clears the old ones
-Every build leaves gigabytes behind, so cleaning up is part of sending one, not a job for later. After a build is sent, the quick command goes through every work copy of the game on the build PC and removes:
-- **Builds and their zips**, except the newest two, the newest checked one, any that's running, any the open parts of the board name, and any whose `keep.txt` still counts. A copy where a test is running is left for next time. Can't read the board? Every build stays.
-- **Test runs** older than three days, or 14 with a `keep.txt`. Put proof a pull request still needs in there.
-- **Old logs and crash reports**, with `.team/run.cmd cleanup.py --remove logs crashes pycache`.
+Every build leaves gigabytes behind. `.team/run.cmd tidy.py` lists what's old in **every work copy** of the game on this PC, and `--do` clears it. With "Clean up by itself: yes" in `.team/my-team.md` it runs after each build sent with `share_build.py`, also when the game's own quick command sends through it. Until then show the owner the list once and ask.
+- **It clears:** builds and their zips beyond the newest two, test runs older than three days, and Unreal logs and crash reports. The numbers are in `.team/my-team.md`.
+- **It keeps:** the newest checked build (put a `verified.txt` in it), any that's running or that the open parts of the board name, any whose `keep.txt` still counts, and test runs with a `keep.txt` for 14 days. Put proof a pull request still needs in there. Can't read the board? Every build stays.
+- **It only sees** builds in a `Builds`, `Releases` or `Friends` folder in `Saved/`, named like `20260131-154500-abc1234`, their zips in `Delivery`, and tests in `Runs`. A game that names them otherwise changes that with its next build change.
+- **A game with its own clean-up** keeps it and leaves this one on "list only", until the list shows that nothing it needs would go. Old builds it must always keep get a `keep.txt` with `always`.
 
 **A `keep.txt` has to end by itself.** It counts until the build's own change is in `play`, or in the main version if the note starts with `batch`. Only `always` holds for good. The script asks Git about the commit, never the note: a note with a job that stays open once kept 94 GB. Don't mark every build. The newest two stay anyway.
 
-The home folder keeps two builds, the launcher one older one. The owner asked for this, so it needs no further yes. A game without it gets it with its next build change.
+The home folder keeps two builds, the launcher one older one.
 
 **Work copies:** remove only your own after verifying its work is in main, the copy is clean and no one is using it. Check ignored files too, including `Saved/`, and preserve needed work and proof first. Use `git worktree remove <path>`, never `--force`.

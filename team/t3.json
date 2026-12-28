@@ -6,6 +6,9 @@
     {"name": "Check my branch", "command": ".\\.team\\run.cmd precheck.py", "icon": "lint"},
     {"name": "Usage left", "command": ".\\.team\\run.cmd usage.py", "icon": "debug"},
     {"name": "Clean-up list", "command": ".\\.team\\run.cmd cleanup.py", "icon": "configure"},
+    {"name": "Old builds list", "command": ".\\.team\\run.cmd tidy.py", "icon": "configure"},
+    {"name": "Building log", "command": ".\\.team\\run.cmd worklog.py", "icon": "debug"},
+    {"name": "My settings", "command": ".\\.team\\run.cmd my_team.py", "icon": "configure"},
     {"name": "Team check", "command": ".\\.team\\run.cmd check_setup.py", "icon": "test"}
   ]
 }
