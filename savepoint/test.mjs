@@ -76,7 +76,7 @@ const calls=[],remote=async(url,o)=>{
 const saved=[],opts={zone:'America/Denver',owner:'Somebody',savePicture:n=>saved.push(n)};
 const first=structuredClone(shipped.feed);delete first.projects.one.people;first.projects.one.activity='2026-12-18T00:00:00Z';first.projects.one.saved='';first.projects.one.history=[['Goat fence','2026-12-19'],['Hidden cellar (spoiler)','2026-12-18']];
 const one=await readAll(shipped.projects,first,'t',opts,remote),bell=one.projects.one;
-assert(bell.ok);assert.equal(bell.board.issue,7);assert.deepEqual(bell.changes,[['A bridge','2026-12-26T01:00:00Z',9]]);
+assert(bell.ok);assert.equal(bell.board.issue,7);assert.deepEqual(bell.changes,[['A bridge','2026-12-26T01:00:00Z',9,[9]]]);
 assert.deepEqual(bell.history,[['Farm','2026-12-26',3],['Old well','2026-12-21',5],['Goat fence','2026-12-19'],['Hidden cellar (spoiler)','2026-12-18']],'finished work only grows');
 assert.deepEqual(bell.people,{Somebody:['2026-12-26'],Friend:['2026-12-20','2026-12-24']},'days follow the owner’s time zone');assert.equal(bell.activity,'2026-12-27T05:00:00Z');assert.deepEqual(bell.pulls.map(x=>x.number),[12]);assert(bell.board.asks[0].since);
 assert.deepEqual(saved,['one-aaaaaaaaaaaa.jpg']);assert.equal(bell.problems.milestones,'access');assert.equal(bell.milestones.length,shipped.feed.projects.one.milestones.length);
@@ -97,7 +97,34 @@ assert.deepEqual((await readAll([shipped.projects.find(p=>p.id==='one')],one,'t'
 // A copy from before finished pull requests had a number is read again, without a push.
 {
  const p=shipped.projects.find(p=>p.id==='one'),old=structuredClone(one);Object.assign(old.projects.one,{complete:true,changes:[['A bridge','2026-12-26T01:00:00Z']]});delete old.projects.one.made;
- assert.deepEqual((await readAll([p],old,'t',opts,remote)).projects.one.changes,[['A bridge','2026-12-26T01:00:00Z',9]]);
+ assert.deepEqual((await readAll([p],old,'t',opts,remote)).projects.one.changes,[['A bridge','2026-12-26T01:00:00Z',9,[9]]]);
+}
+// A mark counts wherever the board has it: on a finished row or in any other line with the number. Its issue, pull requests and commits follow it.
+{
+ const p=shipped.projects.find(p=>p.id==='one'),fresh=()=>({projects:{one:{}}}),done='| 2026-12-26 | Farm (#3) | main |';
+ const body=board.replace(done,done+'\n| 2026-12-25 | The twin lives (private) (#40) | main |').replace('- Save game','- Save game\n- #41 is a surprise (spoiler)');
+ const hush=(pulls,commits=[])=>async(url,o)=>{
+  if(url.endsWith('/issues/7'))return Response.json({state:'open',title:'BOARD | Game',number:7,body});
+  if(url.includes('/issues?state=closed'))return Response.json([[40,'Twin story'],[41,'Party scene'],[42,'Fence']].map(([number,title])=>({number,title,closed_at:'2026-12-26T09:00:00Z',state_reason:'completed'})));
+  if(url.includes('/issues?state=open'))return Response.json([{state:'open',title:'BOARD | Game',number:7,body}]);
+  if(url.includes('/pulls?state=open'))return Response.json([{number:50,title:'Twin model',body:'Closes #40'},{number:51,title:'Lamp',body:'See #40'}]);
+  if(url.includes('/pulls?state=closed'))return Response.json(pulls);if(url.includes('/commits?'))return Response.json(commits.map(message=>({parents:[1],commit:{message,committer:{date:'2026-12-26T01:00:00Z'}}})));
+  return remote(url,o)};
+ const got=(await readAll([p],fresh(),'t',opts,hush([],['Twin voice (#60)\n\nFixes #40','Barn door (#61)']))).projects.one,marked=(l,t)=>/\(private\)$|\(spoiler\)$/.test(l.find(x=>(x.title||x[0]).startsWith(t))?.title||l.find(x=>(x.title||x[0]).startsWith(t))?.[0]);
+ for(const [list,secret,open] of [[got.history,['Twin story','Party scene'],['Fence']],[got.pulls,['Twin model'],['Lamp']],[got.changes,['Twin voice'],['Barn door']]]){for(const x of secret)assert(marked(list,x),x);for(const x of open)assert(!marked(list,x),x)}
+ assert.deepEqual(got.changes.map(x=>x[2]).sort(),[60,61],'a commit left by a pull request keeps its number');
+ // Twenty closed without a merge, newest first, and the merged one after them: still found, no commits needed.
+ const many=[...Array.from({length:20},(_,i)=>({number:100+i,title:'Dropped '+i,merged_at:null})),{number:60,title:'Twin voice',body:'Fixes #40',merged_at:'2026-12-20T01:00:00Z'}];
+ const real=(await readAll([p],fresh(),'t',opts,hush(many,['Twin voice (#60)']))).projects.one;assert.deepEqual(real.changes.map(x=>[x[0],x[2]]),[['Twin voice (private)',60]]);
+}
+// More finished issues than one look reads: the next looks go on where the last one stopped, and none is left out.
+{
+ const p=shipped.projects.find(p=>p.id==='one'),all=Array.from({length:1250},(_,i)=>({number:2000+i,title:'Job number '+i,closed_at:'2026-01-02T09:00:00Z',state_reason:'completed'}));let asked=0;
+ const big=async(url,o)=>{if(!url.includes('/issues?state=closed'))return remote(url,o);asked++;const page=+url.match(/&page=(\d+)/)[1];return Response.json(url.includes('since=')?[]:all.slice(page*100-100,page*100))};
+ const feed={projects:{one:{}}},count=()=>new Set(feed.projects.one.history.filter(x=>x[2]>=2000).map(x=>x[2])).size;
+ feed.projects.one=(await readAll([p],feed,'t',opts,big)).projects.one;assert.equal(count(),1000);assert(feed.projects.one.back);
+ feed.projects.one=(await readAll([p],feed,'t',opts,big)).projects.one;assert.equal(count(),1250);assert.equal(feed.projects.one.back,0);
+ asked=0;await readAll([p],feed,'t',opts,big);assert.equal(asked,1,'then it only asks for what is new');
 }
 // The first key goes in before the first project.
 const hub=ok=>async u=>u.endsWith('/user')&&ok?Response.json({login:'Somebody'}):new Response('{}',{status:401}),nobody={projects:{}};
@@ -177,6 +204,12 @@ try{
  m1.board.jobs.splice(-2,2,{title:'Second name',issue:88,state:'open'},{title:'Now with a name',issue:89,state:'open'});m1.board.asks.splice(-1,1,{title:'New question?',detail:'',options:['You pick']});db.saveFeed(more);
  const hush=JSON.stringify(await state('?stream=1'));for(const x of ['Second name','Now with a name','New question','Uncheckable'])assert(!hush.includes(x),'on stream: '+x);
  const own3=(await state()).projects.find(p=>p.id==='one').board.jobs.find(x=>x.title==='Second name');assert(own3.hidden);assert.equal(await post('hide',{id:own3.id,hidden:false}),200);assert(JSON.stringify(await state('?stream=1')).includes('Second name'),'and the owner can show it');
+ // A hidden job gets its issue later, and is finished under another name. One that never had an issue leaves the board.
+ const late=structuredClone(kept),l1=late.projects.one,put=()=>db.saveFeed(late);l1.board.jobs=[{title:'Bare name',state:'open'},{title:'Never numbered',state:'open'}];put();
+ for(const x of (await state()).projects.find(p=>p.id==='one').board.jobs)assert.equal(await post('hide',{id:x.id,hidden:true}),200);
+ l1.board.jobs[0].issue=91;put();l1.board.jobs.splice(0,1);l1.history.unshift(['Closed as something else','2026-12-27',91]);l1.pulls=[{number:92,title:'Work for it',refs:[91]},{number:93,title:'Open work',refs:[93]}];put();
+ let onAir=JSON.stringify(await state('?stream=1'));assert(!/Closed as something else|Work for it/.test(onAir));assert(onAir.includes('Open work'));
+ l1.board.jobs=[];l1.history.unshift(['Any name at all','2026-12-27']);put();onAir=JSON.stringify(await state('?stream=1'));assert(!onAir.includes('Any name at all'));assert(JSON.stringify(await state()).includes('Any name at all'));
  db.saveFeed(kept);
  // A viewer gets the stream page only, with who built when, and can't write.
  const v={...h,'Tailscale-User-Login':'friend@example.com'},guest=await (await get('/api/state',v)).json();assert(guest.guest&&guest.stream);assert(guest.projects.some(p=>p.people?.Friend));assert(!/took the money|my own words|kraken|"links"|"repo"|"pcs"/.test(JSON.stringify(guest)));

@@ -246,6 +246,36 @@ class PCs(WithHub):
         with away():
             self.assertFalse(self.build()[0])
 
+    def test_whoever_reads_a_pause_goes_by_it(self):
+        """The owner pauses this PC from another one. Only the list was looked at here since, then GitHub is away."""
+        away = lambda: mock.patch.object(board, "gh", side_effect=SystemExit("GitHub didn't answer"))
+        self.two()
+        gaming = pcs.HOME
+        for look in (lambda: self.run_it(), lambda: self.run_it("--here"), lambda: pcs.brief(self.game)):
+            self.on("Gaming PC")
+            self.run_it("--go")
+            with away():
+                self.assertTrue(self.build()[0])
+            self.on("Main PC")
+            self.run_it("--pause", "Gaming PC")
+            self.on("Gaming PC")
+            self.assertEqual(pcs.HOME, gaming)
+            look()
+            with away():
+                self.assertFalse(self.build()[0])
+        # a new go that lost against a pause from the same moment
+        self.run_it("--go")
+        self.hub.at_edit = lambda body: re.sub(r"(\| Gaming PC \| helper \|) [^|]+", r"\1 pause ", body)
+        self.assertIn("Not saved", self.stopped(self.run_it, "--go", "--until", "05:00"))
+        with away():
+            self.assertFalse(self.build()[0])
+        # a pause that was read against the old go, and then didn't get through
+        self.run_it("--go")
+        with mock.patch.object(board, "put", side_effect=SystemExit("GitHub didn't answer")):
+            self.stopped(self.run_it, "--pause")
+        with away():
+            self.assertFalse(self.build()[0])
+
     def test_ready_to_compile_is_still_work_on_this_pc(self):
         for words in ("Ready to compile", "Ready, only the build left", "Waiting for the compile", "Waiting on Unreal", "Started", "BLOCKED on Gaming PC"):
             self.assertFalse(pcs.RESTING.match(words), words)

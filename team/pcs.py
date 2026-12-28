@@ -64,6 +64,14 @@ def me():
     sys.exit(f"Can't read {HOME / 'pc.json'}. Put this PC on the list again with --add")
 
 
+def listed_here():
+    """This PC as the list knows it, or None, also when its own note can't be read."""
+    try:
+        return me()
+    except SystemExit:
+        return None
+
+
 def job_file(root, title):
     return HOME / "jobs" / (hashlib.sha256(f"{Path(root).name}\n{board.key(title)}".encode()).hexdigest()[:16] + ".json")
 
@@ -101,13 +109,22 @@ def game_of(root):
 @contextmanager
 def at(page):
     """Everything board.py does goes to this page, in this repo, until the end of the block."""
-    before, repo = board.PAGE, os.environ.get("GH_REPO")
-    board.PAGE = PAGE
+    before, repo, find_page = board.PAGE, os.environ.get("GH_REPO"), board.find
+
+    def heard_too(root):
+        """Whoever reads the list, for whatever reason: what it says about this PC counts from now on, also when GitHub is away next."""
+        found, pc = find_page(root), listed_here()
+        if pc and pc["page"] == page:
+            row = found and row_of(found["body"], pc["name"])
+            keep(pc["name"], row[2] if row else None)
+        return found
+
+    board.PAGE, board.find = PAGE, heard_too
     os.environ["GH_REPO"] = page
     try:
         yield
     finally:
-        board.PAGE = before
+        board.PAGE, board.find = before, find_page
         os.environ.pop("GH_REPO") if repo is None else os.environ.update(GH_REPO=repo)
 
 
@@ -264,7 +281,6 @@ def heard(root, pc):
     except SystemExit as problem:  # GitHub is away: for an hour it goes by what the list said last
         return last(pc["name"]), str(problem)
     row = page and row_of(page["body"], pc["name"])
-    keep(pc["name"], row[2] if row else None)
     return row[2] if row else None, ""
 
 
@@ -466,10 +482,13 @@ def main():
             name = name or pc["name"]
             says = word if not args.until or word != "go" else f"go until {clock(args.until):{TIME}}"
             here = pc and board.key(pc["name"]) == board.key(name)
-            if here and word != "go":
-                keep(name, word)  # first, so it counts even when GitHub can't be reached now
             # A pause or an off always wins. A go stops when the owner said something else at the same moment.
-            board.change(root, by, say(name, says), (lambda text: find(text, name)[1][2]) if word == "go" else None)
+            try:
+                board.change(root, by, say(name, says), (lambda text: find(text, name)[1][2]) if word == "go" else None)
+            except BaseException:
+                if here:  # it didn't get through. A pause counts here all the same, and so does the no to a new go
+                    keep(name, word if word != "go" else "pause")
+                raise
             if here:
                 keep(name, says)
             card = cards(root, board.need(root)["number"]).get(board.key(name), (0, {}))[1]
