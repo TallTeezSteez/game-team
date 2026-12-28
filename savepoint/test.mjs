@@ -54,6 +54,12 @@ const pcCard=(x,who='OWNER')=>({author_association:who,body:`**x**\n<!-- pc ${JS
 const pc=parsePcs(pcPage,pcNotes);
 assert.deepEqual(pc[1],{name:'Gaming PC',main:false,says:'go',until:'2026-12-29T12:00:00.000Z',share:1,link:'2027-01-20',seen:'2026-12-29T04:00:00.000Z',jobs:['space-game: 012 mill'],has:[['Unreal','5.9'],['Graphics','RTX 4080, 16 GB']],chat:'https://app.t3.codes/threads/env-2/x'});
 assert.deepEqual([pc[0].main,pc[0].seen,pc[0].jobs.length,pc[2].says,pc[2].chat],[true,undefined,0,'pause',''],'a stranger can’t speak for a PC, and an unclear word means pause');assert.deepEqual(parsePcs('nothing here',[]),[]);
+// The mark counts in any column of a row, on a second line, and beside a link.
+{
+ const more=parseBoard(board.replace('| 2026-12-26 | Farm (#3) | main |','| 2026-12-26 | Farm (#3) | main |\n| 2026-12-26 | Spoiler | Local (private) |').replace('| Sound | Parked at aa2834f2 | - | b | c |','| Sound | Parked | - | b (spoiler) | c |').replace('1. New item','1. New item\n   with the twin (private)\n2. Other item').replace('it came first','see https://x.y/z(private)'));
+ assert.deepEqual(more.done,[['Farm','2026-12-26',3],['Spoiler (private)','2026-12-26']]);assert.deepEqual(more.jobs.map(x=>x.secret),[false,true,false]);assert.deepEqual(more.next,['New item (private)','Other item']);
+ assert.deepEqual(parseMilestones('| | Milestone | You can | Notes |\n|---|---|---|---|\n| 1 | One | Go | (private) |').map(x=>x.title),['One (private)']);assert.deepEqual(parseNews('Boots | Walk. | (spoiler)'),[['Boots (private)','Walk.']]);
+}
 const long='Word '.repeat(160);for(const x of [`${long}(spoiler)`,'Who did it ( private )?'])assert.equal(parseAsk(x).secret,true,'a mark still counts after a cut');assert(/\(private\)$/.test(plain(long+'(spoiler)')));
 console.log('Passed: boards, questions, chats, milestones, computers');
 
@@ -112,7 +118,13 @@ assert.deepEqual((await readAll([shipped.projects.find(p=>p.id==='one')],one,'t'
   return remote(url,o)};
  const got=(await readAll([p],fresh(),'t',opts,hush([],['Twin voice (#60)\n\nFixes #40','Barn door (#61)']))).projects.one,marked=(l,t)=>/\(private\)$|\(spoiler\)$/.test(l.find(x=>(x.title||x[0]).startsWith(t))?.title||l.find(x=>(x.title||x[0]).startsWith(t))?.[0]);
  for(const [list,secret,open] of [[got.history,['Twin story','Party scene'],['Fence']],[got.pulls,['Twin model'],['Lamp']],[got.changes,['Twin voice'],['Barn door']]]){for(const x of secret)assert(marked(list,x),x);for(const x of open)assert(!marked(list,x),x)}
- assert.deepEqual(got.changes.map(x=>x[2]).sort(),[60,61],'a commit left by a pull request keeps its number');
+ assert.deepEqual(got.changes.map(x=>x[2]),[null,null],'a number in a commit is never taken for its pull request');
+ // A finished row without a number, marked beside its name: also when the page already knew it without the mark, and in a commit of that name.
+ const old=fresh();old.projects.one.history=[['Quiet end','2026-12-20']];
+ const beside=async(url,o)=>url.endsWith('/issues/7')||url.includes('/issues?state=open')?(x=>Response.json(url.endsWith('/7')?x:[x]))({state:'open',title:'BOARD | Game',number:7,body:body.replace(done,done+'\n| 2026-12-26 | Quiet end | Local (private) |')}):hush([],['Quiet end'])(url,o);
+ const known=(await readAll([p],old,'t',opts,beside)).projects.one;assert.deepEqual(known.history.filter(x=>x[0].startsWith('Quiet')).map(x=>x[0]),['Quiet end (private)']);assert(marked(known.changes,'Quiet end'));
+ // Pull request 7 is hidden, then its text comes back in a commit that names an issue instead.
+ const seen=(await readAll([p],fresh(),'t',opts,hush([],['Reveal ending (fixes #42)','Open the gate (#42)']))).projects.one;assert.deepEqual(seen.changes.map(x=>x[2]),[null,null]);
  // Twenty closed without a merge, newest first, and the merged one after them: still found, no commits needed.
  const many=[...Array.from({length:20},(_,i)=>({number:100+i,title:'Dropped '+i,merged_at:null})),{number:60,title:'Twin voice',body:'Fixes #40',merged_at:'2026-12-20T01:00:00Z'}];
  const real=(await readAll([p],fresh(),'t',opts,hush(many,['Twin voice (#60)']))).projects.one;assert.deepEqual(real.changes.map(x=>[x[0],x[2]]),[['Twin voice (private)',60]]);
