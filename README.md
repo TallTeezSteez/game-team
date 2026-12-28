@@ -159,3 +159,5 @@ The installer refreshes its marked section of AGENTS.md and its manifest. It kee
 - `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
 - `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows
+
+MIT licence. Use it for your own team.
