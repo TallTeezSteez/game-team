@@ -1,5 +1,6 @@
 """The second copy finds what GitHub doesn't have, never deletes, and never takes keys along."""
 import io
+import itertools
 import os
 import random
 import struct
@@ -219,6 +220,17 @@ class SecondCopy(GameCase):
                            ("Password: at least ten characters", ".txt")):
             self.assertFalse(keys_in.gives_away(text, kind), text)
 
+    def test_a_table_with_a_password_column_is_found_whatever_else_is_in_it(self):
+        """A list inside a cell can hold more of another sign than the table has of its own. And not every table is a .csv."""
+        for sign, inside in itertools.permutations(",;\t|", 2):
+            for ends in ("\n", "\r\n"):
+                text = ends.join((sign.join(("user", "password", "roles")), sign.join(("sam", "Lake2026!", inside.join("owner admin player host local moderator".split()))))) + ends
+                for kind in (".csv", ".tsv", ".txt", ".md", ".log"):
+                    self.assertTrue(keys_in.gives_away(text, kind), (kind, text))
+        self.assertTrue(keys_in.gives_away("# Server\n\n| user | password |\n|---|---|\n| sam | `Lake2026!` |\n", ".md"))
+        for text in ("| Field | Password |\n|---|---|\n| Length | 8-20 |\n| Rule | at least 12 |\n", "name, password\nasked for, when it starts\n"):
+            self.assertFalse(keys_in.gives_away(text, ".md"), text)
+
     def test_several_things_at_once_change_nothing_either(self):
         """Windows line ends and a comment, each alone, were fine. Together they weren't. So: everything mixed by chance, the same chance every time."""
         chance = random.Random(2026)
@@ -259,7 +271,7 @@ class SecondCopy(GameCase):
 
     def test_a_long_file_takes_no_longer_than_its_length(self):
         """A picture inside a settings file once made this take four times as long for twice the length."""
-        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n", "password is ", "<password x='", "mysql a ", "login a password ", "curl a ", "password:\n ", "password | ", '"password" {', "'password'", "\\u0070", "x // password ", "rcon_password a b ", "password: a b c ", '\\"', "pw,", "f(password, "):
+        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n", "password is ", "<password x='", "mysql a ", "login a password ", "curl a ", "password:\n ", "password | ", '"password" {', "user,password\n", "'password'", "\\u0070", "x // password ", "rcon_password a b ", "password: a b c ", '\\"', "pw,", "f(password, "):
             begun = time.perf_counter()
             for kind in (".json", ".py", ".md"):
                 keys_in.gives_away('{"img": "' + piece * ((1 << 16) // len(piece)) + '"}', kind)

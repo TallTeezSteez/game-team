@@ -125,19 +125,43 @@ def in_json(node):
     return any(in_json(one) for _, one in pairs)
 
 
-def in_table(text, kind):
-    """A column called password, or lines like password,abc1."""
+def in_table(text):
+    """A column called password, or lines like password,abc1. Every sign that may part the columns is tried: a list inside a cell can hold more | than the table has commas."""
+    said = re.match(r"\s{0,9}sep=(.)[ \t]*\n", text)  # how Excel is told
+    lines = text[said.end() if said else 0:].splitlines()
+    return any(in_columns(lines, sign) for sign in dict.fromkeys((said[1] if said else ",") + ",;\t|") if sign in text)
+
+
+def in_columns(lines, sign):
     try:
-        said = re.match(r"\s{0,9}sep=(.)[ \t]*\n", text)  # how Excel is told
-        sign = said[1] if said else "\t" if kind == ".tsv" else max(",;\t|", key=text[:20000].count)
-        rows = [[one.strip() for one in row] for row in csv.reader(text[said.end() if said else 0:].splitlines(), delimiter=sign, skipinitialspace=True) if len(row) > 1]
-    except csv.Error:
+        rows = [[one.strip() for one in row] for row in csv.reader(lines, delimiter=sign, skipinitialspace=True) if len(row) > 1]
+    except (csv.Error, ValueError):
         return False
     heads = [next((one for one in WORD.finditer(cell) if one.end() == len(cell) < 40), None) for cell in rows[0]] if rows else []
     for row in rows[1:]:
         if any(hit and cell and not EMPTY.fullmatch(cell) and not (hit["weak"] and re.search(r"\s", cell)) for hit, cell in zip(heads, row)):
             return True
     return any(WORD.search(row[0]) and re.search(r"\d|[^\w\s.!?'-]", row[1]) and not re.search(r"\s", row[1]) for row in rows)
+
+
+def in_drawn_table(text):
+    """A table in notes or any other text: a line of short headings, one of them password, and under it a value that looks like one."""
+    lines = text.split("\n")
+    for at, line in enumerate(lines):
+        if len(line) > 400 or not WORD.search(line):
+            continue
+        for sign in (one for one in ",;\t|" if one in line):
+            heads = [one.strip(" \t*`\"'") for one in line.split(sign)]
+            spots = [spot for spot, head in enumerate(heads) if len(head) < 40 and any(one.end() == len(head) for one in WORD.finditer(head))]
+            if not spots or any(len(head.split()) > 4 for head in heads):
+                continue
+            for row in lines[at + 1:at + 30]:
+                cells = [one.strip(" \t*`\"'") for one in row[:2000].split(sign)]
+                if len(cells) < len(heads):
+                    break
+                if any(like_a_key(cells[spot]) and not asked_for(cells[spot]) and not re.search(r"\s", cells[spot]) for spot in spots):
+                    return True
+    return False
 
 
 def closes(text, at, quote):
@@ -299,7 +323,7 @@ def gives_away(text, kind=""):
     if not any(one in small for one in STEMS):
         return False
     plain = ASIDE_NOTE.sub("", text)
-    if any(in_words(one, kind) or (kind in CODE and in_code(one)) for one in ([text] if plain == text else [text, plain])) or (kind in (".csv", ".tsv") and in_table(text, kind)):
+    if any(in_words(one, kind) or (kind in CODE and in_code(one)) for one in ([text] if plain == text else [text, plain])) or (in_table(text) if kind in (".csv", ".tsv") else kind not in CODE and in_drawn_table(text)):
         return True
     return kind not in CODE and in_parsed(text)
 
