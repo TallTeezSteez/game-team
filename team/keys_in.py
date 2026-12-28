@@ -23,9 +23,9 @@ SIGNED = re.compile(r"://[^\s/:@\"'<>]{0,64}:(?!\$?\{[^{}\s]{0,64}\}{1,2}@|\$\([
 
 # Names that speak of a secret. "weak" ones also mean something in a game, so talk behind them is fine
 STRONG = (r"(?:(?:api|auth|signing|client)[ _.-]?|access[ _.-]?|(?:secret|private|encryption|license|webhook|owner|account|session|consumer|bot|steam)[_.-]?)(?:keys?|tokens?|secrets?)"
-          r"|passw(?:or)?ds?|passwort|kennwort|pass[ _-]?phrase|pass[_-]?code|pass[_-]word|pswd|(?<![a-z])(?:creds?|jwt)(?![a-z])|pwd|(?<![a-z])pw(?![a-z])|credentials?|(?:(?<![a-z])(?:db|user|admin|root|smtp|ftp|mysql|pg)|postgres)[_.-]?pass(?![a-z])")
+          r"|passw(?:or)?ds?|passwort|kennwort|pass[ _-]?phrase|pass[_-]?code|pass[_-]word|pswd|(?<![a-z])(?:creds?|jwt)(?![a-z])|pwd|(?<![a-z])pw(?![a-z])|credentials?|(?:(?<![a-z])(?:db|user|admin|root|smtp|ftp|mysql|pg|server|rcon|master|login|join|game|sv|cl)|postgres)[_.-]?pass(?![a-z])|setsteamaccount")
 WEAK = r"token|secret|(?<![a-z])pass"
-NAME = rf"(?P<word>{STRONG}|(?P<weak>{WEAK}))(?:[_-]?\d{{1,4}}|[_-](?:prod|production|live|dev|test|main|value|id|string|text|hash|b64|base64)){{0,2}}"
+NAME = rf"(?P<word>{STRONG}|(?P<weak>{WEAK}))(?:[_-]?\d{{1,4}}|[_-](?:prod|production|live|dev|test|main|value|id|string|text|hash|b64|base64)|[_-]?(?:admin|server|user|rcon|root|game|join|player|client|spectator|operator|guest|master|db|database)(?![a-z])){{0,2}}"
 NAMELESS = NAME.replace("?P<word>", "?:").replace("?P<weak>", "?:")
 WORD = re.compile(rf"(?i){NAME}")
 # What may stand between a name and its value in code: name: str = , name?: string = , name[32] = , name { get; set; } =
@@ -42,7 +42,7 @@ PHRASE = re.compile(rf"(?im)^[ \t>*-]{{0,9}}[\w .'-]{{0,30}}?{NAME}[*`]{{0,3}}[ 
 TALK = set("a an the and or not no is are was be to of in on at for from with without your you my our his her its it this that ask asks see same as only must need needs required optional when if any never always use uses used set change "
            "changed characters letters digits words min minimum max least hashed encrypted stored saved empty unknown later soon open todo tbd blank here below above".split())
 COMMAND = re.compile(rf"(?im)(?:^|(?<=[\s;+\"']))(?P<first>(?<![^\n])[ \t]{{0,40}}(?:- )?(?:(?:set[a-z]?|export|exec[ \t]{{1,9}}[\w./-]{{1,60}}[ \t]{{0,9}};)[ \t]{{1,9}}|\+)?|(?<=\+)|(?<=;)[ \t]{{0,9}})?[\w.]{{0,30}}?{NAME}"
-                     r"[ \t]{1,9}(?:(?P<quote>\\{0,3}[\"'])(?P<text>[^\"'\r\n]{1,200})|(?P<value>[^\s=:;,(){}\[\]<>|&+\"'][^\s;]{0,200})(?=(?P<end>;|[ \t]{0,9}\r?$|[ \t]{1,9}(?:\+|&))?))")  # password ..., also between other commands
+                     r"[\"']?[ \t]{1,9}(?:(?P<quote>\\{0,3}[\"'])(?P<text>[^\"'\r\n]{1,200})|(?P<value>[^\s=:;,(){}\[\]<>|&+\"'][^\s;]{0,200})(?=(?P<end>;|[ \t]{0,9}\r?$|[ \t]{1,9}(?:\+|&))?))")  # password ..., also between other commands
 ASIDE_NOTE = re.compile(r"(?m)(?:(?<=[\s\"';,)}\]])(?://|#|;|--|<!--|/\*|&[ \t]{0,3}rem\b)|(?<=\S)<!--)[^\r\n]*$")  # // admin only
 SIGN_IN = re.compile(r"(?i)\blogin[ \t]{1,9}\S{1,99}[ \t]{1,9}password[ \t]{1,9}(?P<value>\S{1,200})|\bcurl\b[^\r\n]{0,300}?[ \t](?:-u|--user)[ =]{0,3}[\"']?[^\s:\"']{1,99}:(?P<curl>[^\s\"']{1,200})"
                      r"|\bsshpass[ \t]{1,9}-p[ \t]{0,3}(?P<ssh>\S{1,200})|\bConvertTo-SecureString[ \t]{1,9}(?:-String[ \t]{1,9})?[\"'](?P<ps>[^\"']{1,200})"
@@ -59,7 +59,7 @@ CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".cs", ".cpp", ".cc
         ".rb", ".php", ".swift", ".gd", ".ps1", ".psm1", ".usf", ".ush", ".hlsl", ".glsl", ".css", ".html"}
 SHELLS = {".ps1", ".psm1"}
 PROSE = {".md", ".txt", ".rst"}
-STEMS = ("key", "token", "secret", "pass", "pwd", "pw", "pswd", "kennwort", "cred", "jwt")  # a file without any of them is done quickly
+STEMS = ("key", "token", "secret", "pass", "pwd", "pw", "pswd", "kennwort", "cred", "jwt", "steamaccount")  # a file without any of them is done quickly
 SPELLED = re.compile(r"\\u00([2-7][0-9A-Fa-f])")  # p\u0061ssword
 PICTURE = re.compile(r"(?<=;base64,)[\w+/=]{40,}|\bsha\d{3}-[\w+/=]{40,}")  # a picture written as letters says anything by chance
 
@@ -70,6 +70,7 @@ LOOKS_UP = re.compile(r"(?i)(?<![A-Za-z0-9_])(?:environ|env\w*|get\w*|find\w*|re
 ASIDE = re.compile(r"(?i)(?:\b(?:help|action|dest|type|metavar|name|id|label|title|class|classname|for|placeholder|autocomplete|encoding|algorithm|description|message|role|rel|href|src|typeof[^=]{0,60})\s{0,3}[:=]{1,3}\s{0,3})\w{0,2}$")
 FORMATS = {"string", "str", "text", "required", "optional", "number", "object", "function", "boolean", "bigint", "symbol", "utf8", "utf-8", "utf-16-le", "utf-16", "ascii", "latin1", "latin-1", "hex", "base64", "base64url", "binary", "sha1", "sha256", "sha512", "md5", "rb", "wb", "r", "w", "store_true", "store_false"}
 FILLED = re.compile(r"(?i)%[-\d.]*[sdvqr@]|\$\{.*|\{.*|\$\(.*|<[^<>]*>?|\\[nrt].*")  # "password=%s"
+CONSOLE = re.compile(rf"(?i)[+-]{{0,2}}[\w.]{{0,30}}?{NAME}[ \t]{{1,9}}(?P<value>[^\s\\\"']{{1,200}})")  # "rcon_password ..."
 TELLS = re.compile(rf"(?i)(?:^|[\s;&?,\"'{{(-]){{0,3}}[\w.-]{{0,40}}?{NAME}[\"'\\]{{0,3}}\s{{0,3}}(?P<op>[=:])\s{{0,3}}[\"'\\]{{0,3}}(?P<value>[^\s;&,\"'\\)}}]{{1,200}})")
 
 
@@ -240,6 +241,9 @@ def in_line(line):
             value = hit["value"]
             if not FILLED.match(value) and not asked_for(value) and (like_a_key(value) or (hit["op"] == "=" and len(value) >= (5 if hit["weak"] else 1) and not value.startswith("=")) or (hit["op"] == ":" and not hit["weak"] and re.search(r"\d", value))):
                 return True
+        hit = CONSOLE.match(inner)
+        if hit and not hit["weak"] and not FILLED.match(hit["value"]) and like_a_key(hit["value"]):
+            return True
     for hit in WORD.finditer(line):
         around = next((one for one in strings if one[0] < hit.start() < one[1]), None)
         if around and (re.search(r"[^\w.:$/\\-]", around[2]) or len(re.findall(r"[/\\]+", around[2])) > 1 or re.search(r"(?i)(?:\btype[\"']?\s{0,3}[:=]|\?)[\s{]{0,3}$", line[max(0, around[0] - 12):around[0]])):

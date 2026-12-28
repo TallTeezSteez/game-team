@@ -206,7 +206,13 @@ class SecondCopy(GameCase):
         for text, kind in (("user, password\nsam, correct horse battery", ".csv"), ('"user"; "password"\n"sam"; "swordfish"', ".csv"), ("Password: correct horse battery", ".txt"), ("- **Admin password:** correct horse battery staple", ".md"),
                            ('rcon_password "correct horse battery" // admin only', ".cfg"), ('{"p\\u0061ssword": "swordfish"} // mine', ".json")):
             self.assertTrue(keys_in.gives_away(text, kind), text)
-        for text, kind in (("; the admin password is asked for at the start\nsv_max 8 // players", ".cfg"), ('rcon_password "" // fill it in', ".cfg"), ("rcon_password // none yet", ".cfg"), ("Key,SourceString\nmenu.password,Password\nmenu.go,Go on", ".csv"),
+        # as games really write them
+        for text, kind in (('hostname = "River";\npasswordAdmin = "lake";  // DayZ, Arma', ".cfg"), ('"rcon_password"\t\t"lake"', ".vdf"), ("sv_setsteamaccount 0123456789ABCDEF // mine", ".cfg"), ("ServerPass=lake", ".ini"), ("RconPass = lake", ".ini"),
+                           ("[/Script/Engine.GameSession]\nAdminPassword=lake", ".ini"), ("Server.exe Map?listen?ServerPassword=lake?ServerAdminPassword=sea -log", ".bat"), ("Server.exe +rcon_password lake +map x", ".bat"), ("rcon.password=lake", ".properties"),
+                           ('<property name="ServerPassword"\t\t\tvalue="lake"/>  <!-- to join -->', ".xml"), ('set steam_webApiKey "ABCDEF0123"', ".cfg"), ("environment:\n  RCON_PASSWORD: lake  # mine", ".yml"), ('game.ConsoleCommand("rcon_password DemoRiver2026!\\n")', ".lua")):
+            self.assertTrue(keys_in.gives_away(text, kind), text)
+        for text, kind in (('<property name="ServerPassword" value=""/>  <!-- to join -->', ".xml"), ("bUsePassword=False\nPasswordAttempts=3\nRenderPass=Base\nMaxKeys=4\nJumpKey=Space", ".ini"), ("rcon.password=\nenable-rcon=false", ".properties"),
+                           ("; the admin password is asked for at the start\nsv_max 8 // players", ".cfg"), ('rcon_password "" // fill it in', ".cfg"), ("rcon_password // none yet", ".cfg"), ("Key,SourceString\nmenu.password,Password\nmenu.go,Go on", ".csv"),
                            ("Password: at least ten characters", ".txt")):
             self.assertFalse(keys_in.gives_away(text, kind), text)
 
