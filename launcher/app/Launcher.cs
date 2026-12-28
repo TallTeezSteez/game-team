@@ -377,6 +377,8 @@ sealed partial class Launcher
         }
 
         var together = Find<Button>("Together");
+        // A game for one player has no such button. The other kind of the same game counts too: its Test version may be the first with it.
+        together.Visibility = new[] { now, now.Other }.Any(one => one != null && (one.Entry.Dedicated || one.Entry.Private)) ? Visibility.Visible : Visibility.Collapsed;
         together.IsEnabled = !now.Busy && !now.Working && !now.Waits && !now.Leaving;
         Server.Stand stand = !Out(now) && now.Offered && now.Entry.Dedicated ? Stands(now) : null;
         Find<TextBlock>("JoinState").Text = Out(now) ? "Game access required" : stand != null ? stand.Word :

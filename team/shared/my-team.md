@@ -1,6 +1,6 @@
 # My team settings
 
-How the owner wants the team to work in this game. Change a word under "Yours", or tell your AI what you want different. Team updates never touch this file. `.team/run.cmd my_team.py` shows it and says when a value isn't understood.
+How the owner wants the team to work in this game. Change a word under "Yours", or tell your AI what you want different. Rather tap? Say "open my team settings": the page `savepoint/team-settings.html` in the game-team repo writes the message for you. Team updates never touch this file. `.team/run.cmd my_team.py` shows it and says when a value isn't understood.
 
 | Setting | Yours | You can pick | What it does |
 |---|---|---|---|

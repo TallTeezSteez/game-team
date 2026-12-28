@@ -162,7 +162,7 @@ try{
  const base='http://127.0.0.1:'+server.address().port,h={'Tailscale-User-Login':owner,Origin:url,'Content-Type':'application/json'};
  const get=(p='/api/state',headers=h)=>fetch(base+p,{headers}),post=async(to,x,more={})=>(await fetch(base+'/api/'+to,{method:'POST',headers:{...h,'X-Savepoint':to,...more},body:JSON.stringify(x)})).status,state=async(s='')=>(await get('/api/state'+s)).json();
  assert.equal((await get('/',{})).status,403);assert.equal((await get('/api/state',{'Tailscale-User-Login':'visitor@example.com'})).status,403);
- for(const p of ['/','/app.js','/present.js','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
+ for(const p of ['/','/app.js','/present.js','/cheat-sheet','/team-settings','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
  for(const p of ['/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
  assert(!(await (await get('/')).text()).includes('Hidden Valley'),'the page itself holds no data');
  let s=await state();const asks=s.projects.find(p=>p.id==='one').board.asks;

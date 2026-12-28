@@ -137,8 +137,10 @@ const TYPES={'.webp':'image/webp','.jpg':'image/jpeg'};
 // local: only this PC, no sign-in. viewers: other sign-ins that get the stream page and can't change anything.
 export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,connect,notes=''}){
  if(!preview&&!local&&(!owner||!url||!/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/.test(url)))throw Error('Configure the private URL and owner first.');
- const page=read('template.html'),app=read('app.js'),show=read('present.js'),sheet=fs.existsSync(path.join(root,'cheat-sheet.html'))?read('cheat-sheet.html'):null;
- const hash=sheet&&[...sheet.toString().matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
+ const page=read('template.html'),app=read('app.js'),show=read('present.js');
+ // Pages that also work by a double-click, so their script is inside them.
+ const whole=Object.fromEntries(['cheat-sheet','team-settings'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
+ const hash=x=>[...x.toString().matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
  const art=new Set(fs.existsSync(path.join(own,'art'))?fs.readdirSync(path.join(own,'art')):[]),folder=path.join(dir,'pictures');
  const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project'};
  return async(req,res)=>{
@@ -159,7 +161,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,c
     if(at==='/')return reply(200,page,'text/html; charset=utf-8');
     if(at==='/app.js')return reply(200,app,'text/javascript; charset=utf-8');
     if(at==='/present.js')return reply(200,show,'text/javascript; charset=utf-8');
-    if(at==='/cheat-sheet'&&sheet)return reply(200,sheet,'text/html; charset=utf-8',hash);
+    if(Object.hasOwn(whole,at))return reply(200,whole[at],'text/html; charset=utf-8',hash(whole[at]));
     if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
     // A page from the owner's notes: /api/page/<project>/<which link>, and its pictures below that. Never for a viewer.
     const [,id,n,picture]=at.match(/^\/api\/page\/([\w-]+)\/(\d{1,2})(?:\/([\w-]{1,80}))?$/)||[];

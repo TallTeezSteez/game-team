@@ -16,14 +16,14 @@ button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-act
 section{margin-top:46px}section>p{color:var(--dim);margin-top:4px;max-width:66ch}
 .q{border-top:1px solid var(--line);padding:22px 0;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:12px 34px}.q:first-of-type{margin-top:16px}
 .q h3{font-size:18px;line-height:1.3;font-weight:640;margin:0}.q h3+p{color:var(--dim);font-size:15px;margin-top:4px}
-.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-content:start}
+.pick button{display:flex;flex-direction:column;justify-content:flex-start}.pick.four{grid-template-columns:1fr 1fr!important}.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-content:start}
 .pick em{font-style:normal;color:var(--good);font-weight:600;font-size:13.5px;margin-inline-start:7px;white-space:nowrap}
-input,textarea{width:100%;min-height:48px;border-radius:10px;border:1px solid #4a4d5b;background:#121319;padding:10px 12px;font-size:16px}
+input{align-self:start}input,textarea{width:100%;min-height:48px;border-radius:10px;border:1px solid #4a4d5b;background:#121319;padding:10px 12px;font-size:16px}
 table{border-collapse:collapse;width:100%;margin-top:14px}td,th{border-top:1px solid var(--line);padding:11px 14px 11px 0;text-align:start;vertical-align:top;font-weight:400}th{font-weight:640;width:30%}td:last-child{color:var(--dim);width:26%}
-.bar{position:fixed;inset:auto 0 0;background:#1c1a29f7;border-top:1px solid #6f5bb0;padding:14px max(16px,calc((100vw - 1040px)/2)) max(14px,env(safe-area-inset-bottom));display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
+.bar{position:fixed;inset:auto 0 0;background:#1c1a29;border-top:1px solid #6f5bb0;padding:14px max(16px,calc((100vw - 1040px)/2)) max(14px,env(safe-area-inset-bottom));display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
 .bar p{flex:1 1 300px}.bar button{min-height:50px;border-radius:12px;padding:4px 22px;font-weight:660;border:1px solid #3a3d49;background:var(--up)}.bar .main{background:var(--accent);border-color:var(--accent);color:#1b1230}
 #text{margin-top:16px;min-height:330px;line-height:1.5;font-size:15px;resize:vertical}
-@media(max-width:760px){.q{grid-template-columns:minmax(0,1fr)}.which{grid-template-columns:1fr}.pick{grid-template-columns:1fr}.bar button{flex:1 1 auto}th,td{display:block;width:auto!important;border:0;padding:0 0 4px}tr{display:block;border-top:1px solid var(--line);padding:11px 0}}
+@media(max-width:760px){.q{grid-template-columns:minmax(0,1fr)}.which{grid-template-columns:1fr}.pick,.pick.four{grid-template-columns:1fr!important}.bar button{flex:1 1 auto}th,td{display:block;width:auto!important;border:0;padding:0 0 4px}tr{display:block;border-top:1px solid var(--line);padding:11px 0}}
 </style></head><body>
 <header><h1>How should your AI team work?</h1>
 <p class="lead">Tap what you want. Then copy the message at the bottom and paste it to your AI. It does the rest.</p>
@@ -38,7 +38,7 @@ const REPO="https://github.com/TallTeezSteez/game-team";
 // [key, question, why, [[value, name, what it means]...], text?]  The first choice is the normal one.
 const START=[
  ["pc","Which computer will you build on?","",[["Windows","Windows"],["Mac","Mac"],["Linux","Linux"]]],
- ["game","Do you have a game already?","",[["No, a new one","A new game"],["Yes, it is in a folder on this PC","I have one","Nothing in it changes until you said yes."]]],
+ ["game","Do you have a game already?","",[["No, a new one","A new game"],["Yes, it is in a folder on this PC","I have one","Nothing in it changes until you say yes."]]],
  ["engine","What will it be made with?","The engine is the program that runs your game.",[["Unreal","Unreal","Big, realistic 3D worlds. A very large download."],["Godot","Godot","Small and quick. Good for 2D and simple 3D."],["Unity","Unity","Phones, 2D and 3D."],["You pick after I told you my idea","You pick","I'll tell my AI the idea first."]]],
  ["ai","Which AI do you have?","One is enough. With two, one checks the other's work.",[["Claude","Claude"],["Codex","Codex"],["Claude and Codex","Both"]]],
  ["play","Who should be able to play it?","",[["Windows","Windows"],["Windows, Mac and Linux","All three","A Mac version needs a Mac to make it."],["Not sure yet","Not sure"]]],
@@ -75,13 +75,14 @@ const NEEDS=a=>{const win=a.pc==="Windows",ue=a.engine==="Unreal";return[
  ue&&["The C++ tools"+(win?" (Visual Studio)":a.pc==="Mac"?" (Xcode)":""),"Unreal needs them to build games with their own code","Several GB"],
  a.engine==="Godot"&&["Godot","The engine","Small"],a.engine==="Unity"&&["Unity Hub and Unity","The engine. You sign in to Unity","Several GB"],
  a.engine!=="You pick after I told you my idea"&&["Blender","For your own 3D models. Free. A 2D game doesn't need it","About 1 GB"],
+ picked["Progress page"]&&picked["Progress page"]!=="none"&&["Node","Runs Save Point","Small"],
  a.launcher==="yes"&&win&&["Your launcher","Made from this repo in about a minute","Tiny"]].filter(Boolean)};
 let mode=location.hash==="#change"?"change":"new",picked={},game="";
 const $=(tag,more={},...kids)=>{const one=document.createElement(tag);for(const[k,v]of Object.entries(more))k==="on"?one.addEventListener("click",v):k in one&&k!=="list"?one[k]=v:one.setAttribute(k,v);one.append(...kids.filter(k=>k!==null));return one};
 const value=q=>picked[q[0]]??(mode==="new"&&q[3]?q[3][0][0]:undefined);
 const line=q=>{const box=$("div",{className:"q"},$("div",{},$("h3",{textContent:q[1]}),$("p",{textContent:q[2]})));
  if(!q[3]){box.append($("input",{value:picked[q[0]]||"",maxLength:200,ariaLabel:q[1],oninput:e=>{const v=e.target.value.replace(/[|\r\n]/g," ").trim();v?picked[q[0]]=v:delete picked[q[0]];write()}}));return box}
- const now=value(q);box.append($("div",{className:"pick",role:"group",ariaLabel:q[1]},...q[3].map(([v,name,what],at)=>$("button",{ariaPressed:String(now===v),on:()=>{mode==="change"&&picked[q[0]]===v?delete picked[q[0]]:picked[q[0]]=v;draw([q[0],at])}},$("b",{textContent:name},at===0?$("em",{textContent:"normal"}):null),what?$("span",{textContent:what}):null))));return box};
+ const now=value(q);box.append($("div",{className:q[3].length===4?"pick four":"pick",role:"group",ariaLabel:q[1]},...q[3].map(([v,name,what],at)=>$("button",{ariaPressed:String(now===v),on:()=>{mode==="change"&&picked[q[0]]===v?delete picked[q[0]]:picked[q[0]]=v;draw([q[0],at])}},$("b",{textContent:name},at===0&&TEAM.some(g=>g[2].includes(q))?$("em",{textContent:"normal"}):null),what?$("span",{textContent:what}):null))));return box};
 function message(){
  const team=TEAM.flatMap(g=>g[2]),of=q=>q[0]+": "+value(q);
  if(mode==="change"){const own=team.filter(q=>picked[q[0]]);return own.length?`Change my team settings${game?" for "+game:""}. Put these in .team/my-team.md, leave every other line as it is, and tell me in one line what is different now:\n\n${own.map(q=>"- "+of(q)).join("\n")}`:""}
@@ -96,7 +97,7 @@ function draw(focus){
   const a=Object.fromEntries(START.map(q=>[q[0],value(q)]));
   main.append($("section",{},$("h2",{textContent:"What your AI will get for you"}),$("p",{textContent:"It checks what you have first, shows you one list, and gets everything at the start after one yes. All of it is free to download. Your AI plan costs money, and some engines ask for a share once a game earns a lot."}),$("table",{},$("tbody",{},...NEEDS(a).map(r=>$("tr",{},$("th",{textContent:r[0],scope:"row"}),$("td",{textContent:r[1]}),$("td",{textContent:r[2]})))))))}
  else main.append($("section",{},$("h2",{textContent:"Which game?"}),$("div",{className:"q"},$("div",{},$("h3",{textContent:"Its name"}),$("p",{textContent:"Leave it empty if you paste this in that game's own chat."})),$("input",{value:game,maxLength:60,ariaLabel:"The game's name",oninput:e=>{game=e.target.value.trim();write()}}))));
- for(const[name,why,list]of groups)main.append($("section",{},$("h2",{textContent:name}),why?$("p",{textContent:why}):null,...list.map(line)));
+ for(const[name,why,list]of groups)main.append($("section",{},$("h2",{textContent:name}),why?$("p",{textContent:why}):null,...list.filter(q=>q[0]!=="House style page"||mode==="change"||value(list[0])==="house style").map(line)));
  main.append($("section",{},$("h2",{textContent:"The message for your AI"}),$("p",{textContent:"Open Claude Code or Codex in an empty folder, or in your game's folder. A chat website can't do it, it can't reach your PC."}),$("textarea",{id:"text",readOnly:true,ariaLabel:"The message for your AI"})));write();
  if(focus){const all=[...document.querySelectorAll(".pick")],qs=(mode==="new"?START:[]).concat(groups.flatMap(g=>g[2])).filter(q=>q[3]);all[qs.findIndex(q=>q[0]===focus[0])]?.children[focus[1]]?.focus({preventScroll:true})}}
 for(const one of document.querySelectorAll("#which button"))one.onclick=()=>{mode=one.dataset.mode;picked={};draw()};

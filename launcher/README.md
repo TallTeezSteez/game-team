@@ -22,6 +22,16 @@ It makes a folder `my-launcher` beside this repo and builds the program. Open it
 
 More PCs? Give setup a folder that all of them can open: `--builds "\\server\share\builds"`. On every other PC the same line without a name: it finds your launcher there. All of them can build and send, and a Test version shows up on each within seconds.
 
+## Your background, color and buttons
+In the launcher, on your own PC: **Settings > Make it yours**. Pick a background picture, a color, the name at the top left, a line everybody sees and up to four buttons that open a website. The launcher behind the page changes as you go.
+
+- **Save for me** keeps it on your own PCs.
+- **Give it to everybody** sends it to all who have your launcher. They see it within minutes, without an update.
+
+Your AI can do the same: `python launcher/launcher.py look --background forest.jpg --accent "#6FB7A8" --message "Playtest on Saturday" --link "Our Discord=https://..."`. It only reaches others with `--everybody`, and only when you said so. `--plain` puts it back.
+
+The program's own name and icon are in `brand.json` and `icon.png`. Those need a new build: `launcher.py release`.
+
 ## A new game
 
 There is nothing to set up for it. Its first Test version adds it:
@@ -54,7 +64,7 @@ Pick one with `setup`. You can go down this list later without losing anything.
 | Costs | nothing | nothing | a server that is always on, a web address, and what Stripe takes from each sale |
 | Who may play | you | everybody with the launcher | who bought it or got a code from you |
 
-`launcher.py release` puts the launcher itself there, and from then on it updates itself. Your own server is explained in [SERVER.md](SERVER.md).
+`launcher.py release` puts the launcher itself there, writes a plain download page with the link to send, and from then on it updates itself. Your own server is explained in [SERVER.md](SERVER.md).
 
 ## The commands
 `python launcher/launcher.py --help` lists all of them. In a game it is `.team/run.cmd launcher.py ...`.

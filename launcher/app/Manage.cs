@@ -201,7 +201,7 @@ sealed partial class Launcher
         {
             string selected = tab;
             if (selected != "" && Brand.Locked) Big(list, "Game invitations", () => Grants(selected, new { action = "list", game = selected }));
-            else Say(list, "Choose a game above to grant free Official or Test access. Multiplayer codes are separate.", 15, true, 8);
+            else Say(list, "Choose a game above to grant free Official or Test access. Multiplayer codes are separate.", 15, true, 8).Margin = new Thickness(0, 8, 0, 16);
         }
         if (people == null)
         {

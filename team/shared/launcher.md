@@ -33,6 +33,9 @@ The first Test version adds it by itself, so the owner's PCs have the game from 
 
 What's new comes from `whats-new.txt` in the game: a line `== <build name>`, then `- Short name | what it is and how to see it`.
 
+## Make it theirs
+Background, color, a line of news and website buttons: the owner does it in the launcher, Settings > Make it yours, or tells you and you use `.team/run.cmd launcher.py look --help`. Without `--everybody` only their own PCs see it. `--everybody` goes to every friend: only on the owner's word, each time.
+
 ## What the game has to do
 - **Saves outside the game's folder,** where the launcher says, so an update can never touch them. Test and official versions keep separate saves.
 - **Close politely** when asked, saving first. The launcher swaps versions only while the game is closed.
