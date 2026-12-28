@@ -28,7 +28,7 @@ import my_team  # noqa: E402
 import tidy  # noqa: E402
 import worklog  # noqa: E402
 from cleanup import SKIP, git, is_link, nice, walk  # noqa: E402
-from keys_in import gives_away  # noqa: E402
+from keys_in import holds_key  # noqa: E402
 
 ART = {".blend", ".fbx", ".glb", ".gltf", ".obj", ".usd", ".usdc", ".usda", ".usdz", ".abc", ".spp", ".sbs", ".sbsar", ".ztl", ".zpr",
        ".psd", ".kra", ".xcf", ".clip", ".svg", ".exr", ".hdr", ".tga", ".tif", ".tiff", ".wav", ".flac", ".aif", ".aiff", ".rpp", ".flp",
@@ -70,7 +70,7 @@ def private(path, size):
         return False
     if WORDS.search(path.name):
         return True
-    return size <= LOOK_IN and gives_away(path.read_bytes().decode("utf-8", "replace").replace("\0", ""), path.suffix.lower())
+    return size <= LOOK_IN and holds_key(path.read_bytes(), path.suffix.lower(), blobs=True)
 
 
 def add(found, left, path, place):
