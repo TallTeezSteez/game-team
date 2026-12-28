@@ -32,6 +32,30 @@ WAYS = {
         ".xml": ['<{n}>{v}</{n}>', '<{n} value="{v}"/>', '<x {n}="{v}"/>', '<setting name="{n}"><value>{v}</value></setting>', '<key>{n}</key>\n<string>{v}</string>', '<setting name="{n}" serializeAs="String">\n<value>{v}</value>'],
         ".md": ['`--{n} {v}`', '{n} = {v}'], ".toml": ['{n} = """\n{v}"""', 'x = {{ {n} = "{v}" }}'],
 }
+# And some that stand alone
+MORE = [
+    ('.py', 'PASSWORDS = {{"sam": "{v}"}}'), ('.py', 'PASSWORDS = ["{v}"]'), ('.py', 'credentials = ("sam", "{v}")'), ('.py', 'auth = HTTPBasicAuth("sam", password="{v}")'), ('.py', 'client = Client(api_key="{v}", x=1)'),
+    ('.py', 'password: Annotated[str, Field(min_length=1)] = "{v}"'), ('.py', 'class A:\n    api_key: str = Field(default="{v}")'), ('.py', 'password = ("Sword"\n   "{v}")'), ('.py', 'if not password:\n    password = "{v}"'),
+    ('.py', 'os.putenv("DB_PASSWORD", "{v}")'), ('.py', "'password': '{v}'"), ('.py', '# password = {v}'), ('.py', 'password="{v}"if x else None'), ('.py', 'PASSWORD: str\nPASSWORD = "{v}"'),
+    ('.py', 'password, user = "{v}", "sam"'), ('.py', 'password = str("{v}")'), ('.py', 'password = base64.b64decode("{v}")'), ('.py', 'password = "{v}".strip()'), ('.py', 'x.password = r"{v}"'),
+    ('.ps1', '$Password = ConvertTo-SecureString -String "{v}" -AsPlainText -Force'), ('.ps1', "$cred = New-Object PSCredential('sam', (ConvertTo-SecureString '{v}' -AsPlainText -Force))"), ('.ps1', 'tool.exe --password:"{v}"'),
+    ('.ps1', 'tool.exe /password "{v}"'), ('.ps1', '& tool @("--password", "{v}")'), ('.ps1', '$args = @{{ Password = "{v}" }}'), ('.ps1', '$env:API_KEY="{v}"; tool'), ('.ps1', 'tool.exe --password "{v}" --user sam'),
+    ('.ps1', 'tool.exe --password="{v}"'), ('.ps1', 'Set-Item env:API_KEY "{v}"'), ('.ps1', '[string]\n$Password = "{v}"'), ('.ps1', 'param(\n  [Parameter(Mandatory=$false)]\n  [string]$Password = "{v}"\n)'),
+    ('.json', '{{"password":"\\"{v}\\""}}'), ('.json', '{{"password":"\'{v}"}}'), ('.json', '{{"password":" {v}"}}'), ('.json', '{{"password":\n\n"{v}"}}'), ('.json', '{{"p\\u0061ssword":"{v}"}}'),
+    ('.json', '{{"credentials":{{"user":"sam","value":"{v}"}}}}'), ('.json', '{{"password":{{"value":"{v}"}}}}'), ('.json', '{{"password":{{"text":"{v}","x":1}}}}'), ('.json', '// note\n{{"password":"\\"{v}"}}'),
+    ('.json', '{{"password":"\\t{v}"}}'), ('.json', '{{"passwords":{{"sam":"{v}"}}}}'), ('.json', '{{"password":"\\n{v}"}}'), ('.json', '{{"password":"#{v}"}}'), ('.json', '{{"password":"{{{v}"}}'),
+    ('.json', '{{"password":"null{v}"}}'), ('.json', '{{"password":"; {v}"}}'), ('.json', '{{"password":"// {v}"}}'), ('.json', '{{"password":"<{v}>"}}'), ('.ini', 'password=# {v}'), ('.ini', "password = '{v}'"),
+    ('.ini', 'password\t=\t{v}'), ('.ini', 'password="\\"{v}"'), ('.ini', 'Password=<{v}>'), ('.ini', '\npassword=\n  {v}'), ('.ini', '+Password="{v}"'), ('.ini', 'Login=(User="sam",Password="{v}")'),
+    ('.yaml', 'password: "\\"{v}"'), ('.yaml', "password: '''{v}'"), ('.yaml', 'db: {{user: sam, password: {v}}}'), ('.yaml', 'password: # note\n  {v}'), ('.yaml', 'password: "{v}" # x'), ('.yaml', 'password:\n  - {v}'),
+    ('.yaml', 'passwords:\n  sam: {v}'), ('.xml', '<password type="text">{v}</password>'), ('.xml', '<x password = "{v}" />'), ('.xml', '<add key="Db" connectionString="Server=x;Pwd={v}"/>'),
+    ('.cs', '[DllImport("x")] static string password="{v}";'), ('.cs', 'var password = $"{v}";'), ('.cs', 'var password = """\n{v}\n""";'), ('.cs', 'Password: "{v}"'), ('.cpp', 'static const char* const kApiKey = "{v}";'),
+    ('.cpp', 'TEXT("Password={v}")'), ('.cpp', 'auto Password = FString{{TEXT("{v}")}};'), ('.cpp', 'Options += TEXT("?Password={v}");'), ('.cpp', "char password[] = {{'S','w','9'}};"), ('.js', "const password = '{v}'"),
+    ('.js', 'password: () => "{v}"'), ('.js', 'process.env.API_KEY ||= "{v}"'), ('.js', 'const [user, password] = ["sam", "{v}"]'), ('.js', '{{apiKey:`{v}`}}'), ('.js', 'export default {{ password /* x */ : "{v}" }}'),
+    ('.js', 'let password /*: string */ = "{v}"'), ('.sh', 'PGPASSWORD="{v}" psql'), ('.sh', 'mysql -u sam -p{v}'), ('.sh', 'curl -H "X-Api-Key: {v}" x'), ('.bat', 'set password={v}\r\ntool'),
+    ('.bat', 'tool.exe --password ^\r\n "{v}"'), ('.txt', 'Password:\n{v}'), ('.txt', 'my password is {v}'), ('.md', 'Password: `{v}`'), ('.md', '**Password** {v}'), ('', 'password={v}'), ('.log', 'login with password {v}'),
+    ('.properties', 'db.password={v}'), ('.reg', '"Password"="{v}"'), ('.sql', "CREATE USER sam WITH PASSWORD '{v}';"), ('.sql', "IDENTIFIED BY '{v}'"), ('.vbs', 'password = "{v}"'),
+    ('.tf', 'variable "password" {{\n default = "{v}"\n}}'), ('.cs', 'optionsBuilder.UseSqlServer(@"Server=x;Password={v}");')
+]
 
 
 class SecondCopy(GameCase):
@@ -159,6 +183,8 @@ class SecondCopy(GameCase):
             for name in ("API_KEY", "password", "clientSecret", "DbPassword", "AUTH_TOKEN"):
                 for value in ("DemoCredentialsAbc123", "TestOnly_Example123!", "swordfish", "correct-horse"):
                     self.assertTrue(keys_in.gives_away(form.format(n=name, v=value), kind), (kind, form.format(n=name, v=value)))
+        for kind, form in MORE:
+            self.assertTrue(keys_in.gives_away(form.format(v="Swordfish_Example9!"), kind), (kind, form))
         for name in ("token", "secret"):
             for kind, form in ((kind, form) for kind, some in WAYS.items() for form in some):
                 self.assertTrue(keys_in.gives_away(form.format(n=name, v="DemoCredentialsAbc123"), kind), (kind, form.format(n=name, v="DemoCredentialsAbc123")))
@@ -184,9 +210,10 @@ class SecondCopy(GameCase):
 
     def test_a_long_file_takes_no_longer_than_its_length(self):
         """A picture inside a settings file once made this take four times as long for twice the length."""
-        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n"):
+        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n", "password is ", "<password x='", "mysql a ", "login a password ", "curl a ", "password:\n ", "password | ", "\\u0070", '\\"', "pw,", "f(password, "):
             begun = time.perf_counter()
-            keys_in.gives_away('{"img": "' + piece * ((1 << 20) // len(piece)) + '"}', ".json")
+            for kind in (".json", ".py", ".md"):
+                keys_in.gives_away('{"img": "' + piece * ((1 << 17) // len(piece)) + '"}', kind)
             self.assertLess(time.perf_counter() - begun, 5, piece)
 
     def test_a_damaged_copy_is_noticed_and_made_again(self):
