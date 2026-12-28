@@ -51,7 +51,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: powershell
         run: |
-          $look=Start-Process $env:OUT\mine\Saved\Look.exe "`"$env:OUT\pictures`" launcher\tests\look-index.json launcher\tests\look-people.json" -PassThru -Wait -NoNewWindow
+          $look=Start-Process $env:OUT\mine\Saved\Look.exe "`"$env:OUT\pictures`" launcher\tests\look-index.json launcher\tests\look-people.json launcher\tests\pictures" -PassThru -Wait -NoNewWindow
           Get-ChildItem $env:OUT\pictures | Select-Object Name,Length | Format-Table
           if($look.ExitCode -or !(Test-Path $env:OUT\pictures\*.png)){exit 1}
       - uses: actions/upload-artifact@v5

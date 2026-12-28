@@ -6,7 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 /// Draws the launcher into pictures without opening it, with made-up games in a folder of its own.
-/// Look <folder for the pictures> tests/look-index.json tests/look-people.json
+/// Look <folder for the pictures> tests/look-index.json tests/look-people.json tests/pictures
 static class Look
 {
     [STAThread]
@@ -22,7 +22,14 @@ static class Look
         Draw(shell, to, "0-no-games-yet");
         shell.Options(); Draw(shell, to, "0-settings"); shell.Shut();
 
+        // the owner's look: a background, a line for everybody, a colour and two buttons, before and with games
+        var look = new Library.Style { background = "x/background.jpg", accent = "#8DB85A", title = "Riverside", message = "Playtest on Saturday at 7. Bring a friend.", links = { new Library.Link { name = "Our Discord", url = "https://example.com/chat" }, new Library.Link { name = "Buy us a coffee", url = "https://example.com/thanks" }, new Library.Link { name = "Never this", url = "file:///C:/Windows/notepad.exe" } } };
+        Lay(words[3], new Library.Entry { id = "look", picture = look.background });
+        Library bare = Library.Read(Launcher.Words("index")); bare.look = look;
+        shell.Take(bare, null); Draw(shell, to, "0-own-look");
+
         Library made = Library.Read(File.ReadAllText(words[1]));
+        foreach (Library.Entry one in made.games) { one.picture = "x/" + one.id + ".jpg"; Lay(words[3], one); }
         shell.Take(made, null);
         Draw(shell, to, Brand.Locked ? "1-locked" : "1-not-installed");
         foreach (Library.Entry one in made.games) one.Granted = Brand.Locked;
@@ -50,12 +57,27 @@ static class Look
         Library tests = Library.Read(File.ReadAllText(words[1]).Replace("\"bell-game\", \"name\"", "\"bell-game\", \"build\": \"20260320-080000-0123abc\", \"files\": \"{home}/x\", \"exe\": \"Bell/Bell.exe\", \"name\""));
         foreach (Library.Entry one in tests.games) { one.Tests = true; one.server = null; if (one.id == "river-town") one.files = "{home}/x"; }
         tests.games.Add(new Library.Entry { id = "third-game", name = "Third Game", line = "Built an hour ago, and already here.", accent = "#A77BE0", build = "20260321-090000-0123abc", files = "{home}/x", exe = "Third/Third.exe", Tests = true, size = 900000000, download = 700000000 });
+        foreach (Library.Entry one in tests.games) if (one.id != "third-game") one.picture = "x/" + one.id + ".jpg";
+        tests.look = look;
         shell.Take(made, tests); shell.Pick(shell.shelves[2]); Draw(shell, to, "9-new-game"); shell.Pick(shell.shelves[0]); Draw(shell, to, "9-test");
         shell.people = Person.Read(File.ReadAllText(words[2])); shell.rules = Rules.Read(File.ReadAllText(words[2]));
         shell.Manage("", DateTime.UtcNow); Draw(shell, to, "a-everybody"); shell.Manage("river-town", DateTime.UtcNow); Draw(shell, to, "a-game");
         shell.Given("Player Three", "maple-river-otter-candle-fern-4821", false); Draw(shell, to, "a-code");
+        shell.Shut(); shell.Pick(shell.shelves[2]);
+        shell.Dressing(); Draw(shell, to, "b-make-it-yours"); Down(shell, 560); Draw(shell, to, "b-make-it-yours-2"); Down(shell, 9999); Draw(shell, to, "b-make-it-yours-3"); shell.Shut();
+        for (int at = 4; at < 12; ++at) tests.games.Add(new Library.Entry { id = "game-" + at, name = "Game " + at, line = "One of many.", accent = "#6C9BD9", build = "20260321-090000-0123abc", files = "{home}/x", exe = "x/x.exe", Tests = true });
+        shell.Take(made, tests); Draw(shell, to, "c-many-games");
         Console.WriteLine("Drawn: " + Directory.GetFiles(to, "*.png").Length);
     }
+
+    /// A picture as if it had come from the internet.
+    static void Lay(string from, Library.Entry one)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Launcher.Fetched(one)));
+        File.Copy(Path.Combine(from, one.picture.Substring(2)), Launcher.Fetched(one), true);
+    }
+
+    static void Down(Launcher shell, double to) { ((System.Windows.Controls.ScrollViewer)shell.window.FindName("PageScroll")).ScrollToVerticalOffset(to); }
 
     static void Draw(Launcher shell, string to, string name)
     {

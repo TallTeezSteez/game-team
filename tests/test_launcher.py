@@ -133,6 +133,50 @@ class Command(unittest.TestCase):
         self.assertIn("is new", self.run_("add", "--check", game=folder))
         self.assertFalse((folder / "launcher.json").exists() or (self.home / "games.json").exists())
 
+    def test_the_owners_look(self):
+        """First on the owner's own PCs, for everybody only as a step of its own, and a new version never brings it along by accident."""
+        self.setup_()
+        folder = self.game("River Town")
+        self.run_("official", "done", "--number", "1.0", game=folder)
+        look = lambda channel="test": json.loads((self.home / ("index.json" if channel == "test" else "official/index.json")).read_text(encoding="utf-8")).get("look")
+        picture = self.root / "hills.jpg"
+        picture.write_bytes(b"\xff\xd8\xff" + b"hills" * 50)
+        self.run_("look", "--background", picture, "--accent", "#8DB85A", "--message", "Playtest on Saturday", "--link", "Our Discord=https://example.com/chat")
+        self.assertEqual(("#8DB85A", "Playtest on Saturday", [{"name": "Our Discord", "url": "https://example.com/chat"}]), tuple(look()[one] for one in ("accent", "message", "links")))
+        self.assertEqual(picture.read_bytes(), (self.home / look()["background"][len("{home}/"):]).read_bytes())
+        self.run_("official", "done", "--number", "1.1", "--build", "20990101-120000-0123abc", game=folder)
+        self.assertIsNone(look("official"))
+        self.run_("look", "--everybody")
+        self.assertEqual("Playtest on Saturday", look("official")["message"])
+        self.assertTrue((self.home / look("official")["background"][len("{home}/"):]).is_file())
+        self.run_("look", "--message", "Only for me")
+        self.run_("official", "done", "--number", "1.2", "--build", "20990102-120000-0123abc", game=folder)
+        self.run_("test", "done", "--build", "20990103-120000-0123abc", game=folder)
+        self.assertEqual(("Only for me", "Playtest on Saturday"), (look()["message"], look("official")["message"]))
+        (self.root / "page.json").write_text(json.dumps({"background": "none", "behind": "all", "accent": "", "one": True, "title": "Lake", "message": "", "links": []}))
+        self.run_("look", "--from", self.root / "page.json")
+        self.assertEqual({"background": "", "behind": "all", "accent": "", "one": True, "title": "Lake", "message": "", "links": []}, look())
+        for words, wrong in ((("--link", "Run=file:///C:/x.exe"), "https://"), (("--accent", "blue"), "looks like"), (("--message", "x" * 121), "up to 120"), (("--background", folder / "launcher.json"), "is a JPG")):
+            self.run_("look", *words, wrong=wrong)
+        self.assertEqual("Lake", look()["title"])
+        self.run_("look", "--plain")
+        self.assertEqual("", look()["title"])
+
+    def test_the_download_page(self):
+        """It says what is there now, and keeps what the owner wrote around it."""
+        import launcher
+        brand = Brand(BRAND)
+        index = {"launcher": {"version": "1.3.0"}, "games": [{"id": "town", "name": "River | Town", "line": "A [small] town", "build": BUILD, "number": "1.0", "date": "January 1"}, {"id": "soon", "name": "Not out yet"}]}
+        page = launcher.front_page(brand, "you/games", index, "My own words\n")
+        self.assertIn("https://github.com/you/games/releases/latest/download/River-Games-Launcher.exe", page)
+        self.assertIn("River \\| Town", page)
+        self.assertNotIn("Not out yet", page)
+        self.assertTrue(page.endswith("My own words\n"))
+        index["games"][0]["number"] = "1.1"
+        again = launcher.front_page(brand, "you/games", index, "Above\n" + page)
+        self.assertTrue(again.startswith("Above\n") and again.endswith("My own words\n") and "1.1" in again and "1.0," not in again)
+        self.assertEqual(again, launcher.front_page(brand, "you/games", index, again))
+
     def test_plain_answers(self):
         self.run_("list", wrong="There is no launcher on this PC yet")
         self.setup_()

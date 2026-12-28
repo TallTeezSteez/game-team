@@ -52,10 +52,24 @@ sealed class Library
         internal string Before { get { return before != "" && Plain(before) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), before) : ""; } }
         static bool Plain(string name) { return name.All(letter => char.IsLetterOrDigit(letter) || letter == '-'); }
     }
+    /// How the owner made the whole launcher look. It comes with the list, so nobody needs a new launcher for it. launcher.py look checks it before it goes out.
+    internal sealed class Link { public string name = "", url = ""; }
+    internal sealed class Style
+    {
+        public string background = "", behind = "empty", accent = "", title = "", message = "";
+        public bool one;
+        public List<Link> links = new List<Link>();
+        internal bool Colored { get { return System.Text.RegularExpressions.Regex.IsMatch(accent ?? "", "^#[0-9A-Fa-f]{6}$"); } }
+        /// Only websites. A list that was tampered with never starts a program.
+        internal IEnumerable<Link> Safe { get { Uri there; return (links ?? new List<Link>()).Where(one => one != null && !string.IsNullOrWhiteSpace(one.name) && Uri.TryCreate(one.url ?? "", UriKind.Absolute, out there) && there.Scheme == "https").Take(4); } }
+        /// The picture lies in another place for the owner than for everybody, under the same name.
+        internal string Same { get { return Json.Serialize(new object[] { (background ?? "").Split('/').Last(), behind, accent, title, message, one, links }); } }
+    }
     internal sealed class Own { public string version = "", url = "", sha256 = ""; }
 
     public int format = 0;
     public Own launcher = new Own();
+    public Style look = new Style();
     public List<Entry> games = new List<Entry>();
     /// A lock for the friends' code: it opens only with the right one, and nobody can read the code out of it.
     public string salt = "", locked = "";
@@ -87,6 +101,7 @@ sealed class Library
             if (!one.id.All(letter => letter == '-' || (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9')) || one.id == "" || !one.build.All(letter => letter == '-' || letter == '.' || char.IsLetterOrDigit(letter)) || (one.exe != "" && !Manifest.Safe(one.exe)))
                 throw new InvalidDataException("The list of games can't be read");
             else { one.story = one.story ?? new List<string>(); one.notes = one.notes ?? new List<Note>(); one.parts = one.parts ?? new List<string>(); }
+        made.look = made.look ?? new Style();
         return made;
     }
 

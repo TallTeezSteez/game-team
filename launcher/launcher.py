@@ -11,6 +11,8 @@ In a game's folder, or with --game <its folder>:
     python launcher.py test <finished build>                  a new Test version. A game the launcher doesn't know yet is added by itself
     python launcher.py official <finished build> --number 1.0 a new Official version, only when the owner said so for this one
 
+    python launcher.py look --background hills.jpg --message "Playtest on Saturday"
+                                                              how the whole launcher looks, on your own PCs. With --everybody the others get it too
     python launcher.py list                                   what is out there
     python launcher.py server --name "Long Pond" --address play.example.com:7777 --asking play.example.com:7778
     python launcher.py keeper                                 the folder a dedicated server runs from, with its own key, and the owner's own code
@@ -39,7 +41,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from definition import BRAND_FILE, BUILD, GAME_FILE, Brand, Game, Wrong, brand_in, free, need, read, write
+from definition import BRAND_FILE, BUILD, GAME_FILE, Brand, Game, Wrong, brand_in, free, look as looks, need, read, write
 
 HERE = Path(__file__).resolve().parent
 NOTE = Path(os.environ.get("LAUNCHER_NOTE") or Path.home() / ".game-launcher")    # where the owner's launcher folder and this file are. Every game on this PC finds them through it
@@ -104,6 +106,10 @@ class Mine:
         finally:
             with contextlib.suppress(OSError):
                 lock.unlink()
+
+    def look(self):
+        file = self.shared / "look.json"
+        return looks(read(file) if file.is_file() else {})
 
     def packer(self):
         exe = self.saved / "Packer.exe"
@@ -224,7 +230,7 @@ class Releases:
     channel, name = "official", "Official, for everybody"
 
     def __init__(self, mine):
-        self.repo = mine.brand.releases
+        self.brand, self.repo = mine.brand, mine.brand.releases
 
     def gh(self, *words, ok=False, **more):
         done = subprocess.run(["gh", *map(str, words)], capture_output=True, text=True, encoding="utf-8", **more)
@@ -257,7 +263,7 @@ class Releases:
         return f"https://raw.githubusercontent.com/{self.repo}/main/pictures/{name}"
 
     def program(self, exe, version, brand):
-        name = re.sub(r"[^A-Za-z0-9]+", "-", brand.name) + ".exe"
+        name = program_name(brand)
         with tempfile.TemporaryDirectory() as folder:
             shutil.copyfile(exe, Path(folder) / name)
             self.bring(Path(folder), "launcher", version, f"{brand.name} {version}", f"Download {name} and open it.")
@@ -289,9 +295,45 @@ class Releases:
         if not old.returncode:
             body["sha"] = json.loads(old.stdout)["sha"]
         self.gh("api", "-X", "PUT", f"repos/{self.repo}/contents/index.json", "--input", "-", input=json.dumps(body))
+        self.front(index)
+
+    def front(self, index):
+        """The page people see at the download address: how to get the launcher and which games are in it. What the owner wrote around it stays."""
+        old = self.gh("api", f"repos/{self.repo}/contents/README.md", ok=True)
+        if old.returncode and "404" not in old.stderr:
+            return say("The games are out. Only the download page at GitHub wasn't brought up to date, the next version does it")
+        held = json.loads(old.stdout) if not old.returncode else {}
+        text = base64.b64decode(held["content"]).decode("utf-8") if held else ""
+        fresh = front_page(self.brand, self.repo, index, text)
+        if fresh != text:
+            body = {"message": "The download page", "content": base64.b64encode(fresh.encode()).decode(), **({"sha": held["sha"]} if held else {})}
+            if self.gh("api", "-X", "PUT", f"repos/{self.repo}/contents/README.md", "--input", "-", ok=True, input=json.dumps(body)).returncode:
+                say("The games are out. Only the download page at GitHub wasn't brought up to date, the next version does it")
 
     def tidy(self, game):
         pass  # old releases cost nothing, and newer versions take pieces from them
+
+
+def front_page(brand, repo, index, text):
+    """The part between the two marks is the launcher's. Everything else on the page is the owner's and stays as it is."""
+    first, last = "<!-- made by launcher.py: write above or below it, not in here -->", "<!-- end of launcher.py's part -->"
+    plain = lambda words: re.sub(r"\s+", " ", re.sub(r"([\\`*_\[\]<>|#])", r"\\\1", words)).strip()
+    lines = [first, f"# {plain(brand.name)}", ""]
+    if index.get("launcher", {}).get("version"):
+        lines += [f"**[Download it for Windows](https://github.com/{repo}/releases/latest/download/{program_name(brand)})**", "",
+                  "1. Open the file you downloaded. If Windows warns you, press **More info**, then **Run anyway**.", "2. Pick a game and press **Install**.", "", "New games and new versions come by themselves.", ""]
+    games = [one for one in index["games"] if one.get("build")]
+    if games:
+        lines += ["| Game | | Version |", "|---|---|---|"] + [f"| **{plain(one['name'])}** | {plain(one.get('line', ''))} | {one.get('number', '')}, {one.get('date', '')} |" for one in games] + [""]
+    made = "\n".join(lines + [last])
+    if first in text and last in text.split(first, 1)[1]:
+        before, rest = text.split(first, 1)
+        return before + made + rest.split(last, 1)[1]
+    return made + "\n" + (f"\n{text}" if text.strip() else "")
+
+
+def program_name(brand):
+    return re.sub(r"[^A-Za-z0-9]+", "-", brand.name) + ".exe"
 
 
 def official(mine):
@@ -456,7 +498,17 @@ def listed(mine, place, index):
             if file.is_file():
                 entry["picture"] = place.picture(file, file.name)
         games.append(entry)
+    if place.channel == "test" and not isinstance(place, Locked):  # the others keep the look they have until the owner says so
+        index = {**index, "look": shown(mine, place)}
     return {**index, "donate": mine.brand.donate, "format": 1, "games": games}
+
+
+def shown(mine, place):
+    """The owner's look with the picture where this place's launchers can get it."""
+    look = mine.look()
+    file = mine.shared / "pictures" / look["background"]
+    look["background"] = place.picture(file, file.name) if look["background"] and file.is_file() else ""
+    return look
 
 
 def testing(folder):
@@ -603,7 +655,7 @@ def setup(options):
     write(folder / BRAND_FILE, brand.found)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_bytes(b"Saved/\n")
-    write(NOTE, {"folder": str(folder), "tool": str(HERE / "launcher.py")})
+    write(NOTE, {"folder": str(folder), "tool": str(HERE / "launcher.py"), "python": sys.executable})
     if not known:
         shared.mkdir(parents=True, exist_ok=True)
         BUILDS.write_text(str(shared) + "\n", encoding="utf-8")
@@ -642,6 +694,42 @@ def release(mine, options):
         index["launcher"] = {"version": version, "url": url, "sha256": hashlib.sha256(exe.read_bytes()).hexdigest()}
         place.offer(listed(mine, place, index), f"{mine.brand.name} {version}")
     say(f"{mine.brand.name} {version} is out: {place.name}")
+
+
+def look(mine, options):
+    """Changes how the whole launcher looks. First only on the owner's own PCs. "Everybody" is a step of its own, like an Official version."""
+    given = read(options.given) if options.given else {}
+    for key in ("background", "behind", "accent", "title", "message"):
+        if getattr(options, key) is not None:
+            given[key] = getattr(options, key)
+    if options.one is not None:
+        given["one"] = options.one == "yes"
+    if options.link:
+        need(all("=" in one for one in options.link), 'A button is --link "Our Discord=https://discord.gg/abc"')
+        given["links"] = [dict(zip(("name", "url"), map(str.strip, one.split("=", 1)))) for one in options.link]
+    if options.no_links:
+        given["links"] = []
+    if options.plain:
+        given = {}
+    file = Path(given.pop("background") or "none") if "background" in given else None
+    picture = None
+    if file and str(file) != "none":
+        need(file.is_file(), f"There is no picture {file}")
+        need(file.read_bytes()[:3] == b"\xff\xd8\xff" and file.stat().st_size <= 6 << 20, "The background is a JPG of up to 6 MB, best 1920 by 1080. The launcher's own page, Settings > Make it yours, takes any picture and makes it fit")
+        picture = f"look-{hashlib.sha256(file.read_bytes()).hexdigest()[:12]}.jpg"
+    with mine.alone():
+        fresh = looks({**({} if options.plain else mine.look()), **given, **({"background": picture or ""} if file else {})})
+        if picture and not (mine.shared / "pictures" / picture).is_file():
+            (mine.shared / "pictures").mkdir(exist_ok=True)
+            copied(file, mine.shared / "pictures" / picture)
+        write(mine.shared / "look.part", fresh)
+        os.replace(mine.shared / "look.part", mine.shared / "look.json")
+        place = Home(mine)
+        place.offer(listed(mine, place, place.read()), "")
+        if options.everybody:
+            place = official(mine)
+            place.offer(listed(mine, place, {**place.read(), "look": shown(mine, place)}), "A new look")
+    say("Everybody's launcher has it within ten minutes" if options.everybody else "Your own PCs have it in a few seconds. The others get it with: python launcher.py look --everybody")
 
 
 # ---------------------------------------------------------------------------------------------- servers, codes and people
@@ -795,6 +883,11 @@ def main():
     job("setup", *text, ("--access", {"choices": ("open", "locked")}), ("--folder", {}), ("--builds", {}), ("--no-build", {"action": "store_true"}), game=False)
     for name in ("build", "release", "list", "heard", "fingerprint"):
         job(name, game=False)
+    job("look", ("--background", {"help": "a JPG, or none"}), ("--behind", {"choices": ("empty", "all"), "help": "only where a game has no picture of its own, or behind every game"}),
+        ("--accent", {"help": "the launcher's colour, like #5B8DEF"}), ("--one", {"choices": ("yes", "no"), "help": "that colour for every game too"}), ("--title", {"help": "the name at the top left"}),
+        ("--message", {"help": "one line everybody sees"}), ("--link", {"action": "append", "help": 'a button: "Our Discord=https://..."'}), ("--no-links", {"action": "store_true"}),
+        ("--plain", {"action": "store_true", "help": "back to how it was made"}), ("--everybody", {"action": "store_true", "help": "the others get it too. Only when the owner said so"}),
+        ("--from", {"dest": "given", "type": Path, "help": "all of it in one file, the launcher's own page does that"}), game=False)
     job("add", ("--check", {"action": "store_true"}))
     history = ("--history", {"type": Path})
     job("test", ("folder", {"type": Path}), ("--build", {}), history, ("--testers", {"action": "store_true", "help": "for people you invited to Test, through your own server"}))
@@ -808,7 +901,7 @@ def main():
     try:
         if options.job == "setup":
             return setup(options)
-        work = {"build": build, "release": release, "add": add, "test": bring, "official": bring, "server": server, "keeper": keeper, "heard": heard, "list": out, "fingerprint": fingerprint, "gate": gate}
+        work = {"build": build, "release": release, "look": look, "add": add, "test": bring, "official": bring, "server": server, "keeper": keeper, "heard": heard, "list": out, "fingerprint": fingerprint, "gate": gate}
         work[options.job](Mine(), options)
     except Wrong as problem:
         raise SystemExit(str(problem)) from None

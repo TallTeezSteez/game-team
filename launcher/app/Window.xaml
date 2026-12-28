@@ -144,8 +144,10 @@
    <!-- The games -->
    <Grid Width="236" HorizontalAlignment="Left" Background="#F00E0B16">
     <StackPanel Margin="24,26,0,0" Orientation="Horizontal" VerticalAlignment="Top" IsHitTestVisible="False"><Image x:Name="Mark" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Margin="12,-3,0,0" FontFamily="Bahnschrift, Segoe UI" FontSize="28" x:Name="Word"/></StackPanel>
-    <StackPanel x:Name="Games" Margin="0,92,0,0" KeyboardNavigation.DirectionalNavigation="Cycle"/>
-    <StackPanel Margin="12,0,0,14" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+    <DockPanel Margin="0,92,0,14">
+    <StackPanel DockPanel.Dock="Bottom" Margin="12,6,0,0" HorizontalAlignment="Left">
+     <!-- The owner's own buttons to a website, see Looks.cs -->
+     <StackPanel x:Name="Links"/>
      <!-- Only on the owner's own PCs -->
      <Button x:Name="Manage" HorizontalAlignment="Left" Content="Manage" Visibility="Collapsed"/>
      <Button x:Name="Settings" HorizontalAlignment="Left" Content="Settings"/>
@@ -154,7 +156,12 @@
       <Path VerticalAlignment="Center" Margin="0,1,9,0" Stroke="{StaticResource Soft}" StrokeThickness="1.4" StrokeLineJoin="Round" Data="M1,5 H12 V10.5 A3.5,3.5 0 0 1 8.5,14 H4.5 A3.5,3.5 0 0 1 1,10.5 Z M12,6.5 H13.2 A2.2,2.2 0 0 1 13.2,10.9 H12 M4.5,0.5 V2.6 M8.5,0.5 V2.6"/>
       <TextBlock Text="Buy me a coffee" Foreground="{StaticResource Soft}"/></StackPanel></Button>
     </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="Games" KeyboardNavigation.DirectionalNavigation="Cycle"/></ScrollViewer>
+    </DockPanel>
    </Grid>
+
+   <!-- One line for everybody from the owner -->
+   <Border x:Name="Message" Margin="284,30,120,0" Padding="18,8,18,9" CornerRadius="19" Background="#D90E0B16" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"><StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Margin="0,2,10,0" Fill="{DynamicResource Accent}"/><TextBlock x:Name="MessageText" MaxWidth="680" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
 
    <!-- The chosen one -->
    <StackPanel Margin="284,0,48,84" VerticalAlignment="Bottom" HorizontalAlignment="Left">

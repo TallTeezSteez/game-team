@@ -83,9 +83,9 @@ sealed partial class Launcher
     static BitmapImage Picture(Library.Entry game, int width)
     {
         BitmapImage made;
-        string id = game.id;
+        string id = game.id + "|" + game.picture + "|";
         if (pictures.TryGetValue(id + width, out made)) return made;
-        Stream from = Inside(id + ".jpg");
+        Stream from = Inside(game.id + ".jpg");
         if (from == null)
         {
             if (!File.Exists(Fetched(game))) return null;
@@ -100,15 +100,15 @@ sealed partial class Launcher
         return pictures[id + width] = made;
     }
 
-    static string Fetched(Library.Entry game) { byte[] name = System.Text.Encoding.UTF8.GetBytes(game.picture); return System.IO.Path.Combine(Library.Root, "Pictures", game.id + "-" + Pieces.Digest(name, 0, name.Length).Substring(0, 12) + ".jpg"); }
+    internal static string Fetched(Library.Entry game) { byte[] name = System.Text.Encoding.UTF8.GetBytes(game.picture); return System.IO.Path.Combine(Library.Root, "Pictures", game.id + "-" + Pieces.Digest(name, 0, name.Length).Substring(0, 12) + ".jpg"); }
 
     /// A new game brings its picture along, so nobody needs a new launcher for it.
     static async Task<bool> Fetch(Library from)
     {
         bool any = false;
-        foreach (Library.Entry game in from == null ? new List<Library.Entry>() : from.games)
+        foreach (Library.Entry game in from == null ? new List<Library.Entry>() : from.games.Concat(new[] { Scene(from.look) }))
         {
-            if (game.picture == "" || Inside(game.id + ".jpg") != null || File.Exists(Fetched(game))) continue;
+            if (string.IsNullOrEmpty(game.picture) || Inside(game.id + ".jpg") != null || File.Exists(Fetched(game))) continue;
             try
             {
                 byte[] bytes = await Net.Bytes(game.picture);
@@ -126,7 +126,6 @@ sealed partial class Launcher
         using (Stream xaml = Inside("window")) window = (Window)XamlReader.Load(xaml);
         var marks = new IconBitmapDecoder(Inside("icon"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         window.Title = Brand.Name;
-        Find<TextBlock>("Word").Text = Brand.Word;
         window.Icon = marks.Frames[0]; // Windows picks the size it needs out of all of them
         Find<Image>("Mark").Source = marks.Frames.Last();
         double scale = Math.Min(1, Math.Min((SystemParameters.WorkArea.Width - 40) / window.Width, (SystemParameters.WorkArea.Height - 40) / window.Height));
@@ -190,6 +189,7 @@ sealed partial class Launcher
         tests = home;
         var list = Find<StackPanel>("Games");
         string chosen = now == null ? Mine.last : now.Entry.id;
+        Wear(home != null && owner != null ? home.look : fresh.look);
         list.Children.Clear();
         shelves.Clear();
         var known = new List<Shelf>();
@@ -258,7 +258,7 @@ sealed partial class Launcher
         if (!none) return;
         now = null;
         Tint(null);
-        Find<Image>("Picture").Source = null;
+        Find<Image>("Picture").Source = Wall(null);
         Find<UIElement>("Into").Visibility = Visibility.Collapsed;
         Find<TextBlock>("GameName").Text = "No games yet";
         Find<TextBlock>("GameLine").Text = Library.Share != "" ? "Your first game shows up here by itself, seconds after its first test version." : "They show up here by themselves, as soon as one is out.";
@@ -286,7 +286,7 @@ sealed partial class Launcher
         now = shelf;
         var picture = Find<Image>("Picture");
         var behind = Find<Image>("Behind");
-        BitmapImage fresh = Picture(shelf.Entry, 0);
+        BitmapImage fresh = Wall(shelf.Entry);
         Find<UIElement>("Kinds").Visibility = shelf.Other != null ? Visibility.Visible : Visibility.Collapsed;
         Find<RadioButton>(shelf.Tests ? "Test" : "Official").IsChecked = true;
         if (picture.Source != fresh)
@@ -335,7 +335,7 @@ sealed partial class Launcher
         Show();
     }
 
-    void Tint(Library.Entry game) { window.Resources["Accent"] = Lamp(game == null ? Brand.Accent : game.accent); }
+    void Tint(Library.Entry game) { window.Resources["Accent"] = Lamp(worn.Colored && (game == null || worn.one) ? worn.accent : game == null ? Brand.Accent : game.accent); }
 
     static void Save() { try { Mine.Save(); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
@@ -722,6 +722,8 @@ sealed partial class Launcher
     internal StackPanel Open(string name, double wide = 520)
     {
         page = name;
+        Undress();
+        Find<System.Windows.Shapes.Shape>("PageOut").Fill = Lamp("#80080610");
         Find<FrameworkElement>("Sheet").Width = wide;
         Find<UIElement>("Tabs").Visibility = Visibility.Collapsed;
         Find<Button>("Play").IsDefault = false; // Enter belongs to the page now
@@ -737,6 +739,7 @@ sealed partial class Launcher
     internal void Shut()
     {
         page = "";
+        Undress();
         if (now != null) Tint(now.Entry); // the owner's page may have had another game's
         Find<Button>("Play").IsDefault = true;
         Find<UIElement>("Page").Visibility = Visibility.Collapsed;
@@ -950,6 +953,13 @@ sealed partial class Launcher
             bool free = shelf.Ready && !shelf.Working && !shelf.Busy;
             Word(list, "Check the files", () => { Shut(); Check(shelf); }).IsEnabled = free && !Out(shelf);
             Word(list, "Uninstall", Uninstall).IsEnabled = shelf.There;
+        }
+
+        if (Tool.Here && owner != null)
+        {
+            Say(list, "Your launcher", 19, false, 28);
+            Say(list, "Only you see this.", 13, true, 2);
+            Word(list, "Make it yours", () => Dressing());
         }
 
         Say(list, "All games", 19, false, 28);

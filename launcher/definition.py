@@ -104,6 +104,27 @@ class Brand:
         return f"/library/start/{game}/{channel}/{build}"
 
 
+LOOK = {"background": "", "behind": "empty", "accent": "", "one": False, "title": "", "message": "", "links": []}
+
+
+def look(found):
+    """How the whole launcher looks, for everybody who has it. It travels with the list of games, so nobody needs a new launcher for it."""
+    known(found, LOOK, "The look")
+    found = {**LOOK, **found}
+    need(isinstance(found["background"], str) and re.fullmatch(r"(look-[0-9a-f]{12}\.jpg)?", found["background"]), "The background is set with --background <picture>")
+    need(found["behind"] in ("empty", "all"), "'behind' is empty (only where a game has no picture) or all (behind every game)")
+    need(isinstance(found["accent"], str) and re.fullmatch("(#[0-9A-Fa-f]{6})?", found["accent"]), "The colour looks like #5B8DEF")
+    need(type(found["one"]) is bool, "One colour for every game is yes or no")
+    for key, most, what in (("title", 14, "The name at the top"), ("message", 120, "The line for everybody")):
+        need(isinstance(found[key], str) and len(found[key]) <= most and (not found[key] or found[key].isprintable()), f"{what} is one line of up to {most} letters")
+    need(isinstance(found["links"], list) and len(found["links"]) <= 4, "There is room for four buttons")
+    for one in found["links"]:
+        need(isinstance(one, dict) and set(one) == {"name", "url"} and all(isinstance(each, str) for each in one.values()), "A button has a name and an address")
+        need(0 < len(one["name"].strip()) <= 20 and one["name"].isprintable(), "A button's name has up to 20 letters")
+        need(re.fullmatch(r"https://[^\s\"<>]{4,300}", one["url"]), f"The address of {one['name']} has to start with https://")
+    return found
+
+
 def price(found):
     need(isinstance(found, dict) and set(found) == {"amount", "currency"}, "A price has an amount and a currency")
     need(found["amount"] == 0 and type(found["amount"]) is int or number(found["amount"], 50, 10 ** 6), "A price is in cents: 0 for a free game, or 50 and more")
