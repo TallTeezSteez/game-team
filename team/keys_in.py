@@ -263,9 +263,7 @@ def in_line(line):
         plain = not tail or (around and hit.end() >= around[1] - 1)  # nothing more in the name behind the word
         weak = bool(hit["weak"]) or hit["word"].lower() == "pw"
         depth, now, given, more = int(bool(around) and line[at:at + 1] == "]"), at, False, False  # settings["password"] = ...
-        for start, end, inner in strings:
-            if start < at:
-                continue
+        for start, end, inner in [one for one in strings if one[0] >= at][:6]:  # its value isn't further away
             gap = line[now:start]
             for sign in re.finditer(r"[()\[\]{};]|,(?=\s{0,9}[\"']?[\w.-]{1,60}[\"']?\s{0,3}[:=](?!=))|(?<![=!<>+*/-])=(?![=>])", gap):
                 depth += 1 if sign[0] in "([{" else -1 if sign[0] in ")]}" else 0
