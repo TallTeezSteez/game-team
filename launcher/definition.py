@@ -1,0 +1,238 @@
+"""The two files everything else is made from.
+
+launcher.json  in the game: what this game is and what it can do
+brand.json     in the owner's launcher folder: whose launcher it is. Never a password, a key or an address at home
+
+Both are checked here, so a mistake is found before anything is built from it.
+"""
+import json
+import re
+from pathlib import Path
+
+GAME_FILE = "launcher.json"
+BRAND_FILE = "brand.json"
+LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"  # no 0 and O, no 1, I and L: nobody mixes them up
+ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+BUILD = re.compile(r"\d{8}-\d{6}-[0-9a-f]{7,40}")
+MODULE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+PLAIN = re.compile(r"[A-Za-z0-9-]+")
+MODES = ("server", "host", "invite")
+TAKEN = ("official", "test", "library", "launcher", "pictures", "server", "servers")
+CHANNELS = ("official", "test")
+SECRET = r"pass(?:word|code)|secret|token|ticket|\{code\}|-key"
+REACH = ("home", "tailscale", "internet")
+ENGINES = ("unreal", "other")
+
+
+class Wrong(ValueError):
+    """What is wrong, in words for a person."""
+
+
+def need(right, words):
+    if not right:
+        raise Wrong(words)
+
+
+def safe(path):
+    """A path inside the game's own folder, on every system."""
+    return (isinstance(path, str) and 0 < len(path) <= 200 and not re.search(r'[\\:*?"<>|\x00-\x1f]', path)
+            and all(part not in ("", ".", "..") and part[-1] not in ". " for part in path.split("/")))
+
+
+def number(value, least, most):
+    return type(value) is int and least <= value <= most
+
+
+def read(path):
+    try:
+        found = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        raise Wrong(f"There is no {Path(path).name} in {Path(path).parent}") from None
+    except ValueError as problem:
+        raise Wrong(f"{Path(path).name} can't be read: {problem}") from None
+    need(isinstance(found, dict), f"{Path(path).name} has to be one list of names and values")
+    return found
+
+
+def write(path, value):
+    Path(path).write_bytes((json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+
+def known(found, names, where):
+    extra = sorted(set(found) - set(names))
+    need(not extra, f"{where} has words nobody reads: {', '.join(extra)}")
+
+
+class Brand:
+    """Whose launcher this is. Everything a player, a game or a server sees gets its names from here."""
+    WORDS = ("name", "company", "word", "accent", "site", "service", "releases", "code", "access", "price", "donate")
+
+    def __init__(self, found):
+        known(found, self.WORDS, BRAND_FILE)
+        self.found = {"company": "", "accent": "#5B8DEF", "site": "", "service": "", "releases": "", "access": "open", "price": {"amount": 0, "currency": "usd"}, "donate": "", **found}
+        need(all(isinstance(self.found.get(one, ""), str) for one in self.WORDS if one != "price"), f"Everything in {BRAND_FILE} but the price is text")
+        self.name, self.word = self.found.get("name", ""), self.found.get("word", "")
+        need(re.fullmatch(r"[^\W_][\w .'&-]{0,38}[^\W_]", self.name), "The launcher needs a name of up to 40 letters, like River Games Launcher. It becomes a file name, so no signs like : or /")
+        need(re.fullmatch(r"[A-Z][A-Za-z0-9]{1,23}", self.word), "'word' is one word with a capital, like River. Folders and headers are made from it, and it never changes afterwards")
+        self.company, self.accent, self.releases, self.access = (self.found[one] for one in ("company", "accent", "releases", "access"))
+        need(re.fullmatch("#[0-9A-Fa-f]{6}", self.accent), "The colour looks like #5B8DEF")
+        self.site, self.service, self.donate = (self.found[one].rstrip("/") for one in ("site", "service", "donate"))
+        for one in (self.site, self.donate):
+            need(one == "" or re.fullmatch(r"https://[^\s\"<>]+", one), "'site' and 'donate' are web addresses that start with https://, or empty")
+        need(self.service == "" or re.fullmatch(r"https://(?=.*[a-z])[a-z0-9.-]+(?::\d+)?|http://127\.0\.0\.1:\d+", self.service), "'service' is your own server's name, like https://games.example.com, or empty. Never a plain number: the launcher goes to everybody")
+        need(self.releases == "" or re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", self.releases), "'releases' is a GitHub repo like you/your-games, or empty")
+        need(self.access in ("open", "locked"), "'access' is open or locked")
+        need(self.access == "open" or self.service, "Locked games need your own server under 'service', it checks who may play")
+        self.locked = self.access == "locked"
+        self.code = self.found.get("code") or self.word[:3].lower()
+        need(re.fullmatch(r"[a-z][a-z0-9]{1,5}", self.code), "'code' is two to six small letters, the start of every code that unlocks a game")
+        self.found["code"], self.price = self.code, price(self.found["price"])
+
+    @property
+    def ticket(self):
+        """How a start ticket reaches the game. Never on a command line, where other programs can read it."""
+        return self.word.upper() + "_LAUNCH"
+
+    def header(self, what):
+        return f"X-{self.word}-{what}"
+
+    def environ(self, what):
+        return "HTTP_" + self.header(what).upper().replace("-", "_")
+
+    def start_path(self, game, channel, build):
+        need(ID.fullmatch(game) and channel in CHANNELS and BUILD.fullmatch(build), "A start needs a game, official or test, and a build like 20260101-120000-0123abc")
+        return f"/library/start/{game}/{channel}/{build}"
+
+
+def price(found):
+    need(isinstance(found, dict) and set(found) == {"amount", "currency"}, "A price has an amount and a currency")
+    need(found["amount"] == 0 and type(found["amount"]) is int or number(found["amount"], 50, 10 ** 6), "A price is in cents: 0 for a free game, or 50 and more")
+    need(isinstance(found["currency"], str) and re.fullmatch("[a-z]{3}", found["currency"]), "A currency is three small letters, like usd")
+    return dict(found)
+
+
+class Game:
+    """One game as the launcher, the library and the game itself see it."""
+    WORDS = ("format", "id", "name", "line", "accent", "face", "story", "picture", "engine", "module", "exe", "test_exe",
+             "saves", "words", "open", "pipe", "multiplayer", "server", "price")
+
+    def __init__(self, found, brand):
+        known(found, self.WORDS, GAME_FILE)
+        need(found.get("format") == 1, f"{GAME_FILE} needs \"format\": 1")
+        self.brand, self.found = brand, found
+        self.id, self.name, self.line = found.get("id", ""), found.get("name", ""), found.get("line", "")
+        need(isinstance(self.id, str) and ID.fullmatch(self.id) and len(self.id) <= 40, "The ID is small letters, numbers and dashes, like river-town. It never changes afterwards")
+        need(self.id not in TAKEN, f"{self.id} is a word the launcher uses itself. Take another ID")
+        need(not re.search(r"-(?:test|preview)$", self.id), "The ID can't end in -test or -preview, the launcher uses those itself")
+        need(isinstance(self.name, str) and 0 < len(self.name.strip()) <= 60 and self.name.isprintable(), "The game needs a name of up to 60 letters")
+        need(isinstance(self.line, str) and len(self.line) <= 140, "The line under the name has up to 140 letters")
+        self.accent, self.face, self.story = found.get("accent", "#8C8C96"), found.get("face", "Segoe UI"), found.get("story", [])
+        need(isinstance(self.accent, str) and re.fullmatch("#[0-9A-Fa-f]{6}", self.accent), "The colour looks like #D2A65A")
+        need(isinstance(self.face, str) and self.face and isinstance(self.story, list) and all(isinstance(one, str) for one in self.story), "The story is a list of paragraphs, the title face a font every PC has")
+        self.picture = found.get("picture", "")
+        need(self.picture == "" or safe(self.picture) and self.picture.lower().endswith(".jpg"), "The picture is a .jpg inside the game's folder")
+        self.engine, self.module = found.get("engine", "unreal"), found.get("module", "")
+        need(self.engine in ENGINES, f"The engine is {' or '.join(ENGINES)}")
+        need(self.engine != "unreal" or isinstance(self.module, str) and MODULE.fullmatch(self.module), "An Unreal game needs its module, the name of the folder in Source")
+        unreal = f"{self.module}/Binaries/Win64/{self.module}"
+        self.exe = found.get("exe") or (unreal + "-Win64-Shipping.exe" if self.engine == "unreal" else "")
+        self.test_exe = found.get("test_exe") or (unreal + ".exe" if self.engine == "unreal" else self.exe)
+        need(safe(self.exe) and safe(self.test_exe), "The program is a path inside the finished game, like MyGame/Binaries/Win64/MyGame-Win64-Shipping.exe")
+
+        saves = found.get("saves", {})
+        need(isinstance(saves, dict), "'saves' has a folder and parts")
+        known(saves, ("folder", "parts"), "saves")
+        self.saves, self.parts = saves.get("folder", ""), saves.get("parts", [])
+        need(self.saves == "" or isinstance(self.saves, str) and PLAIN.fullmatch(self.saves), "The save folder is one plain name in AppData\\Local. Leave it out when the game takes the folder the launcher gives it")
+        need(isinstance(self.parts, list) and all(isinstance(one, str) and re.fullmatch(r"\*\.[A-Za-z0-9]+|[A-Za-z0-9][A-Za-z0-9 _.-]*", one) for one in self.parts), "Each part of the saves is a name or an ending like *.json")
+        need(not self.saves or self.parts, "A game with its own save folder has to say which files in it are saves")
+        self.words = found.get("words", '-UserDir="{saves}/"' if self.engine == "unreal" else '--saves "{saves}"')
+        need(isinstance(self.words, str) and (self.saves or "{saves}" in self.words), "The start words have to hand over {saves}, or the game names its own save folder")
+        need(not re.search(SECRET, self.words, re.I), "Codes and passwords never go in the start words. Other programs can read those")
+
+        together = found.get("multiplayer", {})
+        need(isinstance(together, dict), "'multiplayer' says what the game supports")
+        known(together, (*MODES, "most", "reach", "letter"), "multiplayer")
+        self.modes = tuple(one for one in MODES if together.get(one, False))
+        need(all(type(together.get(one, False)) is bool for one in MODES), "server, host and invite are true or false")
+        need(("host" in self.modes) == ("invite" in self.modes), "Hosting and joining a friend belong together: both or neither")
+        self.most, self.reach, self.letter = together.get("most", 1), together.get("reach", []), together.get("letter", "")
+        if self.modes:
+            need(number(self.most, 2, 200), "Playing together needs a player limit of 2 or more")
+            need(isinstance(self.reach, list) and self.reach and set(self.reach) <= set(REACH), f"'reach' says over which networks it was made to work: {', '.join(REACH)}")
+        else:
+            need(self.most == 1 and not self.reach, "A solo game has one player and no reach. Add multiplayer once the game has it")
+        need(self.letter == "" or isinstance(self.letter, str) and len(self.letter) == 1 and self.letter in LETTERS, f"The letter for invite codes is one of {LETTERS}")
+        need("invite" not in self.modes or self.letter, "Private games need a letter of their own for the invite codes")
+
+        self.server = found.get("server", {})
+        need(isinstance(self.server, dict) and bool(self.server) == ("server" in self.modes), "A game with a dedicated server describes it under 'server', any other leaves that out")
+        if self.server:
+            known(self.server, ("exe", "words", "port", "asking", "name"), "server")
+            need(safe(self.server.get("exe", "")), "The server's program is a path inside its own finished build")
+            need(isinstance(self.server.get("words", []), list) and all(isinstance(one, str) for one in self.server.get("words", [])), "The server's start words are a list")
+            need(not re.search(SECRET, " ".join(self.server.get("words", [])), re.I), "Codes and passwords never go in the start words. Other programs can read those")
+            need(isinstance(self.server.get("name"), str) and 0 < len(self.server["name"].strip()) <= 40, "Players see the server's name on the button, so it needs one")
+            need(all(number(self.server.get(one), 1024, 65535) for one in ("port", "asking")) and self.server["port"] != self.server["asking"], "The server needs two different ports between 1024 and 65535: port for playing, asking for \"are you open?\"")
+        self.price = price(found.get("price", brand.price))
+        self.open, self.pipe = found.get("open", ""), found.get("pipe", "")
+        need(isinstance(self.open, str) and (self.open == "" or "{slot}" in self.open), "'open' is what is added to go straight into a save, with {slot} for its name")
+        need(isinstance(self.pipe, str) and re.fullmatch("[A-Z0-9]{0,12}", self.pipe), "'pipe' is one word in capitals, for a game that gets its key through its input")
+
+    def server_words(self):
+        """How keeper.py starts the server. {saves}, {port} and {asking} are filled in there."""
+        words, own = list(self.server.get("words", [])), self.engine == "unreal"
+        for sign, usual in (("{saves}", "-UserDir={saves}/" if own else "--saves={saves}"), ("{port}", "-port={port}" if own else "--port={port}"), ("{asking}", "-asking={asking}" if own else "--asking={asking}")):
+            if not any(sign in one for one in words):
+                words.append(usual)
+        return words
+
+    @property
+    def ports(self):
+        return [self.server["port"], self.server["asking"]] if self.server else []
+
+    def fits(self, others):
+        """No two games may share an ID, a letter or a port. "others" are the entries the launcher has already."""
+        for one in others:
+            if one["id"] == self.id:
+                need(one["exe"] == self.exe, f"The launcher already has another game with the ID {self.id}")
+                need(not one.get("letter") or one["letter"] == self.letter, f"{self.id} has the letter {one.get('letter')} already. With another one its old codes stop working")
+                continue
+            need(not self.letter or one.get("letter") != self.letter, f"The letter {self.letter} belongs to {one['name']}. Free: {free(others)}")
+            both = sorted(set(one.get("ports", [])) & set(self.ports))
+            need(not both, f"Port {both and both[0]} belongs to the server of {one['name']}")
+
+    def entry(self):
+        """What the launcher's list says about this game. Builds, dates and files come with each release."""
+        out = {"id": self.id, "name": self.name, "line": self.line, "accent": self.accent, "face": self.face}
+        if self.story:
+            out["story"] = self.story
+        out["exe"], out["play"] = self.exe, self.words
+        if "server" in self.modes:
+            out["join"] = self.words + " -JoinServer -Launcher={who}"
+        if "invite" in self.modes:
+            out["host"], out["invite"] = self.words + " -HostPrivate", self.words + " -JoinInvite"
+        for key, value in (("letter", self.letter), ("pipe", self.pipe), ("open", self.open), ("ports", self.ports)):
+            if value:
+                out[key] = value
+        if self.saves:
+            out["saves"], out["parts"] = self.saves, self.parts
+        out["price"] = self.price
+        out["test"] = {"exe": self.test_exe}
+        return out
+
+    def protocol(self):
+        """What the game's own build says about itself, checked against the launcher's list before packing."""
+        return {"id": self.id, "protocol": 1, "multiplayer": list(self.modes)}
+
+
+def free(entries):
+    return "".join(one for one in LETTERS if one not in {entry.get("letter") for entry in entries})
+
+
+def brand_in(folder):
+    return Brand(read(Path(folder) / BRAND_FILE))
+
+
+def game_in(folder, brand):
+    return Game(read(Path(folder) / GAME_FILE), brand)

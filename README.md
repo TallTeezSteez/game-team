@@ -111,7 +111,13 @@ They hand work to each other inside T3 Code. An unlinked PC may need me to start
 - **I never wait for tests.** Changes reach my gaming PC in a quick build over the home network. The full checks run later, for a whole batch at once.
 - **Up to three jobs** build at once by default, over all PCs and games together. A swarm is only for when I ask.
 - **The same two keys in every game.** Esc is the pause menu, with [full settings](team/shared/settings.md) from the start. F10 is the developer menu: time of day, weather, camera, jump to places, reset, and a "something's wrong here" button. The rest is fitted to the kind of game.
-- **[One launcher](team/shared/launcher.md) for all my games.** Test versions reach my own PCs by themselves. Friends get a version when I say so.
+- **[One launcher](launcher/README.md) for all my games.** A new game shows up in it by itself, and so does every new version. Friends get one when I say so.
+
+## What changed in 1.14
+
+**[Your own launcher](launcher/README.md):** the repo now has a whole launcher in it. One command makes yours, with your name and colour. Each game you build shows up in it by itself, the second and the third one too, always with the newest version. It has updates, repair, save copies, Test and Official, playing together with codes, a page for who may play what, and buying through your own Stripe account if you ever want that.
+
+**[Playing together, the same everywhere](launcher/TOGETHER.md):** the words, the invite codes and the rules for the server, with code for the game's side and a keeper for dedicated servers.
 
 ## What changed in 1.13
 
@@ -221,8 +227,9 @@ The installer refreshes its marked section of AGENTS.md and its manifest. It kee
 - `team/skills/`: the slash commands
 - `team/*.py`: small free helpers: the board, directions, model book, branch check, how the building went, usage left, local model, clean-up, team check
 - `savepoint/`: the progress page and the cheat sheet. Runs from here, never copied into a game
+- `launcher/`: your own launcher for all your games, its server and what goes into a game. Runs from here, never copied into a game
 - `starter/`: the pages a brand-new game starts with
 - `install.py`: puts the team in a game
-- `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows. GitHub runs them too, on Windows, Mac and Linux, for every pull request (`.github/workflows/tests.yml`)
+- `tests/`: installer, board, clean-up, handoff and review tests. Run `team/run.cmd -m unittest discover tests` on Windows. GitHub runs them too, on Windows, Mac and Linux, for every pull request (`.github/workflows/tests.yml`), and build and try the launcher on Windows (`launcher.yml`)
 
 MIT licence. Use it for your own team.

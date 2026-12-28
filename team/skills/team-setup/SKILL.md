@@ -13,7 +13,7 @@ They may never have opened a terminal. One step per message, the exact clicks, w
 4. **The game's repo.** New game: a private, empty one, named in lowercase with dashes. Existing game without Git: copy it somewhere safe first, add the ignore and big-file settings from `starter/`, and check the size before the first upload. Big files on a free account have a limit (`.team/builds.md`).
 5. **The team.** Follow "For the AI that was given this link" in the game-team README. Then run `.team/run.cmd check_setup.py` (Mac and Linux: `sh .team/run.sh check_setup.py`). Fix each FIX and explain each LOOK in one line.
 6. **Make it theirs.** Ask the questions below and write the answers in `.team/my-team.md`. Models in `team/roster.json` that they don't have: point each level to one they do, in their own copy of game-team. With one AI, a fresh chat of the same AI does the checking; say on the board that it wasn't the other side.
-7. **More PCs, a launcher, a notes app:** only if they have or want one. `.team/pcs.md` (any number, they can add one later), `.team/launcher.md`, `.team/notes-app.md`.
+7. **More PCs, their own launcher with all their games in it, a notes app:** only if they have or want one. `.team/pcs.md` (any number, they can add one later), `.team/launcher.md`, `.team/notes-app.md`.
 8. **Prove it.** Show the board, make one tiny change on a branch, open and merge its pull request with their yes. Now they've seen the whole round once.
 9. **Hand over:** what's installed, where the game is on the PC and online, the three things to say first ("Show me the board", "What's next?", an idea in their own words), and what's left.
 

@@ -1,0 +1,61 @@
+# Builds the launcher on Windows, tries to break it, and takes pictures of its pages. Free, because this repo is public.
+name: Launcher
+on:
+  pull_request:
+    paths: ["launcher/**", ".github/workflows/launcher.yml"]
+  push:
+    branches: [main]
+    paths: ["launcher/**", ".github/workflows/launcher.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: launcher-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    name: Launcher on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      LAUNCHER_NOTE: ${{ github.workspace }}\out\note
+      LAUNCHER_BUILDS: ${{ github.workspace }}\out\builds
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Set up a launcher, as a new owner would
+        run: |
+          mkdir out\shared | Out-Null
+          python launcher\launcher.py setup --name "River Games Launcher" --company "River Games" --folder out\mine --builds out\shared
+      - name: Put two games in it
+        run: |
+          foreach($name in 'River Town','Bell Game'){
+            mkdir "out\$name\done" | Out-Null
+            Copy-Item $env:SystemRoot\System32\where.exe "out\$name\done\$($name -replace ' ').exe"
+            python launcher\launcher.py test --game "out\$name" "out\$name\done"; if($LASTEXITCODE){exit 1}
+          }
+          python launcher\launcher.py list
+      - name: Try to break it
+        shell: powershell
+        run: launcher\tests\check.ps1 out\checks out\mine\Saved
+      - name: The dedicated server's keeper
+        if: ${{ !cancelled() }}
+        run: python launcher\tests\keeper_check.py out\keeper out\mine\Saved\Packer.exe
+      - name: The start check in a game
+        if: ${{ !cancelled() }}
+        run: python launcher\tests\gate_check.py out\gate
+      - name: Pictures of every page
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $look=Start-Process out\mine\Saved\Look.exe "`"$pwd\out\pictures`" launcher\tests\look-index.json launcher\tests\look-people.json" -PassThru -Wait -NoNewWindow
+          Get-ChildItem out\pictures | Select-Object Name,Length | Format-Table
+          if($look.ExitCode -or !(Test-Path out\pictures\*.png)){exit 1}
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() }}
+        with:
+          name: launcher-pictures
+          path: out/pictures/*.png

@@ -1,0 +1,83 @@
+{
+ "letters": {
+  "C": "river-town",
+  "B": "bell-game",
+  "P": "sea-game"
+ },
+ "good": [
+  {
+   "letter": "C",
+   "address": "203.0.113.7",
+   "port": 7777,
+   "secret": "0123456789",
+   "code": "ACC-WDM-XBW-CY8-2C3-GMW-GV4"
+  },
+  {
+   "letter": "B",
+   "address": "198.51.100.23",
+   "port": 7779,
+   "secret": "c0ffee4711",
+   "code": "ABC-NEA-8AY-UMC-25Z-VDU-CN6"
+  },
+  {
+   "letter": "P",
+   "address": "192.0.2.200",
+   "port": 50123,
+   "secret": "ffffffffff",
+   "code": "APC-B4T-Z63-BNR-CB9-EDG-G2H"
+  },
+  {
+   "letter": "C",
+   "address": "0.0.0.0",
+   "port": 7777,
+   "secret": "5eed5eed5e",
+   "code": "AC2-222-222-CFF-A6H-M8D-4M2"
+  }
+ ],
+ "bad": [
+  {
+   "typed": "ACC-WDM-XBW-CY8-2C3-GMW-GV5",
+   "wrong": "Something is wrong or missing in that code. Copy it again from your friend."
+  },
+  {
+   "typed": "BCC-WDM-XBW-CY8-2C3-GMW-GV5",
+   "wrong": "That code comes from a newer version. Yours has to be updated first."
+  },
+  {
+   "typed": "ACC-WDM",
+   "wrong": "Something is wrong or missing in that code. Copy it again from your friend."
+  },
+  {
+   "typed": "",
+   "wrong": "Something is wrong or missing in that code. Copy it again from your friend."
+  },
+  {
+   "typed": "0OI1L",
+   "wrong": "Something is wrong or missing in that code. Copy it again from your friend."
+  },
+  {
+   "typed": "ACC-WDM-XBW-CY8-2C3-GMW-GV42",
+   "wrong": "Something is wrong or missing in that code. Copy it again from your friend."
+  },
+  {
+   "typed": "AK222222222222222222D",
+   "wrong": "That code is for a game this launcher doesn't know yet."
+  },
+  {
+   "typed": "ACZZZZZZZZZZZZZZZZZZ9",
+   "wrong": "Something is wrong or missing in that code. Copy it again from your friend."
+  }
+ ],
+ "proof": {
+  "game": "river-town",
+  "code": "ACCWDMXBWCY82C3GMWGV4",
+  "build": "20260101-120000-0123abc",
+  "challenge": "00112233445566778899aabbccddeeff",
+  "key": "681d6224a65c9f28309dee0ec2e101c2491506536dfa645c1a4344eb169376d0",
+  "answer": "f9e91d10d23d19a380eadfdc2859cb6f92d93cf8b9ddba27711c2a9254dc55db"
+ },
+ "open": {
+  "asked": "river-town who is open?|1A2B3C4D",
+  "said": "river-town open|1A2B3C4D|river-town|7777|20260101-120000-0123abc|1|2|Day 3|River Server|8"
+ }
+}

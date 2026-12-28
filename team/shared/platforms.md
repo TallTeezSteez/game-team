@@ -24,7 +24,7 @@ Keep the game **able** to run on all of them from day one, even if only one is r
 - **Movies and sound:** formats that play everywhere, not Windows' own.
 
 ## The launcher
-Find out what the owner's launcher runs on before promising a Mac or Linux version through it. Windows only? Then those players get a zip or a store page, or the launcher gets its own job. Each game's entry says which systems it has.
+The team's own launcher runs on Windows only. Find out what the owner's runs on before promising a Mac or Linux version through it. Windows only? Then those players get a zip or a store page, or the launcher gets its own job. Each game's entry says which systems it has.
 
 ## Check it
 - Each release: it starts, saves, loads, joins a friend and passes the speed check **on a real machine of each picked system**. A build that packaged isn't tested. No machine for it? Say "made, never started" and don't send it to friends.

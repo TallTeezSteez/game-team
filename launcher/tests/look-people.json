@@ -1,0 +1,7 @@
+{ "people": [
+  { "who": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "name": "Player One", "played": [ { "game": "river-town", "build": "20260315-181500-0123abc", "start": "2026-03-16T01:10:00.000Z", "minutes": 74, "open": 80, "server": true, "end": "closed", "did": { "Day": "9" } } ],
+    "letters": [ { "at": "2026-03-16T02:50:00.000Z", "game": "river-town", "build": "20260315-181500-0123abc", "name": "Player One", "text": "My boat got stuck under the bridge.", "pc": "Windows 26300, 16 GB memory", "kind": "bug" } ] },
+  { "who": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "name": "Player Two", "played": [], "letters": [] } ],
+ "access": { "games": { "river-town": { "open": false, "shared": false } }, "servers": { "river-town": true },
+  "people": [ { "id": "0000000000000001", "name": "The owner", "since": "2026-03-01T00:00:00.000Z", "who": [], "games": {}, "own": true, "coded": "2026-03-01T00:00:00.000Z", "used": {}, "me": true },
+              { "id": "0000000000000002", "name": "Player One", "since": "2026-03-02T00:00:00.000Z", "who": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "games": { "river-town": "in" }, "own": true, "coded": "2026-03-02T00:00:00.000Z", "used": { "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "2026-03-02T00:00:00.000Z" }, "me": false } ] } }

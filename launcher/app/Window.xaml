@@ -1,0 +1,210 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Launcher" Width="1180" Height="700" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanMinimize"
+        Background="#0E0B16" Foreground="#EAE4F5" FontFamily="Segoe UI" FontSize="15" UseLayoutRounding="True">
+ <Window.Resources>
+  <!-- Night colours. Accent is the chosen game's own colour and changes with it -->
+  <SolidColorBrush x:Key="Night" Color="#0E0B16"/><SolidColorBrush x:Key="Ink" Color="#EAE4F5"/><SolidColorBrush x:Key="Soft" Color="#B9B0CE"/>
+  <SolidColorBrush x:Key="Violet" Color="#9A7DF8"/><SolidColorBrush x:Key="Rule" Color="#33C9BCEB"/><SolidColorBrush x:Key="Accent" Color="#C79C54"/>
+  <!-- Longer texts to read, and the cards they lie on -->
+  <SolidColorBrush x:Key="Read" Color="#DAD2EA"/><SolidColorBrush x:Key="Raised" Color="#1F1930"/>
+  <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="-3" RadiusX="24" RadiusY="24" Stroke="#EAE4F5" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
+  <!-- A word that can be clicked -->
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="#EAE4F5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="14,8"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" Background="Transparent" CornerRadius="18" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#33EAE4F5"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- The one big thing to do -->
+  <Style x:Key="Main" TargetType="Button">
+   <Setter Property="Foreground" Value="#14101E"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid><Border x:Name="Face" Background="{DynamicResource Accent}" CornerRadius="29"/><Border x:Name="Light" Background="#FFFFFF" Opacity="0" CornerRadius="29"/>
+     <ContentPresenter Margin="34,0" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Light" Property="Opacity" Value="0.22"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Light" Property="Opacity" Value="0"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.55"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- Its neighbor -->
+  <Style x:Key="Second" TargetType="Button">
+   <Setter Property="Foreground" Value="#EAE4F5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="17"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" Background="#D90E0B16" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="29" Padding="26,0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#F22A2340"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- One of a few ways to go on -->
+  <Style x:Key="Choice" TargetType="Button">
+   <Setter Property="Foreground" Value="#EAE4F5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" Background="{StaticResource Raised}" BorderBrush="#4A4069" BorderThickness="1.5" CornerRadius="16" Padding="22,17,22,19"><ContentPresenter/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#2A2340"/><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- A small thing to do beside a line -->
+  <Style x:Key="Act" TargetType="Button">
+   <Setter Property="Foreground" Value="#EAE4F5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="14"/><Setter Property="Height" Value="34"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" Background="Transparent" BorderBrush="#6B5F8C" BorderThickness="1.2" CornerRadius="17" Padding="15,0,15,1"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#33EAE4F5"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- One of two rules. The one that holds has the game's color -->
+  <Style x:Key="Either" TargetType="RadioButton">
+   <Setter Property="Foreground" Value="#EAE4F5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border x:Name="Face" Background="{StaticResource Raised}" BorderBrush="#4A4069" BorderThickness="1.5" CornerRadius="16" Padding="20,15,20,17"><DockPanel>
+     <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,3,14,0" VerticalAlignment="Top"><Ellipse x:Name="Ring" Stroke="#6B5F8C" StrokeThickness="1.6"/><Ellipse x:Name="Dot" Margin="5" Fill="{DynamicResource Accent}" Visibility="Hidden"/></Grid><ContentPresenter/></DockPanel></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#2A2340"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}"/><Setter TargetName="Dot" Property="Visibility" Value="Visible"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- A game in the list on the left -->
+  <Style x:Key="Game" TargetType="RadioButton">
+   <Setter Property="Foreground" Value="#EAE4F5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Grid Height="72"><Border x:Name="Face" Margin="12,3" CornerRadius="14" Background="Transparent" BorderThickness="1.5" BorderBrush="Transparent"/><ContentPresenter Margin="22,0,18,0" HorizontalAlignment="Stretch" VerticalAlignment="Center"/></Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#1AEAE4F5"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="Face" Property="Background" Value="#2EEAE4F5"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#EAE4F5"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- Uninstall, beside each game that is on this PC -->
+  <Style x:Key="Bin" TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/><Setter Property="Margin" Value="4,0,0,0"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" Background="Transparent" CornerRadius="16"><Path x:Name="Lines" HorizontalAlignment="Center" VerticalAlignment="Center" StrokeThickness="1.3" Stroke="#B9B0CE" StrokeLineJoin="Round" Data="M0,2.5 H12 M4,2.5 V0.5 H8 V2.5 M1.5,2.5 L2.3,13.5 H9.7 L10.5,2.5 M4.6,5.4 V10.6 M7.4,5.4 V10.6"/></Border>
+    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#33EAE4F5"/><Setter TargetName="Lines" Property="Stroke" Value="#EAE4F5"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Foreground" Value="#EAE4F5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="17"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <StackPanel Orientation="Horizontal" Background="#01000000">
+     <Border x:Name="Face" Width="24" Height="24" CornerRadius="7" Background="#1F1930" BorderBrush="#6B5F8C" BorderThickness="1.5"><Path x:Name="Tick" Visibility="Hidden" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="#14101E" StrokeThickness="2.4" StrokeLineJoin="Round" Data="M0,5 L4,9 L11,0"/></Border>
+     <ContentPresenter Margin="12,0,0,0" VerticalAlignment="Center"/>
+    </StackPanel>
+    <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Tick" Property="Visibility" Value="Visible"/><Setter TargetName="Face" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- One side of the switch between test and official -->
+  <Style x:Key="Kind" TargetType="RadioButton">
+   <Setter Property="Foreground" Value="#EAE4F5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="GroupName" Value="kinds"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border x:Name="Face" Background="Transparent" CornerRadius="19" Padding="20,0"><ContentPresenter VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="#14101E"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="TextBox">
+   <Setter Property="Foreground" Value="#EAE4F5"/><Setter Property="CaretBrush" Value="#EAE4F5"/><Setter Property="SelectionBrush" Value="#9A7DF8"/><Setter Property="FontSize" Value="16"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+    <Border x:Name="Face" Background="#1F1930" BorderBrush="#6B5F8C" BorderThickness="1.5" CornerRadius="10" Padding="10,8"><ScrollViewer x:Name="PART_ContentHost"/></Border>
+    <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#B9A3FF"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ScrollBar">
+   <Setter Property="Width" Value="12"/><Setter Property="MinWidth" Value="12"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+    <Grid Background="#01000000"><Track x:Name="PART_Track" IsDirectionReversed="True">
+     <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+     <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+     <Track.Thumb><Thumb MinHeight="36"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="#01000000"><Rectangle Width="5" RadiusX="2.5" RadiusY="2.5" Fill="#6B5F8C"/></Grid></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+    </Track></Grid>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Viewbox Stretch="Uniform">
+  <Grid x:Name="All" Width="1180" Height="700" ClipToBounds="True">
+   <!-- The chosen game's world, behind everything -->
+   <Image x:Name="Behind" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+   <Image x:Name="Picture" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+   <Rectangle Margin="236,0,0,0"><Rectangle.Fill><LinearGradientBrush StartPoint="0,1" EndPoint="0,0"><GradientStop Color="#F50E0B16"/><GradientStop Color="#D90E0B16" Offset="0.30"/><GradientStop Color="#590E0B16" Offset="0.58"/><GradientStop Color="#000E0B16" Offset="0.86"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+   <Rectangle x:Name="Drag" Height="56" VerticalAlignment="Top" Fill="#01000000"/>
+
+   <!-- The games -->
+   <Grid Width="236" HorizontalAlignment="Left" Background="#F00E0B16">
+    <StackPanel Margin="24,26,0,0" Orientation="Horizontal" VerticalAlignment="Top" IsHitTestVisible="False"><Image x:Name="Mark" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Margin="12,-3,0,0" FontFamily="Bahnschrift, Segoe UI" FontSize="28" x:Name="Word"/></StackPanel>
+    <StackPanel x:Name="Games" Margin="0,92,0,0" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+    <StackPanel Margin="12,0,0,14" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+     <!-- Only on the owner's own PCs -->
+     <Button x:Name="Manage" HorizontalAlignment="Left" Content="Manage" Visibility="Collapsed"/>
+     <Button x:Name="Settings" HorizontalAlignment="Left" Content="Settings"/>
+     <!-- Hidden as long as the list of games names no address for it -->
+     <Button x:Name="Coffee" HorizontalAlignment="Left" Visibility="Collapsed" AutomationProperties.Name="Buy me a coffee" ToolTip="The games are free. This opens your browser."><StackPanel Orientation="Horizontal">
+      <Path VerticalAlignment="Center" Margin="0,1,9,0" Stroke="{StaticResource Soft}" StrokeThickness="1.4" StrokeLineJoin="Round" Data="M1,5 H12 V10.5 A3.5,3.5 0 0 1 8.5,14 H4.5 A3.5,3.5 0 0 1 1,10.5 Z M12,6.5 H13.2 A2.2,2.2 0 0 1 13.2,10.9 H12 M4.5,0.5 V2.6 M8.5,0.5 V2.6"/>
+      <TextBlock Text="Buy me a coffee" Foreground="{StaticResource Soft}"/></StackPanel></Button>
+    </StackPanel>
+   </Grid>
+
+   <!-- The chosen one -->
+   <StackPanel Margin="284,0,48,84" VerticalAlignment="Bottom" HorizontalAlignment="Left">
+    <!-- Only where test versions are known: on the owner's own PCs -->
+    <Border x:Name="Kinds" Height="38" Margin="0,0,0,14" CornerRadius="19" Background="#D90E0B16" HorizontalAlignment="Left" Visibility="Collapsed"><StackPanel Orientation="Horizontal">
+     <RadioButton x:Name="Official" Style="{StaticResource Kind}" Content="Official" ToolTip="What your friends play. Its saves are its own."/>
+     <RadioButton x:Name="Test" Style="{StaticResource Kind}" Content="Test" ToolTip="Every new version as soon as it is built. Your saves are copied before each update."/>
+    </StackPanel></Border>
+    <TextBlock x:Name="GameName" Margin="-3,0,0,0" FontSize="66" LineHeight="70" LineStackingStrategy="BlockLineHeight"/>
+    <TextBlock x:Name="GameLine" Margin="0,4,0,0" FontSize="18" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left"/>
+    <Button x:Name="Into" Margin="-14,14,0,-14" HorizontalAlignment="Left" Visibility="Collapsed"><StackPanel Orientation="Horizontal"><TextBlock x:Name="IntoName" MaxWidth="420" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="IntoSaved" Margin="8,0,0,0" Foreground="{StaticResource Soft}"/><Path Margin="10,2,0,0" VerticalAlignment="Center" Data="M0,0 L5,5 L10,0" Stroke="#EAE4F5" StrokeThickness="1.6"/></StackPanel></Button>
+    <StackPanel Margin="0,26,0,0" Orientation="Horizontal">
+     <Button x:Name="Play" Style="{StaticResource Main}" Height="58" MinWidth="210" IsDefault="True"/>
+     <Button x:Name="Together" Style="{StaticResource Second}" Height="58" Margin="14,0,0,0">
+      <StackPanel><TextBlock Text="Play together" HorizontalAlignment="Left"/><StackPanel Orientation="Horizontal"><Ellipse x:Name="JoinLight" Width="8" Height="8" Margin="0,2,7,0" Fill="#6B5F8C"/><TextBlock x:Name="JoinState" FontSize="13" Foreground="{StaticResource Soft}"/></StackPanel></StackPanel>
+     </Button>
+     <StackPanel x:Name="Beside" Margin="14,0,0,0"><StackPanel x:Name="More" Orientation="Horizontal" Height="58">
+     <Grid><Button x:Name="News" VerticalAlignment="Center" Content="What's new"/><Ellipse x:Name="Unread" Width="9" Height="9" Margin="0,14,6,0" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="{DynamicResource Accent}" IsHitTestVisible="False" Visibility="Collapsed"/></Grid>
+     <Button x:Name="Story" Margin="2,0,0,0" VerticalAlignment="Center" Content="Story"/>
+     <Button x:Name="Feedback" Margin="2,0,0,0" VerticalAlignment="Center" Content="Send feedback"/>
+     </StackPanel></StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="Under" Margin="-14,6,0,-20"/>
+   </StackPanel>
+
+   <!-- What it is doing -->
+   <Grid Height="52" Margin="236,0,0,0" VerticalAlignment="Bottom">
+    <Rectangle Height="4" VerticalAlignment="Top" Margin="48,0,48,0" RadiusX="2" RadiusY="2" Fill="{StaticResource Rule}" x:Name="Rail" Visibility="Hidden"/>
+    <Rectangle Height="4" VerticalAlignment="Top" Margin="48,0,48,0" RadiusX="2" RadiusY="2" Fill="{DynamicResource Accent}" RenderTransformOrigin="0,0"><Rectangle.RenderTransform><ScaleTransform x:Name="Bar" ScaleX="0"/></Rectangle.RenderTransform></Rectangle>
+    <DockPanel Margin="48,6,48,0" VerticalAlignment="Center"><TextBlock x:Name="Speed" DockPanel.Dock="Right" Margin="16,0,0,0" Foreground="{StaticResource Soft}"/><TextBlock x:Name="Status" Foreground="{StaticResource Soft}" TextTrimming="CharacterEllipsis"/></DockPanel>
+   </Grid>
+
+   <!-- Everything that opens over the picture shares this page. Launcher.Open says how wide it is -->
+   <Grid x:Name="Page" Visibility="Collapsed">
+    <Rectangle x:Name="PageOut" Margin="236,0,0,0" Fill="#80080610"/>
+    <Grid x:Name="Sheet" Width="520" HorizontalAlignment="Right" Background="#151022">
+     <Grid.RowDefinitions><RowDefinition Height="100"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+     <TextBlock x:Name="PageName" Margin="36,40,96,0" FontSize="28" TextTrimming="CharacterEllipsis"/>
+     <!-- Only the owner's page has these: everybody, and each game -->
+     <Border x:Name="Tabs" Height="40" Margin="190,38,110,0" CornerRadius="20" Background="{StaticResource Raised}" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"><StackPanel x:Name="TabList" Orientation="Horizontal"/></Border>
+     <!-- What just happened. It stays in sight while the page is scrolled -->
+     <StackPanel Grid.Row="1" x:Name="Told" Margin="36,2,40,0"/>
+     <ScrollViewer Grid.Row="2" x:Name="PageScroll" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="PageList" Margin="36,4,28,32"/></ScrollViewer>
+    </Grid>
+   </Grid>
+
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0">
+    <Button x:Name="Small" Width="40" Height="36" Padding="0" AutomationProperties.Name="Minimize"><Path Data="M0,8 H13" Stroke="#EAE4F5" StrokeThickness="1.6"/></Button>
+    <Button x:Name="Close" Width="40" Height="36" Padding="0" AutomationProperties.Name="Close"><Path Data="M0,0 L12,12 M0,12 L12,0" Stroke="#EAE4F5" StrokeThickness="1.6"/></Button>
+   </StackPanel>
+  </Grid>
+ </Viewbox>
+</Window>
