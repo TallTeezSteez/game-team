@@ -111,13 +111,30 @@ class SecondCopy(GameCase):
                            ("<apiKey>12345</apiKey>", ".xml"), ("module.exports = {apiKey: 12345}", ".js"), ('{"password":1234,"x":1}', ".json"), ("API key: 12345", ".md")):
             self.assertTrue(second_copy.gives_away(text, kind), text)
         for text, kind in (('{"secret": "The well is deep"}', ".json"), ('{"api_key": "${API_KEY}"}', ".json"), ("token: ${{ secrets.X }}", ".yml"), ("password: \nuser: x", ".yaml"),
-                           ('{"password": ""}', ".json"), ('{"maxTokens": 4096}', ".json"), ('{"token": 12, "coin": 3}', ".json"), ('{"secretKeys": 3}', ".json"), ("goldToken=250", ".ini"), ("enum Item { SecretKey = 3, Lamp = 4 }", ".cs"), ("Password: ask the owner", ".md"), ("Password: 3 tries and the door locks", ".md"), ("token: coin", ".md"),
+                           ('{"password": ""}', ".json"), ('{"maxTokens": 4096}', ".json"), ('{"secretKeys": 3}', ".json"), ("if (Token == 3) return;", ".cs"), ("password=  # fill it in", ".ini"), ("url: https://sam:${PASS}@host/x", ".yaml"), ("enum Item { SecretKey = 3, Lamp = 4 }", ".cs"), ("Password: ask the owner", ".md"), ("Password: 3 tries and the door locks", ".md"), ("token: coin", ".md"),
                            ('password = input("Type it")', ".py"), ('api_key = os.environ["X"]', ".py"), ("see https://example.com:8080/a", ".md")):
             self.assertFalse(second_copy.gives_away(text, kind), text)
 
+    def test_no_way_to_write_a_key_gets_through(self):
+        """Every name with every value, in every way a file has to write them."""
+        ways = {".json": ('{{"{0}": "{1}"}}', '{{"{0}":"{1}","x":1}}', '{{"env": [{{"name": "{0}", "value": "{1}"}}]}}'), ".ini": ("{0}={1}", "{0} = {1}", "[x]\n{0}={1} ; mine\ny=2", "{0}: {1}"), ".env": ("export {0}={1}",),
+                ".yaml": ("{0}: {1}", "a:\n  {0}: '{1}'\n", "- name: {0}\n  value: {1}\n"), ".toml": ('{0} = "{1}"',), ".py": ('{0} = "{1}"', "d = dict({0}='{1}')", 'd["{0}"] = "{1}"'), ".cs": ('string {0} = "{1}";',),
+                ".xml": ("<{0}>{1}</{0}>", "<{0}>\n  {1}\n</{0}>", "<{0}><![CDATA[{1}]]></{0}>", '<add key="{0}" value="{1}"/>', '<add value="{1}" key="{0}"/>'), ".cmd": ("set {0}={1}", "setx {0} {1}", "tool --{0} {1}"), ".md": ("- {0}: {1}", "**{0}:** {1}")}
+        names = ("API_KEY", "apiKey", "api-key", "password", "Passwd", "PWD", "DB_PASS", "client_secret", "accessToken", "bot_token", "SECRET_KEY", "API_KEY_2", "GAME_API_KEY_PROD")
+        for value in ("7", "123", "12345", "abc", "$ecret", "$9x!", "p#ss", "x{y", "%41b", "a-b_c", "correct-horse"):
+            for kind, forms in ways.items():
+                for form in forms:
+                    for name in names:
+                        if kind == ".cs" and "-" in name:
+                            continue
+                        self.assertTrue(second_copy.gives_away(form.format(name, value), kind), (kind, form.format(name, value)))
+        for text, kind in (("API_KEY=123", ".py"), ("token=12345", ".ini"), ("TOKEN=7", ".ini"), ("api_key=7", ".ini"), ('{"token":123}', ".json"), ("TOKEN = 123", ".py"), ("const apiKey = 7;", ".js"),
+                           ("url=https://sam:$ecret@host/x", ".ini"), ("url=https://sam:p(w@host/x", ".ini"), ("Authorization: Basic c2FtOnB3", ".txt")):
+            self.assertTrue(second_copy.gives_away(text, kind), text)
+
     def test_a_long_file_takes_no_longer_than_its_length(self):
         """A picture inside a settings file once made this take four times as long for twice the length."""
-        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:"):
+        for piece in ("QUJDRA+/", "token", "api_", "a.b-c_", "password= ", "-----BEGIN ", "://a:", "api_key ", "--", "set ", "value='a' name='", "password value ", "- name: token\n"):
             begun = time.perf_counter()
             second_copy.gives_away('{"img": "' + piece * ((1 << 20) // len(piece)) + '"}', ".json")
             self.assertLess(time.perf_counter() - begun, 5, piece)

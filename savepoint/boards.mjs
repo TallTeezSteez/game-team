@@ -4,9 +4,30 @@ export const key=(...x)=>createHash('sha256').update(x.join('\n')).digest('hex')
 
 // The owner's mark for what never shows on stream. A long text that gets cut keeps it.
 export const MARK=/\(\s*(?:spoiler|private)\s*\)/i;
+// The same mark in bold, in italics or with spaces in it.
+const OTHER=/\((?:[\s*_`~\\]|&nbsp;|<[^<>]{0,40}>)*(spoiler|private)(?:[\s*_`~\\]|&nbsp;|<[^<>]{0,40}>)*\)/gi;
+const even=x=>String(x??'').replace(OTHER,'($1)');
+// A question, a step or a next job goes on in the lines under it. A mark anywhere in there, also in a point below it, counts for the whole of it,
+// and what lies below something private is private too. Gives the text with the mark on the first line, and every number that belongs to one.
+function carryMarks(raw){
+ const lines=even(raw.replaceAll('\r','')).split('\n'),items=[],open=[],wide=x=>x.replace(/\t/g,'    ').length;let gap=false;
+ lines.forEach((line,at)=>{
+  if(!line.trim()){gap=true;return}
+  const start=line.match(/^([ \t]*)(?:[-*+][ \t]|\d+[.)][ \t]|\**goal for now:)/i),depth=wide(line.match(/^[ \t]*/)[0]);
+  if(/^#{1,6} |^\s*\|/.test(line))open.length=0;
+  else if(start){while(open.length&&open.at(-1).depth>=depth)open.pop();const x={at,depth,up:open.at(-1),lines:[]};items.push(x);open.push(x)}
+  else if(gap&&!depth)open.length=0;
+  gap=false;if(open.length)open.at(-1).lines.push(line)
+ });
+ for(const x of items)x.own=x.lines.some(l=>MARK.test(l));
+ for(const x of items)if(x.own)for(let y=x;y;y=y.up)y.on=true;
+ for(const x of items)for(let y=x.up;y&&!x.on;y=y.up)if(y.own)x.on=true;
+ for(const x of items)if(x.on&&!MARK.test(lines[x.at]))lines[x.at]+=' (private)';
+ return {raw:lines.join('\n'),quiet:items.filter(x=>x.on).flatMap(x=>x.lines.flatMap(numbers))}
+}
 // Board text in plain words: no links, issue numbers, code, commit names or folders of a PC.
 export function plain(v,issues=false){
- const x=String(v).replace(/\(?`?docs\/milestones\.md`?\)?/g,'the milestones page').replace(/!?\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,'').replace(/\*\*|`/g,'')
+ v=even(v);const x=v.replace(/\(?`?docs\/milestones\.md`?\)?/g,'the milestones page').replace(/!?\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,'').replace(/\*\*|`/g,'')
  .replace(/\b[A-Za-z]:[\\/]\S+/g,'')
  .replace(/\(\s*(?:[Ss]ee\s+)?#\d+(?:\s*(?:,|and|&)\s*#\d+)*\s*\)/g,'').replace(/#(\d+)\b/g,issues?'issue $1':'#$1').replace(/,?\s*\b(?:in|see|at|on|with)\s+#\d+(?:\s*(?:,|and|&)\s*#\d+)*/gi,'').replace(/#\d+\b/g,'')
  .replace(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/g,'').replace(/\(\s*[,;]*\s*\)/g,'')
@@ -20,16 +41,16 @@ function rows(part){
  return lines.slice(2).map(x=>x.replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(c=>c.trim()))
 }
 // The mark counts in any column of a row: "The twin | Local (private)".
-const marked=r=>r.some(c=>MARK.test(c)||MARK.test(plain(c))),withMark=(title,on)=>on&&title&&!MARK.test(title)?title+' (private)':title;
+const marked=r=>r.some(c=>MARK.test(even(c))||MARK.test(plain(c))),withMark=(title,on)=>on&&title&&!MARK.test(title)?title+' (private)':title;
 const jobName=x=>plain(x.replace(/^\*{0,2}\d{3}[A-Z]?\*{0,2}\s+/,''));
 
 // "Keep the barn lines? They belong to the opening. Answers: Keep them / Change them"
 export function parseAsk(raw){
  const issue=Number(String(raw).match(/#(\d+)\b/)?.[1])||undefined;
- let text=plain(raw,true),answers=text.match(/\s*Answers:\s*(.+?)\.?$/i);
- const secret=MARK.test(text);
- if(answers)text=text.slice(0,answers.index);
+ let text=plain(raw,true);const secret=MARK.test(text);
  text=text.replace(/\s*\(\s*(?:spoiler|private)\s*\)/ig,'').trim();
+ const answers=text.match(/\s*Answers:\s*(.+?)\.?$/i);
+ if(answers)text=text.slice(0,answers.index);
  const parts=text.split(/(?<=[.?!])\s+(?=[A-Z"“0-9])/),at=Math.max(0,parts.findIndex(x=>x.endsWith('?')));
  const title=parts[at]||text,detail=parts.filter((_,i)=>i!==at).join(' ');
  const open=/^(how|what|which|when|where|who|why)\b/i.test(title)||(/\bor\b/i.test(title)&&!/\byes or no\b/i.test(title)&&!/^(is|are|do|does|should|can|may|yes|resume|keep|start|send)\b/i.test(title));
@@ -44,8 +65,7 @@ const word=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 // A T3 Code thread link, as its "Copy link" gives it.
 export const chat=x=>/^https:\/\/app\.t3\.codes\/(?:threads\/)?[\w.~%-]+\/[\w.~%-]+$/.test(x||'')?x:undefined;
 export function parseBoard(raw){
- // And on the second line of a question, a step or a next job.
- raw=raw.replaceAll('\r','').replace(/^([ \t]*(?:[-*] \[[ x]\]|\d+[.)]) .*)((?:\n[ \t]+(?![-*|] ?|\d+[.)])\S.*)+)/gim,(all,first,more)=>MARK.test(more)&&!MARK.test(first)?first+' (private)'+more:all);
+ const all=carryMarks(raw);raw=all.raw;
  const s={};let at='';
  for(const line of raw.split('\n')){
   if(line.startsWith('## ')){at=line.slice(3).trim().toLowerCase().replace(/^waiting on .+$/,'waiting');if(Object.hasOwn(s,at))throw Error('format');s[at]=''}
@@ -63,7 +83,7 @@ export function parseBoard(raw){
  const table=rows(s['doing now']).filter(r=>!none(plain(r[0]))),where=n=>chatOf(table.find(r=>n&&(r[0]+' '+(r[1]||'')).includes('#'+n)&&new RegExp('#'+n+'\\b').test(r[0]+' '+r[1]))?.[4]);
  const link=(issue,url)=>({...(issue&&{issue}),...(url&&{chat:url})});
  // Every number on a line with the owner's mark, in any part of the board. What has that number stays private under any name.
- const quiet=[...new Set(raw.split('\n').filter(x=>MARK.test(x)).flatMap(numbers))];
+ const quiet=[...new Set([...all.quiet,...raw.split('\n').filter(x=>MARK.test(x)).flatMap(numbers)])];
  return {focus,...(quiet.length&&{quiet}),...(session&&{session}),...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
   steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2])})),
   asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(parseAsk).map(a=>({...a,...link(a.issue,where(a.issue))})),
