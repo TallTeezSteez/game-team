@@ -12,10 +12,12 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 from cleanup import git, main_branch, nice, real_size  # noqa: E402
+import worklog  # noqa: E402
 
 BIG = 5_000_000
 UNREAL = (".uasset", ".umap")
@@ -192,6 +194,7 @@ def main():
         failed = any(kind == "FAIL" for kind, _ in found)
         print(f"{'FAIL' if failed else 'PASS'}  pull request {args.pr}")
         sys.exit(1 if failed else 0)
+    began = time.monotonic()
     found, changed = check(root, args.base or main_branch(root), args.allow)
     branch = git(root, "branch", "--show-current").strip()
     if branch and branch not in ("main", "master"):
@@ -201,6 +204,7 @@ def main():
     failed = any(kind == "FAIL" for kind, _ in found)
     commit = git(root, "rev-parse", "--short", "HEAD").strip()
     print(f"{'FAIL' if failed else 'PASS'}  commit {commit}, {len(changed)} files changed")
+    worklog.note("precheck", not failed, time.monotonic() - began, root, errors=[text for kind, text in found if kind == "FAIL"])
     sys.exit(1 if failed else 0)
 
 

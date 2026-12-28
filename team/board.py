@@ -11,6 +11,7 @@ One line each, safe while other threads update too. NAME is your thread's name:
     --ask "question" --by NAME             something only the owner can answer
     --answered "words from it" --by NAME   check that question off
     --goal "words from it" --by NAME       check off a step of the goal
+    --session build --by NAME              the owner builds without full tests. Then test, or off (team-session)
     --note JOB "what you finished"         helpers: report on the job's own issue
 
 For anything else: --edit FILE copies the board to a file outside the game, --save FILE --by NAME puts it back.
@@ -20,6 +21,7 @@ How to keep it is in .team/board.md.
 import argparse
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,6 +29,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 from cleanup import git  # noqa: E402
@@ -53,6 +56,10 @@ LIMIT = 12_000
 LONGEST = 400
 QUIET = 12  # hours without a commit before a job gets a second look
 STAMP = re.compile(r"^Last updated:.*$", re.M)
+CHATS = re.compile(r"^Chats: .*\n?", re.M)
+SESSION = re.compile(r"^\*\*Session:\*\* (.+)$", re.M)
+SAYS = {"Building": "only the short check for each change, no full tests, until the owner says \"test session\"",
+        "Testing": "one full test of what's in play. New jobs wait unless the owner says to keep building"}
 GUIDE = Path(__file__).resolve().with_name("board.md")
 
 
@@ -206,7 +213,7 @@ def problems(text):
     found += [twice(text, part) for part in PAGE.parts if twice(text, part)]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
-    size = len(STAMP.sub("", text))
+    size = len(CHATS.sub("", STAMP.sub("", text)))
     if size > LIMIT:
         found.append(f"It's {size:,} characters, over {LIMIT:,}. Move details to each job's own issue")
     if SECRET.search(text):
@@ -312,9 +319,33 @@ def signed(text, by):
     return STAMP.sub(lambda _: stamp, tidy(text), count=1)
 
 
+def chat_link():
+    """A link to the T3 Code chat this runs in, or ''. T3 Code tells its agents the chat, and keeps the PC's own id in a file."""
+    chat = os.environ.get("T3CODE_THREAD_ID", "").strip()
+    home = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3")
+    try:
+        pc = (home / "userdata" / "environment-id").read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return ""
+    return f"https://app.t3.codes/threads/{quote(pc, safe='')}/{quote(chat, safe='')}" if pc and chat else ""
+
+
+def with_chat(text, by):
+    """The page with one line of links to the chats that have a job here, so the owner gets to the right one with a click."""
+    link = chat_link()
+    if PAGE is not BOARD or not link:
+        return text
+    by = " ".join(re.sub(r"[\[\]|]", " ", by).split())
+    threads = [row[4] for _, row in table(text, "Doing now") if len(row) == len(COLUMNS)]
+    old = re.findall(r"\[([^\]]+)\]\((https:[^)\s]+)\)", "".join(CHATS.findall(text)))
+    links = [(name, url) for name, url in old if not same(name, by) and any(same(name, thread) for thread in threads)] + [(by, link)]
+    line = "Chats: " + " · ".join(f"[{name}]({url})" for name, url in links)
+    return STAMP.sub(lambda stamp: f"{stamp.group()}\n\n{line}", re.sub(r"\n{3,}", "\n\n", CHATS.sub("", text)), count=1)
+
+
 def ready(text, by):
     """The page with its new stamp, or a stop that says why it can't be the board. Nothing is written yet."""
-    text = signed(text, by)
+    text = signed(with_chat(text, by) if STAMP.search(text) and len(heads(text, "Doing now")) == 1 else text, by)
     wrong = problems(text)
     if wrong:
         sys.exit("Not saved:\n" + "\n".join(f"  {line}" for line in wrong))
@@ -591,6 +622,23 @@ def goal(text, words):
     return "\n".join(lines)
 
 
+def session(text, kind, commit="", now=None):
+    """The line under the goal that tells every chat whether the owner is building or testing. Off takes it away."""
+    text = "\n".join(line for line in text.split("\n") if not SESSION.fullmatch(line.rstrip()))
+    lines, start, end = span(text, "Goal")
+    if kind != "off":
+        line = f"**Session:** {'Building' if kind == 'build' else 'Testing'} since {now or datetime.now():%Y-%m-%d %H:%M}"
+        after = next((i for i in range(start, end) if lines[i].startswith("**Goal for now:**")), None)
+        at = start if after is None else after + 1
+        lines[at:at] = ["", line + (f", from {commit}" if commit else "")] + ([""] if after is None else [])
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
+
+
+def about_session(text):
+    found = SESSION.search(text)
+    return found.group(0) if found else ""
+
+
 def note(root, name, what):
     _, row = must_have(need(root)["body"], name)
     issues = own_issues(row[0])
@@ -679,10 +727,28 @@ def new(root):
 def show(root):
     board = need(root)
     print(f"{board['title']}\n{board['url']}\n\n{board['body']}")
+    if PAGE is BOARD:
+        now = SESSION.search(board["body"])
+        rule = now and SAYS.get(now.group(1).split()[0])
+        if rule:
+            print(f"{now.group(1).split(',')[0].upper()}: {rule} (the team-session skill)\n")
+        import pcs  # only here: it uses this script itself
+        try:
+            near = pcs.brief(root)
+        except SystemExit as problem:
+            near = [f"Couldn't read the list of PCs: {problem}"]
+        if near:
+            print("PCS (.team/pcs.md):\n" + "\n".join(f"  {line}" for line in near) + "\n")
     old = stale(root, board["body"]) + (quiet(root, board["body"]) if PAGE is BOARD else [])
     if old:
         print("LOOKS OUT OF DATE. Fix what belongs to your job, and tell the owner about the rest:")
         print("\n".join(f"  {line}" for line in old))
+
+
+def title_now(root, name):
+    """The job's whole name on the board, for the list of PCs. Asks GitHub only when this PC is on one."""
+    import pcs
+    return must_have(need(root)["body"], name)[1][0] if pcs.me() else name
 
 
 def main():
@@ -693,6 +759,7 @@ def main():
     what.add_argument("--ask", metavar="QUESTION")
     what.add_argument("--answered", metavar="WORDS")
     what.add_argument("--goal", metavar="WORDS")
+    what.add_argument("--session", choices=("build", "test", "off"), help="the owner starts or ends a build or test session")
     what.add_argument("--note", nargs=2, metavar=("JOB", "TEXT"))
     what.add_argument("--edit", type=Path, metavar="FILE")
     what.add_argument("--save", type=Path, metavar="FILE")
@@ -712,22 +779,30 @@ def main():
     if not top:
         sys.exit("Run this inside the game's folder.")
     root, by = Path(top), (args.by or "").strip()
-    writes = any(value is not None for value in (args.take, args.update, args.done, args.ask, args.answered, args.goal, args.save))
+    writes = any(value is not None for value in (args.take, args.update, args.done, args.ask, args.answered, args.goal, args.save, args.session))
     if writes and not by:
         parser.error("add --by with your thread's name")
     if len(by) > 100:
         parser.error("keep --by under 100 characters")
+    import pcs  # only here: it uses this script itself
     if args.take is not None:
+        if why := pcs.stop(root, new=True):
+            sys.exit(f"Not taken. {why} Work that's under way here follows \"Wrap up\" in team-second-pc.")
         change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch, args.giver),
                lambda text: about_job(text, args.take))
+        pcs.mark(root, title_now(root, args.take), args.stands or "")
     elif args.update is not None:
         change(root, by, lambda text: update(text, args.update, by, args.stands, args.next, args.branch),
                lambda text: about_job(text, args.update))
+        if args.stands:
+            pcs.mark(root, title_now(root, args.update), args.stands)
     elif args.done is not None:
         if not args.where:
             parser.error("--done needs --where, like \"#12\", so anyone can see the proof")
+        title = title_now(root, args.done)
         change(root, by, lambda text: done(text, args.done, by, args.where, args.what),
                lambda text: about_job(text, args.done))
+        pcs.mark(root, title, "Ready")
     elif args.ask is not None:
         change(root, by, lambda text: ask(text, args.ask))
     elif args.answered is not None:
@@ -735,6 +810,12 @@ def main():
                lambda text: about_box(text, "Waiting on the owner", args.answered))
     elif args.goal is not None:
         change(root, by, lambda text: goal(text, args.goal), lambda text: about_box(text, "Goal", args.goal))
+    elif args.session is not None:
+        git(root, "fetch", "--quiet", "origin")
+        commit = next((found for name in ("origin/play", "origin/main") if (found := git(root, "rev-parse", "--short", name).strip())), "")
+        change(root, by, lambda text: session(text, args.session, commit), about_session)
+        print({"build": "Build session is on. " + SAYS["Building"].capitalize(), "test": "Test session is on. " + SAYS["Testing"].capitalize(),
+               "off": "No session. A full check is due after five jobs again (.team/builds.md)"}[args.session] + ".")
     elif args.note:
         note(root, *args.note)
     elif args.save:

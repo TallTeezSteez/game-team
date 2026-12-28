@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 
 KEEP = 2
@@ -39,7 +40,7 @@ def latest(folder):
 
 def send(path, folder=None):
     """Copy the build, check the copy, then offer it. Returns the folder it's in."""
-    path = Path(path)
+    path, began = Path(path), time.monotonic()
     parts = NAME.fullmatch(path.name)
     if not parts or not path.is_file():
         raise ValueError(f"Expected a build called like Game-20260131-154500-abc1234.zip, not {path.name}")
@@ -66,7 +67,17 @@ def send(path, folder=None):
             old.unlink()
         except OSError:  # someone is still downloading it. The next build clears it
             pass
+    log_and_clear(path, began)
     return folder
+
+
+def log_and_clear(path, began):
+    """One line in the building log, then the old builds go if the owner wants that (.team/my-team.md)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # a game's own script may have loaded this one
+    import tidy
+    import worklog
+    worklog.note("send build", True, time.monotonic() - began, path.resolve().parent, detail=path.name)
+    tidy.after_send(path)
 
 
 def main():

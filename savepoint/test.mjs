@@ -1,0 +1,246 @@
+// node test.mjs   Uses made-up boards and a throwaway folder. Never talks to GitHub.
+import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import assert from 'node:assert/strict';
+import vm from 'node:vm';import {createServer} from 'node:http';import {DatabaseSync} from 'node:sqlite';
+import {works,chat,parsePcs,parseBoard,parseAsk,parseMilestones,parseNews,plain,readAll} from './boards.mjs';
+// The owner's own files, made up: three games and apps, one of them kept off the stream.
+const own=fs.mkdtempSync(path.join(os.tmpdir(),'sp-own-'));process.env.SAVEPOINT_OWN=own;
+fs.mkdirSync(path.join(own,'art'));for(const x of ['one-1','home-1','style-photo','style-own'])fs.writeFileSync(path.join(own,'art',x+'.webp'),'x');
+const past={ok:true,saved:'2026-12-20T00:00:00Z',board:{focus:'Old goal',paused:false,steps:[],asks:[],jobs:[],done:[],issue:3,updated:'2026-12-20T00:00:00Z'},milestones:[{title:'First',can:'Walk',done:false}],problems:{}};
+fs.writeFileSync(path.join(own,'snapshot.json'),JSON.stringify({owner:'Somebody',zone:'America/Denver',words:[],projects:[{id:'one',name:'Hidden Valley',kind:'Games',repo:'one',board:true,c:'#fff',pics:['one-1']},{id:'two',name:'Second Game',kind:'Games',repo:'two',board:true,c:'#fff'},{id:'app',name:'Kit List',kind:'Apps',repo:'kit',c:'#fff'},{id:'home',name:'Home Budget',kind:'Apps',repo:'home',c:'#fff',stream:false,pics:['home-1','style-own']}],feed:{checked:'2026-12-20T00:00:00Z',projects:{one:past,two:past}}}));
+const {openStore,handler,view,shipped,link}=await import('./server.mjs');
+import {locate,readPage,readPicture,frameArt} from './pages.mjs';
+const board=`Chats: [Game: Lead (9)](https://app.t3.codes/threads/env-1/abc-1) · [Game: Lead (10)](https://app.t3.codes/threads/env-1/abc-2) · [Bad](https://evil.com/threads/a/b)
+## Goal
+A game.
+**Goal for now:** Try a second computer
+
+**Session:** Building since 2026-12-28 09:10, from abc1234
+
+- [x] One test
+- [ ] A second test
+## Waiting on Sam
+- [ ] Keep the barn (#4)? It came first. Answers: Keep it / Change it
+- [ ] Who took the money? (spoiler)
+- [ ] Clothes: yours for good, or an item in the bag?
+- [x] Old question?
+## Doing now
+| Job | Where it stands | Next step | Branch | Thread |
+|---|---|---|---|---|
+| **017** Goat pen (#3) | Sent 22fbaaf0. | Test | secret/branch | Game: Lead (9) |
+| Sound | Parked at aa2834f2 | - | b | c |
+| Map | #4. On C:/Unreal/x | - | b | game lead 10 |
+## Next
+1. New item
+## Done
+| When | What | Where |
+|---|---|---|
+| 2026-12-26 | Farm (#3) | main |
+## Watch out
+- Save game`;
+const b=parseBoard(board);
+assert.equal(b.focus,'Try a second computer');assert.deepEqual(b.steps.map(x=>x.done),[true,false]);assert.equal(b.paused,false);assert.equal(b.session,'Building since 2026-12-28 09:10');
+assert.deepEqual(b.asks[0],{title:'Keep the barn?',detail:'It came first.',options:['Keep it','Change it','You pick'],secret:false,issue:4,chat:'https://app.t3.codes/threads/env-1/abc-2'});
+assert.equal(b.asks.length,3);assert.equal(b.lead,'https://app.t3.codes/threads/env-1/abc-2');for(const x of ['https://evil.com/threads/a/b','https://app.t3.codes/new?prompt=x','javascript:1'])assert.equal(chat(x),undefined);assert.equal(b.asks[1].secret,true);assert(!b.asks[1].title.includes('spoiler'));assert.deepEqual(b.asks[2].options,['You pick']);
+assert.deepEqual(b.jobs.map(x=>[x.title,x.state]),[['Goat pen','sent'],['Sound','hold'],['Map','open']]);
+assert(!/secret\/branch|22fbaaf0|Unreal|Lead/.test(JSON.stringify(b)));assert.throws(()=>parseBoard('nope'));
+assert.equal(parseBoard(board.replace('## Doing now','## Doing now\n**Paused since Friday.** Start no job.')).paused,true);
+assert.deepEqual(parseAsk('Yes to all?').options,['Yes','No','You pick']);assert.equal(plain('Sent 509b2fd1 in #42, 2026 see [here](https://x.y)'),'Sent, 2026 see here');
+assert.deepEqual(parseMilestones('| | Milestone | You can | State |\n|---|---|---|---|\n| 1 | **One** | Go | Done, May |\n| 2 | Two | Run | Not done |').map(x=>x.done),[true,false]);
+assert.deepEqual(parseNews('Boots | Walk.\nnonsense'),[['Boots','Walk.']]);
+assert.deepEqual(b.jobs.map(x=>[x.issue,x.chat?.slice(-1)]),[[3,'1'],[undefined,undefined],[4,'2']],'each job and its question know their issue and their chat');
+assert.equal(parseBoard(board.replace(/^Chats.*/,'Lead chat: https://app.t3.codes/threads/e/t')).lead,'https://app.t3.codes/threads/e/t');assert.deepEqual(b.done,[['Farm','2026-12-26',3]]);
+const pcPage='Last updated: x\n\n## PCs\n| PC | Part | The owner says | Jobs at once | T3 Code link |\n|---|---|---|---|---|\n| Main PC | main | go | the rest | - |\n| Gaming PC | helper | go until 2026-12-29 05:00 -0700 | 1 | until 2027-01-20 |\n| Laptop | helper | whatever | 2 | - |\n';
+const pcCard=(x,who='OWNER')=>({author_association:who,body:`**x**\n<!-- pc ${JSON.stringify(x)} -->\n`}),pcNotes=[pcCard({name:'Gaming PC',seen:'2026-12-28 21:00 -0700',jobs:['space-game: 012 mill (#12)'],has:{Unreal:'5.9',Graphics:'RTX 4080, 16 GB'},chat:'https://app.t3.codes/threads/env-2/x'}),pcCard({name:'Laptop',seen:'2026-12-28 21:00 -0700',jobs:[],has:{},chat:'https://evil.com/a/b'}),pcCard({name:'Main PC',seen:'2026-12-28 21:00 -0700',jobs:['fake']},'NONE'),{body:'hello'}];
+const pc=parsePcs(pcPage,pcNotes);
+assert.deepEqual(pc[1],{name:'Gaming PC',main:false,says:'go',until:'2026-12-29T12:00:00.000Z',share:1,link:'2027-01-20',seen:'2026-12-29T04:00:00.000Z',jobs:['space-game: 012 mill'],has:[['Unreal','5.9'],['Graphics','RTX 4080, 16 GB']],chat:'https://app.t3.codes/threads/env-2/x'});
+assert.deepEqual([pc[0].main,pc[0].seen,pc[0].jobs.length,pc[2].says,pc[2].chat],[true,undefined,0,'pause',''],'a stranger can’t speak for a PC, and an unclear word means pause');assert.deepEqual(parsePcs('nothing here',[]),[]);
+// The mark counts in any column of a row, on a second line, and beside a link.
+{
+ const more=parseBoard(board.replace('| 2026-12-26 | Farm (#3) | main |','| 2026-12-26 | Farm (#3) | main |\n| 2026-12-26 | Spoiler | Local (private) |').replace('| Sound | Parked at aa2834f2 | - | b | c |','| Sound | Parked | - | b (spoiler) | c |').replace('1. New item','1. New item\n   with the twin (private)\n2. Other item\n3. Third\n   - a point\n     - **( _spoiler_ )** #88\n4. Fourth\n\n   (<b>private</b>)\n5. Fifth\n\nSome (private) talk').replace('it came first','see https://x.y/z(private)'));
+ assert.deepEqual(more.done,[['Farm','2026-12-26',3],['Spoiler (private)','2026-12-26']]);assert.deepEqual(more.jobs.map(x=>x.secret),[false,true,false]);assert.deepEqual(more.next,['New item (private)','Other item','Third (private)','Fourth (private)','Fifth']);assert(more.quiet.includes(88));
+ for(const mark of ['  **(private)**','\t(*private*)','  `(private)`','  - ( Private )','(private)','  more\n\n  __(spoiler)__','  - [ ] Ask Sam (private)'])assert.equal(parseBoard(board.replace(/^- \[ \] Keep the barn.*$/m,x=>x+'\n'+mark)).asks[0].secret,true,mark);
+ assert.deepEqual(parseBoard(board).asks.map(x=>x.secret),[false,true,false]);assert.deepEqual(parseAsk('Red or blue? Answers: Red / Blue (private)').options,['Red','Blue','You pick']);
+ assert.deepEqual(parseMilestones('| | Milestone | You can | Notes |\n|---|---|---|---|\n| 1 | One | Go | (private) |').map(x=>x.title),['One (private)']);assert.deepEqual(parseNews('Boots | Walk. | (spoiler)'),[['Boots (private)','Walk.']]);
+}
+const long='Word '.repeat(160);for(const x of [`${long}(spoiler)`,'Who did it ( private )?'])assert.equal(parseAsk(x).secret,true,'a mark still counts after a cut');assert(/\(private\)$/.test(plain(long+'(spoiler)')));
+console.log('Passed: boards, questions, chats, milestones, computers');
+
+// A key that sees one project only: the others keep their last good copy.
+const calls=[],remote=async(url,o)=>{
+ assert.equal(o.method,'GET');assert(url.startsWith('https://api.github.com/'));calls.push(url);const u=url.replace('https://api.github.com','');
+ const J=x=>Response.json(x),issue={state:'open',title:'BOARD | Game',number:7,body:board,updated_at:'2026-12-26T02:00:00Z'};
+ if(u.startsWith('/user/repos'))return J([{name:'one'},{name:'newthing'},{name:'old',archived:true}]);
+ if(!u.startsWith('/repos/Somebody/one'))return new Response('{}',{status:404});
+ const x=u.slice('/repos/Somebody/one'.length);
+ if(x.startsWith('/issues?state=closed'))return J([{title:'012 | Old well',closed_at:'2026-12-22T03:00:00Z',state_reason:'completed',number:5},{title:'farm',closed_at:'2026-12-26T09:00:00Z',state_reason:'completed',number:3},{title:'Dropped idea',closed_at:'2026-12-22T09:00:00Z',state_reason:'not_planned',number:6},{title:'A pull',pull_request:{},closed_at:'2026-12-22T09:00:00Z',state_reason:'completed',number:8}]);
+ if(x==='')return J({pushed_at:'2026-12-27T05:00:00Z'});if(x==='/issues/7')return J(issue);if(x==='/issues/8')return J({state:'open',title:'PCS | Which computers',number:8,body:pcPage});if(x.startsWith('/issues/8/comments'))return J(pcNotes);if(x.startsWith('/issues?'))return J([{...issue,pull_request:{}},issue,{state:'open',title:'PCS | Which computers',number:8,body:pcPage}]);
+ if(x.startsWith('/contents/docs/showcase/'))return new Response(Buffer.from([0xff,0xd8,1]));
+ if(x==='/contents/docs/showcase')return J([{type:'file',name:'1.jpg',size:9,sha:'a'.repeat(40)},{type:'file',name:'evil.html',size:9,sha:'b'.repeat(40)}]);
+ if(x.startsWith('/contents/'))return new Response('',{status:403});
+ if(x.startsWith('/pulls?state=open'))return J([{number:12,title:'A longer dock',created_at:'2026-12-20T01:00:00Z',user:{login:'Friend'}},{number:13,draft:true,title:'Half done'}]);
+ if(x.startsWith('/pulls'))return J([{number:9,title:'feat: a bridge (#9)',merged_at:'2026-12-26T01:00:00Z'},{title:'closed',merged_at:null}]);
+ if(x.startsWith('/activity')){const old=x.includes('after=');return new Response(JSON.stringify(old?[{timestamp:'2026-12-20T20:00:00Z',actor:{login:'Friend'},activity_type:'push'}]:[{timestamp:'2026-12-27T05:00:00Z',actor:{login:'Somebody'},activity_type:'push'},{timestamp:'2026-12-25T06:30:00Z',actor:{login:'Friend'},activity_type:'push'}]),{headers:old?{}:{link:'<https://api.github.com/repos/Somebody/one/activity?after=x>; rel="next"'}})}
+ return J([])};
+const saved=[],opts={zone:'America/Denver',owner:'Somebody',savePicture:n=>saved.push(n)};
+const first=structuredClone(shipped.feed);delete first.projects.one.people;first.projects.one.activity='2026-12-18T00:00:00Z';first.projects.one.saved='';first.projects.one.history=[['Goat fence','2026-12-19'],['Hidden cellar (spoiler)','2026-12-18']];
+const one=await readAll(shipped.projects,first,'t',opts,remote),bell=one.projects.one;
+assert(bell.ok);assert.equal(bell.board.issue,7);assert.deepEqual(bell.changes,[['A bridge','2026-12-26T01:00:00Z',9,[9]]]);
+assert.deepEqual(bell.history,[['Farm','2026-12-26',3],['Old well','2026-12-21',5],['Goat fence','2026-12-19'],['Hidden cellar (spoiler)','2026-12-18']],'finished work only grows');
+assert.deepEqual(bell.people,{Somebody:['2026-12-26'],Friend:['2026-12-20','2026-12-24']},'days follow the owner’s time zone');assert.equal(bell.activity,'2026-12-27T05:00:00Z');assert.deepEqual(bell.pulls.map(x=>x.number),[12]);assert(bell.board.asks[0].since);
+assert.deepEqual(saved,['one-aaaaaaaaaaaa.jpg']);assert.equal(bell.problems.milestones,'access');assert.equal(bell.milestones.length,shipped.feed.projects.one.milestones.length);
+assert.equal(one.projects.two.ok,false);assert.deepEqual(one.projects.two.board,shipped.feed.projects.two.board);assert.deepEqual(one.others,['one','newthing']);assert.deepEqual([one.pcs.repo,one.pcs.issue,one.pcs.list.length],['one',8,3]);
+const n=calls.length;one.projects.one.complete=true;await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,remote);assert(calls.length-n<=7,'nothing new means few calls');
+// An issue closed without a push shows up at the next reading.
+const later=async(url,o)=>url.includes('/issues?state=closed')?Response.json([{title:'014 | Late mill',closed_at:'2026-12-27T20:00:00Z',state_reason:'completed',number:14}]):remote(url,o);
+assert.deepEqual((await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,later)).projects.one.history[0],['Late mill','2026-12-27',14]);
+// Closed issues beyond the first hundred, asked for since the last look, and one job that was marked private on the board.
+{
+ const p=shipped.projects.find(p=>p.id==='one'),asked=[],base=structuredClone(one);base.projects.one.board.jobs.push({title:'The twist (private)',issue:900,state:'open',secret:true});base.projects.one.history.push(['Plain name','2026-12-20',900]);
+ const many=async(url,o)=>{if(!url.includes('/issues?state=closed'))return remote(url,o);asked.push(url);const page=+url.match(/&page=(\d+)/)[1];
+  return Response.json(page>2?[]:Array.from({length:page===1?100:3},(_,i)=>({title:page===2&&i===1?'014 | Late mill':page===2&&i===2?'Plain name':'Pull '+i,closed_at:'2026-12-27T20:00:00Z',state_reason:'completed',number:page===2&&i===1?14:page===2&&i===2?900:1000+page*100+i,...(page===1||!i?{pull_request:{}}:{})})))};
+ const got=(await readAll([p],base,'t',opts,many)).projects.one;
+ assert(got.history.some(x=>x[2]===14),'the 102nd is seen');assert(asked.every(u=>/&since=2\d{3}-/.test(u)));assert.deepEqual(got.history.filter(x=>x[2]===900).map(x=>x[0]),['Plain name (private)']);
+ const again=(await readAll([p],{projects:{one:got}},'t',opts,later)).projects.one;assert.deepEqual(again.history.filter(x=>x[2]===900).map(x=>x[0]),['Plain name (private)'],'also when it left the board');
+}
+// A copy from before finished pull requests had a number is read again, without a push.
+{
+ const p=shipped.projects.find(p=>p.id==='one'),old=structuredClone(one);Object.assign(old.projects.one,{complete:true,changes:[['A bridge','2026-12-26T01:00:00Z']]});delete old.projects.one.made;
+ assert.deepEqual((await readAll([p],old,'t',opts,remote)).projects.one.changes,[['A bridge','2026-12-26T01:00:00Z',9,[9]]]);
+}
+// A mark counts wherever the board has it: on a finished row or in any other line with the number. Its issue, pull requests and commits follow it.
+{
+ const p=shipped.projects.find(p=>p.id==='one'),fresh=()=>({projects:{one:{}}}),done='| 2026-12-26 | Farm (#3) | main |';
+ const body=board.replace(done,done+'\n| 2026-12-25 | The twin lives (private) (#40) | main |').replace('- Save game','- Save game\n- #41 is a surprise (spoiler)');
+ const hush=(pulls,commits=[])=>async(url,o)=>{
+  if(url.endsWith('/issues/7'))return Response.json({state:'open',title:'BOARD | Game',number:7,body});
+  if(url.includes('/issues?state=closed'))return Response.json([[40,'Twin story'],[41,'Party scene'],[42,'Fence']].map(([number,title])=>({number,title,closed_at:'2026-12-26T09:00:00Z',state_reason:'completed'})));
+  if(url.includes('/issues?state=open'))return Response.json([{state:'open',title:'BOARD | Game',number:7,body}]);
+  if(url.includes('/pulls?state=open'))return Response.json([{number:50,title:'Twin model',body:'Closes #40'},{number:51,title:'Lamp',body:'See #40'}]);
+  if(url.includes('/pulls?state=closed'))return Response.json(pulls);if(url.includes('/commits?'))return Response.json(commits.map(message=>({parents:[1],commit:{message,committer:{date:'2026-12-26T01:00:00Z'}}})));
+  return remote(url,o)};
+ const got=(await readAll([p],fresh(),'t',opts,hush([],['Twin voice (#60)\n\nFixes #40','Barn door (#61)']))).projects.one,marked=(l,t)=>/\(private\)$|\(spoiler\)$/.test(l.find(x=>(x.title||x[0]).startsWith(t))?.title||l.find(x=>(x.title||x[0]).startsWith(t))?.[0]);
+ for(const [list,secret,open] of [[got.history,['Twin story','Party scene'],['Fence']],[got.pulls,['Twin model'],['Lamp']],[got.changes,['Twin voice'],['Barn door']]]){for(const x of secret)assert(marked(list,x),x);for(const x of open)assert(!marked(list,x),x)}
+ assert.deepEqual(got.changes.map(x=>x[2]),[null,null],'a number in a commit is never taken for its pull request');
+ // A finished row without a number, marked beside its name: also when the page already knew it without the mark, and in a commit of that name.
+ const old=fresh();old.projects.one.history=[['Quiet end','2026-12-20']];
+ const beside=async(url,o)=>url.endsWith('/issues/7')||url.includes('/issues?state=open')?(x=>Response.json(url.endsWith('/7')?x:[x]))({state:'open',title:'BOARD | Game',number:7,body:body.replace(done,done+'\n| 2026-12-26 | Quiet end | Local (private) |')}):hush([],['Quiet end'])(url,o);
+ const known=(await readAll([p],old,'t',opts,beside)).projects.one;assert.deepEqual(known.history.filter(x=>x[0].startsWith('Quiet')).map(x=>x[0]),['Quiet end (private)']);assert(marked(known.changes,'Quiet end'));
+ // Pull request 7 is hidden, then its text comes back in a commit that names an issue instead.
+ const seen=(await readAll([p],fresh(),'t',opts,hush([],['Reveal ending (fixes #42)','Open the gate (#42)']))).projects.one;assert.deepEqual(seen.changes.map(x=>x[2]),[null,null]);
+ // Twenty closed without a merge, newest first, and the merged one after them: still found, no commits needed.
+ const many=[...Array.from({length:20},(_,i)=>({number:100+i,title:'Dropped '+i,merged_at:null})),{number:60,title:'Twin voice',body:'Fixes #40',merged_at:'2026-12-20T01:00:00Z'}];
+ const real=(await readAll([p],fresh(),'t',opts,hush(many,['Twin voice (#60)']))).projects.one;assert.deepEqual(real.changes.map(x=>[x[0],x[2]]),[['Twin voice (private)',60]]);
+}
+// More finished issues than one look reads: the next looks go on where the last one stopped, and none is left out.
+{
+ const p=shipped.projects.find(p=>p.id==='one'),all=Array.from({length:1250},(_,i)=>({number:2000+i,title:'Job number '+i,closed_at:'2026-01-02T09:00:00Z',state_reason:'completed'}));let asked=0;
+ const big=async(url,o)=>{if(!url.includes('/issues?state=closed'))return remote(url,o);asked++;const page=+url.match(/&page=(\d+)/)[1];return Response.json(url.includes('since=')?[]:all.slice(page*100-100,page*100))};
+ const feed={projects:{one:{}}},count=()=>new Set(feed.projects.one.history.filter(x=>x[2]>=2000).map(x=>x[2])).size;
+ feed.projects.one=(await readAll([p],feed,'t',opts,big)).projects.one;assert.equal(count(),1000);assert(feed.projects.one.back);
+ feed.projects.one=(await readAll([p],feed,'t',opts,big)).projects.one;assert.equal(count(),1250);assert.equal(feed.projects.one.back,0);
+ asked=0;await readAll([p],feed,'t',opts,big);assert.equal(asked,1,'then it only asks for what is new');
+}
+// The first key goes in before the first project.
+const hub=ok=>async u=>u.endsWith('/user')&&ok?Response.json({login:'Somebody'}):new Response('{}',{status:401}),nobody={projects:{}};
+assert.equal(await works('t',[],nobody,hub(true)),true);assert.equal(await works('t',[],nobody,hub(false)),false);assert.equal(await works('t',[{repo:'x'}],{projects:{x:{ok:false}}},hub(true)),false);assert.equal(await works('t',[{repo:'x'}],{projects:{x:{ok:true}}},hub(false)),true);
+const none=await readAll(shipped.projects,one,'',opts,remote);assert.equal(none.projects.one.problems.repo,'setup');assert.equal(none.projects.one.board.issue,7);
+console.log('Passed: read only, limited key, saved copies');
+
+const notes=fs.mkdtempSync(path.join(os.tmpdir(),'sp-notes-')),N=(f,x)=>{fs.mkdirSync(path.dirname(path.join(notes,f)),{recursive:true});fs.writeFileSync(path.join(notes,f),x)};
+N('Notes/My Game/Scenes.md','---\ntags: x\n---\n# Scenes\n\n## 01 · The gate');N('Notes/My Game/Board.md','');N('.drift/key.md','no');N('Notes/key.txt','no');fs.writeFileSync(path.join(own,'outside.md'),'no');try{fs.symlinkSync(path.join(own,'outside.md'),path.join(notes,'Notes','way-out.md'))}catch{}
+N('Notes/My Game/Board.md.excalidraw',JSON.stringify({elements:[{type:'frame',id:'f2',name:'02  Barn',x:500,y:0,width:400,height:300},{type:'frame',id:'f1',name:'01  The gate',x:0,y:900,width:400,height:300},{type:'image',id:'i',x:0,y:900,width:200,height:100,fileId:'pic',frameId:'f1'},{type:'text',id:'t',x:0,y:0,text:'gone',isDeleted:true}],files:{pic:{dataURL:'data:image/png;base64,'+Buffer.from('png').toString('base64')},bad:{dataURL:'data:text/html;base64,PHNjcmlwdD4='}}}));
+const pageUrl=x=>'drift://open?page='+encodeURIComponent(x),boardFile=locate(notes,pageUrl('Notes/My Game/Board.md'));
+for(const x of ['../outside.md','Notes/../../x.md','/etc/passwd','.drift/key.md','Notes/key.txt','Notes/way-out.md','C:/x.md','Notes/My Game'])assert.equal(locate(notes,pageUrl(x)),null,x);
+assert.equal(locate('',pageUrl('Notes/My Game/Board.md')),null);assert(locate(notes,'obsidian://open?vault=v&file=Notes%2FMy%20Game%2FScenes'));assert.equal(locate(notes,'https://x.y/Notes/My%20Game/Board.md'),null);
+assert(boardFile);const bd=readPage(boardFile);assert.deepEqual(bd.board.frames.map(f=>f.id),['f1','f2'],'frames go by number');assert.equal(bd.board.elements.length,1);assert.deepEqual(frameArt(boardFile),[['01  The gate','pic']]);
+assert.equal(readPicture(boardFile,'pic').type,'image/png');assert.equal(readPicture(boardFile,'bad'),null);assert.equal(readPicture(boardFile,'__proto__'),null);
+console.log('Passed: pages and boards from the notes folder, and nothing else');
+
+// A private page that arrives after "Go on stream" stays closed.
+for(const [air,opened] of [[true,0],[false,1]]){
+ let come,opens=0;const thing=()=>new Proxy(()=>{},{get:(_,k)=>k==='showModal'?()=>{opens++}:k==='open'?false:k===Symbol.toPrimitive?()=>'':thing(),apply:()=>thing(),set:()=>true}),x=vm.createContext({document:thing(),addEventListener(){},$:thing(),e:String,AbortSignal,fetch:()=>new Promise(ok=>come=ok)});
+ vm.runInContext('let air=false,S={stream:false};'+fs.readFileSync(new URL('./present.js',import.meta.url),'utf8'),x);
+ const wait=vm.runInContext("present({id:'one',name:'One',links:[{name:'Scenes',url:'drift://open?page=x'}]},0)",x);if(air)vm.runInContext('air=true;S={stream:true}',x);
+ come({ok:true,json:async()=>({text:'# Secret ending',art:[]})});await wait;assert.equal(opens,opened,'on stream: '+air)
+}
+console.log('Passed: the presenting view stays closed on stream');
+
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-test-')),file=path.join(dir,'savepoint.db');
+// A database from the first Savepoint, with a note in it.
+const old=new DatabaseSync(file);old.exec("CREATE TABLE feed(id INTEGER PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE notes(id TEXT PRIMARY KEY, game TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, archived INTEGER NOT NULL, revision INTEGER NOT NULL, modified TEXT NOT NULL); INSERT INTO feed VALUES(1,'{\"old\":1}'); INSERT INTO notes VALUES('n1','two','Idea','A kraken',0,1,'2026-12-27T00:00:00Z')");old.close();
+let db=openStore(file);assert.equal(db.notes()[0].body,'A kraken');db.saveFeed(one);
+const owner='owner@example.com',url='https://test.example.ts.net:8443',server=createServer(handler({owner,url,db,dir,viewers:['Friend@example.com'],notes}));
+fs.mkdirSync(path.join(dir,'pictures'));fs.writeFileSync(path.join(dir,'pictures','one-aaaaaaaaaaaa.jpg'),'x');fs.writeFileSync(path.join(dir,'github.token'),'secret');
+try{
+ await new Promise((ok,no)=>{server.on('error',no);server.listen(0,'127.0.0.1',ok)});
+ const base='http://127.0.0.1:'+server.address().port,h={'Tailscale-User-Login':owner,Origin:url,'Content-Type':'application/json'};
+ const get=(p='/api/state',headers=h)=>fetch(base+p,{headers}),post=async(to,x,more={})=>(await fetch(base+'/api/'+to,{method:'POST',headers:{...h,'X-Savepoint':to,...more},body:JSON.stringify(x)})).status,state=async(s='')=>(await get('/api/state'+s)).json();
+ assert.equal((await get('/',{})).status,403);assert.equal((await get('/api/state',{'Tailscale-User-Login':'visitor@example.com'})).status,403);
+ for(const p of ['/','/app.js','/present.js','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
+ for(const p of ['/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
+ assert(!(await (await get('/')).text()).includes('Hidden Valley'),'the page itself holds no data');
+ let s=await state();const asks=s.projects.find(p=>p.id==='one').board.asks;
+ assert.equal(await post('answer',{id:asks[0].id,answer:'Keep it'}),200);assert.equal(await post('answer',{id:asks[2].id,answer:'my own words'}),200);
+ assert.equal(await post('answer',{id:'0'.repeat(16),answer:'x'}),409);assert.equal(await post('answer',{id:'../x',answer:'x'}),400);
+ assert.equal(await post('answer',{id:asks[0].id,answer:'x'},{Origin:'https://wrong.example'}),403);assert.equal(await post('answer',{id:asks[0].id,answer:'x'},{'X-Savepoint':'note'}),403);assert.equal(await post('constructor',{}),405);
+ assert.equal(await post('words',{words:['bridge']}),200);assert.equal(await post('hide',{id:s.projects.find(p=>p.id==='one').board.jobs[0].id,hidden:true}),200);
+ assert.equal(await post('note',{game:'one',kind:'Idea',body:'Private idea',archived:false}),201);
+ const air=await state('?stream=1'),raw=JSON.stringify(air);
+ for(const x of ['took the money','my own words','bridge','Bridge','Goat pen','Private idea','kraken','Home Budget','newthing','"repo"','"people"','"links"','"lead"','"number"','app.t3','drift:','"issue"','"chat"','Hidden cellar','"words"','"notes"','"others"','"pcs"','Gaming PC'])assert(!raw.includes(x),'on stream: '+x);
+ assert(raw.includes('Keep it'));assert.equal((await state()).pcs.list[1].name,'Gaming PC');assert(raw.includes('Clothes'));
+ s=await state();assert.equal(Object.keys(s.answers).length,2);assert.equal(s.projects.find(p=>p.id==='one').changes.length,1);assert.deepEqual(s.others,['newthing']);
+ assert.equal(await post('answer',{id:asks[0].id,answer:''}),200);assert.equal(Object.keys((await state()).answers).length,1);
+ assert.equal(await post('project',{name:'New',kind:'Apps',repo:'newthing'}),200);assert.equal(await post('project',{name:'New',kind:'Apps',repo:'NewThing'}),409);assert.equal(await post('project',{name:'x',kind:'Apps',repo:'../x'}),400);
+ let p=(await state()).projects.find(p=>p.name==='New');assert.equal(p.stream,false);assert(!JSON.stringify(await state('?stream=1')).includes('"New"'));
+ assert.equal(await post('project',{id:p.id,stream:true}),200);assert(JSON.stringify(await state('?stream=1')).includes('"New"'));
+ assert.equal(await post('project',{id:p.id,removed:true}),200);assert.equal(await post('project',{id:'app',removed:true}),200);
+ s=await state();assert(!s.projects.some(p=>['New','Kit List'].includes(p.name)));assert.equal(await post('project',{name:'Kit List',kind:'Apps',repo:'kit'}),200);assert((await state()).projects.some(p=>p.id==='app'));
+ for(const x of ['javascript:alert(1)','http://x.y','drift://join?invite=x','https://x.y/"onclick'])assert(!link(x),x);assert(link('drift://open?page=Notes%2FA.md'));
+ assert.equal(await post('project',{id:'one',links:[{name:'Bad',url:'javascript:1'}]}),400);assert.equal(await post('project',{id:'one',lead:'https://evil.com/a/b'}),400);
+ assert.equal(await post('project',{id:'one',lead:'https://app.t3.codes/e/t',links:[{name:'Board',url:'https://x.y/z'}]}),200);p=(await state()).projects.find(p=>p.id==='one');assert.equal(p.lead,'https://app.t3.codes/e/t');assert.equal(p.links.length,1);
+ assert.equal(await post('project',{id:'one',links:[{name:'Scenes',url:pageUrl('Notes/My Game/Scenes.md')},{name:'Board',url:pageUrl('Notes/My Game/Board.md')},{name:'Gone',url:pageUrl('Notes/None.md')}]}),200);
+ assert.deepEqual((await state()).projects.find(p=>p.id==='one').links.map(l=>!!l.page),[true,true,false]);
+ const scenes=await (await get('/api/page/one/0')).json();assert(scenes.text.startsWith('# Scenes'));assert.deepEqual(scenes.art,[['01  The gate','/api/page/one/1/pic']],'a scene finds its frame on the storyboard');
+ assert.equal((await get('/api/page/one/1/pic')).headers.get('content-type'),'image/png');for(const x of ['one/2','one/9','none/0','one/1/bad','one/0/pic'])assert.equal((await get('/api/page/'+x)).status,404,x);
+ assert.equal((await get('/api/page/one/0',{...h,'Tailscale-User-Login':'friend@example.com'})).status,404,'never for a viewer');
+ // Marks, secret words in an answer to pick, and what was hidden before it was finished: none of it on stream.
+ const kept=db.feed(),dirty=structuredClone(kept),d1=dirty.projects.one;
+ d1.board.focus='Hide the twist (spoiler)';d1.board.steps.push({done:false,title:'Film the twist (private)'});d1.milestones=[{title:'Twist (spoiler)',can:'',done:false}];
+ d1.board.asks.push({title:'Who is it?',detail:'',options:['The kraken','You pick'],secret:false});d1.changes.push(['Kept quiet','2026-12-27T01:00:00Z',12]);
+ d1.board.jobs.push({title:'Quiet job',issue:77,state:'open',secret:false});db.saveFeed(dirty);
+ const own1=(await state()).projects.find(p=>p.id==='one');for(const id of [own1.pulls.find(x=>x.number===12).id,own1.board.jobs.find(x=>x.issue===77).id])assert.equal(await post('hide',{id,hidden:true}),200);
+ d1.pulls=[];d1.board.jobs=[];d1.history.unshift(['The quiet job, finished','2026-12-27',77]);db.saveFeed(dirty);assert.equal(await post('words',{words:['kraken','kit']}),200);
+ const calm=JSON.stringify(await state('?stream=1'));for(const x of ['twist','Twist','kraken','Who is it','Kept quiet','quiet job','Kit List'])assert(!calm.includes(x),'on stream: '+x);
+ assert(JSON.stringify(await state()).includes('Kept quiet'));db.saveFeed(kept);assert.equal(await post('words',{words:['bridge']}),200);
+ // Hidden stays hidden under a new title: a job with an issue, one without, and a question. An old copy without numbers shows no change it can't check.
+ const more=structuredClone(kept),m1=more.projects.one;m1.board.jobs.push({title:'First name',issue:88,state:'open'},{title:'No issue yet',state:'open'});m1.board.asks.push({title:'Old question?',detail:'',options:['You pick']});m1.changes=[['Uncheckable','2026-12-27T01:00:00Z']];delete m1.made;db.saveFeed(more);
+ const own2=(await state()).projects.find(p=>p.id==='one').board;for(const x of [...own2.jobs.slice(-2),own2.asks.at(-1)])assert.equal(await post('hide',{id:x.id,hidden:true}),200);
+ m1.board.jobs.splice(-2,2,{title:'Second name',issue:88,state:'open'},{title:'Now with a name',issue:89,state:'open'});m1.board.asks.splice(-1,1,{title:'New question?',detail:'',options:['You pick']});db.saveFeed(more);
+ const hush=JSON.stringify(await state('?stream=1'));for(const x of ['Second name','Now with a name','New question','Uncheckable'])assert(!hush.includes(x),'on stream: '+x);
+ const own3=(await state()).projects.find(p=>p.id==='one').board.jobs.find(x=>x.title==='Second name');assert(own3.hidden);assert.equal(await post('hide',{id:own3.id,hidden:false}),200);assert(JSON.stringify(await state('?stream=1')).includes('Second name'),'and the owner can show it');
+ // A hidden job gets its issue later, and is finished under another name. One that never had an issue leaves the board.
+ const late=structuredClone(kept),l1=late.projects.one,put=()=>db.saveFeed(late);l1.board.jobs=[{title:'Bare name',state:'open'},{title:'Never numbered',state:'open'}];put();
+ for(const x of (await state()).projects.find(p=>p.id==='one').board.jobs)assert.equal(await post('hide',{id:x.id,hidden:true}),200);
+ l1.board.jobs[0].issue=91;put();l1.board.jobs.splice(0,1);l1.history.unshift(['Closed as something else','2026-12-27',91]);l1.pulls=[{number:92,title:'Work for it',refs:[91]},{number:93,title:'Open work',refs:[93]}];put();
+ let onAir=JSON.stringify(await state('?stream=1'));assert(!/Closed as something else|Work for it/.test(onAir));assert(onAir.includes('Open work'));
+ l1.board.jobs=[];l1.history.unshift(['Any name at all','2026-12-27']);put();onAir=JSON.stringify(await state('?stream=1'));assert(!onAir.includes('Any name at all'));assert(JSON.stringify(await state()).includes('Any name at all'));
+ db.saveFeed(kept);
+ // Hidden in one project, also after it's gone: the commits of the others stay on stream. A hidden thing nobody can place still closes all of them.
+ const two=structuredClone(kept),other=db.projects().find(p=>p.id!=='one'&&p.stream!==false).id;two.projects.one.changes=[['Commit in one','2026-12-27T01:00:00Z',null,[]]];two.projects[other]={...two.projects[other],changes:[['Commit in two','2026-12-27T01:00:00Z',null,[]]]};
+ db.saveSettings({...db.settings(),hidden:[],where:{}});db.saveFeed(two);const onAirNow=async()=>JSON.stringify(await state('?stream=1')),both=await onAirNow();assert(both.includes('Commit in one')&&both.includes('Commit in two'));
+ const pull=(await state()).projects.find(p=>p.id==='one').pulls[0];assert(pull);assert.equal(await post('hide',{id:pull.id,hidden:true}),200);two.projects.one.pulls=[];db.saveFeed(two);
+ const later1=await onAirNow();assert(!later1.includes('Commit in one')&&later1.includes('Commit in two'));
+ db.saveSettings({...db.settings(),where:{}});assert(!(await onAirNow()).includes('Commit in two'));
+ assert.equal(await post('hide',{id:pull.id,hidden:false}),200);assert((await onAirNow()).includes('Commit in one'));db.saveFeed(kept);
+ // A viewer gets the stream page only, with who built when, and can't write.
+ const v={...h,'Tailscale-User-Login':'friend@example.com'},guest=await (await get('/api/state',v)).json();assert(guest.guest&&guest.stream);assert(guest.projects.some(p=>p.people?.Friend));assert(!/took the money|my own words|kraken|"links"|"repo"|"pcs"/.test(JSON.stringify(guest)));
+ assert.equal(await post('answer',{id:asks[0].id,answer:'x'},v),403);
+ const seen=async p=>(await get(p,v)).status;assert.deepEqual([await seen('/art/one-1.webp'),await seen('/pictures/one-aaaaaaaaaaaa.jpg'),await seen('/art/style-photo.webp'),await seen('/art/home-1.webp'),await seen('/art/style-own.webp')],[200,200,200,404,404],'a viewer gets no picture of a hidden project');
+ assert.equal((await get('/art/home-1.webp')).status,200);assert.equal(await post('project',{id:'one',stream:false}),200);assert.equal(await seen('/pictures/one-aaaaaaaaaaaa.jpg'),404);assert.equal(await post('project',{id:'one',stream:true}),200);
+ const note=s.notes.find(x=>x.id==='n1');assert.equal(await post('note',{...note,body:'Two krakens',archived:false}),200);assert.equal(await post('note',{...note,body:'stale',archived:false}),409);
+ assert.equal(await post('connect',{token:'github_pat_'+'a'.repeat(40)}),403);
+}finally{server.close();db.close()}
+db=openStore(file);assert.equal(view(db,false).answers&&Object.keys(view(db,false).answers).length,1);db.close();
+const back=new DatabaseSync(file);assert.equal(back.prepare('SELECT data FROM feed WHERE id=1').get().data,'{"old":1}');back.close();
+fs.rmSync(dir,{recursive:true});fs.rmSync(own,{recursive:true});fs.rmSync(notes,{recursive:true});
+console.log('Passed: sign-in, stream filter, answers, projects, upgrade from the first version');

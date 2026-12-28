@@ -1,0 +1,20 @@
+# For a home server with Docker. It listens on the server itself only; Tailscale Serve is the private front door.
+services:
+  savepoint:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    init: true
+    network_mode: host
+    user: "${SP_UID:?your user number}:${SP_GID:?your group number}"
+    working_dir: /savepoint
+    command: ["node", "server.mjs"]
+    environment:
+      SAVEPOINT_NOTES: /notes
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./:/savepoint:ro
+      - ./data:/savepoint/data:rw
+      # Your notes folder, read only, for the presenting view. Leave SP_NOTES out if you don't want it.
+      - ${SP_NOTES:-./data/notes}:/notes:ro

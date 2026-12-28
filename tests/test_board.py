@@ -1,12 +1,16 @@
+import io
 import json
+import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
 from test_team import ROOT, install, precheck
 import board
+import pcs
 
 board.GUIDE = ROOT / "team/shared/board.md"  # the installer puts it beside the script
 
@@ -75,6 +79,13 @@ class WithHub(unittest.TestCase):
         quick = mock.patch.object(board.time, "sleep")
         quick.start()
         self.addCleanup(quick.stop)
+        plain = mock.patch.dict(os.environ)  # these tests may run in a T3 Code chat themselves
+        plain.start()
+        self.addCleanup(plain.stop)
+        os.environ.pop("T3CODE_THREAD_ID", None)
+        alone = mock.patch.object(pcs, "HOME", self.base / "nobody")  # and on a PC that is on a real list
+        alone.start()
+        self.addCleanup(alone.stop)
         self.use(FakeGitHub((3, "A normal job", "x"), (5, "BOARD | Start here", board.template())))
 
     def use(self, hub):
@@ -431,6 +442,27 @@ class Board(WithHub):
         self.assertRegex(self.body(), r"\|---\|---\|---\|\n\| \d{4}-\d\d-\d\d \| Cannons fire \| #8 \|\n")
         self.assertEqual(board.problems(self.body()), [])
 
+    def test_the_board_links_the_chats_that_have_a_job(self):
+        (self.base / "userdata").mkdir()
+        (self.base / "userdata/environment-id").write_text("pc-1\n", encoding="utf-8")
+        os.environ.update(T3CODE_HOME=str(self.base), T3CODE_THREAD_ID="chat-1")
+        self.do(board.take, "**012** Cannons (#7)", "Cannon chat", "Started", "Model it", "job/cannons", by="Cannon chat")
+        first = "[Cannon chat](https://app.t3.codes/threads/pc-1/chat-1)"
+        self.assertRegex(self.body(), r"(?m)^Last updated: .*\n\nChats: " + board.re.escape(first) + r"\n\n## Goal")
+        os.environ["T3CODE_THREAD_ID"] = "chat-2"
+        self.do(board.take, "Sails", "Sail chat", "Started", "Sew", "job/sails", by="Sail chat")
+        self.assertIn(f"Chats: {first} · [Sail chat](https://app.t3.codes/threads/pc-1/chat-2)\n", self.body())
+        os.environ["T3CODE_THREAD_ID"] = "chat-1"
+        self.do(board.done, "012", "Cannon chat", "#8", by="Cannon chat")
+        os.environ["T3CODE_THREAD_ID"] = "chat-3"  # the same name in a new chat takes the old one's place
+        self.do(board.update, "Sails", "Sail chat", "Sewn", by="Sail chat")
+        self.assertEqual(self.body().count("Chats: "), 1)
+        self.assertIn("Chats: [Sail chat](https://app.t3.codes/threads/pc-1/chat-3)\n", self.body())
+        self.assertEqual(board.problems(self.body()), [])
+        del os.environ["T3CODE_THREAD_ID"]  # another app: the line stays as it is
+        self.do(board.update, "Sails", "Sail chat", "Hung", by="Sail chat")
+        self.assertIn("pc-1/chat-3", self.body())
+
     def test_another_chat_picks_it_up_and_owns_it(self):
         self.started()
         self.assertIn("--take", self.stopped(self.do, board.update, "012", "Other chat", "Mine now"))
@@ -712,6 +744,27 @@ class Board(WithHub):
         self.do(board.goal, "a step that proves")
         self.assertIn("- [x] A step that proves it", self.body())
         self.stopped(self.do, board.goal, "a step that proves")
+
+    def test_a_session_is_one_line_under_the_goal(self):
+        before = self.body()
+        when = board.datetime(2026, 1, 31, 9, 5)
+        self.do(board.session, "build", "abc1234", when)
+        self.assertRegex(self.body(), r"\*\*Goal for now:\*\* .+\n\n\*\*Session:\*\* Building since 2026-01-31 09:05, from abc1234\n\n- \[ \]")
+        self.assertEqual(board.problems(self.body()), [])
+        self.do(board.session, "test", "", when)
+        self.assertEqual(self.body().count("**Session:**"), 1)
+        self.assertIn("Testing since 2026-01-31 09:05\n", self.body())
+        self.do(board.session, "off")
+        self.assertEqual(board.STAMP.sub("", self.body()).strip(), board.STAMP.sub("", before).strip())
+        bare = "## Goal\n\n- [ ] A step\n\n## Next\n"
+        self.assertEqual(board.session(board.session(bare, "build"), "off"), bare)
+
+    def test_the_board_says_what_a_session_means(self):
+        self.do(board.session, "build")
+        with mock.patch.object(board, "stale", return_value=[]), mock.patch.object(board, "quiet", return_value=[]), \
+                redirect_stdout(io.StringIO()) as said:
+            board.show(self.game)
+        self.assertRegex(said.getvalue(), r"BUILDING SINCE [\d: -]+: only the short check")
 
     def test_a_page_with_the_owners_name_still_works(self):
         self.hub.write(5, self.body().replace("Waiting on the owner", "Waiting on Sam"))

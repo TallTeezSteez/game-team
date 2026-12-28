@@ -5,6 +5,8 @@ description: Pick or change a game's art style, mood and game type, and write th
 
 # Style
 
+**First look at "Look across games" in `.team/my-team.md`.** *House style:* start from the page it names, show what carries over and what this game's place and story change, and write `docs/style.md` from that. Skip steps 1 to 3 unless he wants something else. *Its own:* read the style pages of his other games and stay clearly away from them. *Ask me:* ask which of the two.
+
 1. Ask what he wants the player to feel, and for one or two pictures, films or games he likes the look of. He doesn't need the style names; you find them in `.team/art-styles.md` and `.team/game-types.md`.
 2. If the game fits, include grounded realism and one distinctive art direction. Offer at most 3 looks, in plain words, with what each costs in work and speed. Recommend one.
 3. Show, don't tell: before anything is rebuilt, make the same small scene in the top one or two looks, in a test map. A character, a prop, ground, water and sky are enough. He picks from that.

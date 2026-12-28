@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import ask_local  # noqa: E402
+import my_team  # noqa: E402
 import usage  # noqa: E402
 from cleanup import git, nice, unreal_open  # noqa: E402
 
@@ -28,21 +29,26 @@ TOOLS = (("git", "FIX", "saves every version"), ("gh", "FIX", "talks to GitHub")
 
 
 # Big programs that aren't on the PATH. The newest one found is shown with its full path, so any agent can call it.
-PLACES = {"Unreal": "Epic Games/UE_*/Engine/Binaries/Win64/UnrealEditor-Cmd.exe",
-          "Blender": "Blender Foundation/Blender */blender.exe"}
+PLACES = {"win32": {"Unreal": "Epic Games/UE_*/Engine/Binaries/Win64/UnrealEditor-Cmd.exe",
+                    "Blender": "Blender Foundation/Blender */blender.exe"},
+          "darwin": {"Unreal": "Epic Games/UE_*/Engine/Binaries/Mac/UnrealEditor.app",
+                     "Blender": "Blender*.app/Contents/MacOS/Blender"},
+          "linux": {"Unreal": "*nreal*/Engine/Binaries/Linux/UnrealEditor", "Blender": "blender*/blender"}}
 UNREAL_MCP = ("127.0.0.1", 8000)
 
 
 def find_program(name):
     """The newest copy of a big program on this PC, or None."""
-    homes = [Path(spot) for spot in (os.environ.get("ProgramFiles"), os.environ.get("USERPROFILE")) if spot]
-    found = sorted((path for home in homes for path in home.glob(PLACES[name])),
+    spots = {"win32": (os.environ.get("ProgramFiles"), os.environ.get("USERPROFILE")),
+             "darwin": ("/Users/Shared", "/Applications")}.get(sys.platform, (Path.home(), "/opt"))
+    places = PLACES.get(sys.platform, PLACES["linux"])
+    found = sorted((path for spot in spots if spot for path in Path(spot).glob(places[name])),
                    key=lambda path: [int(n) for n in re.findall(r"\d+", str(path.relative_to(path.anchor)))])
     return found[-1] if found else shutil.which(name.lower())
 
 
 def programs():
-    for name in PLACES:
+    for name in PLACES["win32"]:
         path = find_program(name)
         yield ("OK", f"{name}: {path}") if path else ("LOOK", f"{name} not found in the usual folders")
     try:
@@ -140,6 +146,11 @@ def checks(root):
     state = unreal_open()
     yield ("LOOK", "Couldn't check whether Unreal is open") if state is None else \
         ("OK", "Unreal is open, so the local model stays off" if state else "Unreal is closed, so the local model may run")
+    synced = next((part for part in root.parts if re.match(r"(?i)(onedrive|dropbox|google ?drive|my drive|icloud)", part)), None)
+    if synced:
+        yield "LOOK", f"The game is inside {synced}. Two programs syncing the same files can break it (.team/folders.md)"
+    for problem in my_team.read(root)[1]:
+        yield "LOOK", f".team/my-team.md: {problem}"
     free = shutil.disk_usage(root).free
     yield ("OK" if free > 100e9 else "LOOK"), f"{nice(free)} free on this drive"
 

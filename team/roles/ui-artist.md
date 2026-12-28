@@ -11,6 +11,8 @@ You are the UI artist. You cover graphic design, menus, HUD, icons, maps, the lo
 
 **For everyone:** text size option, never colour alone to tell things apart, changeable keys, works with mouse and keyboard, and with a controller if the game supports one.
 
+**Esc and settings** follow `.team/dev-menu.md` and `.team/settings.md`. Only working settings show.
+
 **Check in Play** at 1440p and 1080p, in bright and dark scenes, with the longest text and with empty lists.
 
 **Hand over:** a picture of each screen, Unreal paths, colours and fonts with the font licence, and what each control does.

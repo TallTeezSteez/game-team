@@ -7,6 +7,7 @@
 Only the groups in REMOVABLE can be removed here, and never a file Git is tracking.
 """
 import argparse
+import hashlib
 import os
 import re
 import shutil
@@ -14,7 +15,7 @@ import stat
 import subprocess
 import sys
 import time
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 from pathlib import Path
 
 DAY = 86400
@@ -22,15 +23,27 @@ PILE = 300_000_000  # a folder in Saved is worth naming from here
 SKIP = {".git", "Intermediate", "DerivedDataCache", "Binaries", "Saved", "Backups", "node_modules"}
 REMOVABLE = {
     "logs": "Unreal log files older than 7 days",
-    "crashes": "Crash reports older than 14 days",
+    "crashes": "Crash reports older than 14 days, without saved games in them",
     "pycache": "Python leftovers (made again by themselves)",
     "build-cache": "Unreal's build files and cache. Made again, but the next open or build is slow. Only if space is short",
 }
 
 
+def clean_env():
+    """Without what a Git hook sets, or Git would answer about the hook's project instead of the folder we ask about."""
+    return {name: value for name, value in os.environ.items()
+            if name not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX")}
+
+
+# mark: this very file or folder. newest: when anything in it last changed. holds: why it may be more than old output
+# print: every name, date and size in it, and what its notes say
+Look = namedtuple("Look", "mark newest bytes holds print")
+NOTES = ("keep.txt", "verified.txt")
+
+
 def git(root, *args):
     run = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8",
-                         errors="replace")
+                         errors="replace", env=clean_env())
     return run.stdout if run.returncode == 0 else ""
 
 
@@ -64,11 +77,36 @@ def nice(number):
     return f"{number:.1f} GB"
 
 
-def older(folder, days):
-    if not folder.is_dir() or is_link(folder):
+def look(path):
+    """What it is right now. Two looks are equal only if nothing in it was added, changed or replaced in between."""
+    mark, last, total, holds, seen = "", 0, 0, "", []
+    top = Path(path)
+    todo = [Path(path)]
+    try:
+        while todo:
+            here = todo.pop()
+            info = here.lstat()
+            mark = mark or f"{stat.S_IFMT(info.st_mode)}-{info.st_dev}-{info.st_ino}"
+            last, total = max(last, info.st_mtime), total + info.st_size
+            seen.append(repr((here.relative_to(top).as_posix(), info.st_mode, info.st_ino, info.st_mtime_ns, info.st_size,
+                              here.read_bytes() if here.name.lower() in NOTES and here.is_file() else "")))
+            if here.is_dir() and not is_link(here):
+                inside = list(here.iterdir())
+                if inside and here.name.lower() in ("savegames", "autosaves"):
+                    holds = holds or "saved games"
+                todo += inside
+            if here.name.lower() == ".git":
+                holds = "a Git project"
+    except OSError:
+        last, holds = time.time(), "something that can't be read"
+    return Look(mark, last, total, holds, hashlib.sha256("\n".join(sorted(seen)).encode("utf-8", "replace")).hexdigest())
+
+
+def older(folder, days, now=None):
+    if not folder.is_dir() or is_link(folder) or is_link(folder.parent):
         return []
-    limit = time.time() - days * DAY
-    return [p for p in folder.iterdir() if not is_link(p) and p.stat().st_mtime < limit]
+    limit = (now or time.time()) - days * DAY
+    return [p for p in folder.iterdir() if not is_link(p) and look(p).newest < limit]
 
 
 def walk(root):
@@ -79,13 +117,15 @@ def walk(root):
             yield Path(folder, name)
 
 
-def removable(root):
+def removable(root, days=7, now=None, saves=False):
+    """What may go, in groups. Crash reports with saved games in them only if saves says so."""
     caches = [root / "Intermediate", root / "DerivedDataCache"]
     if (root / "Plugins").is_dir():
         caches += [p for p in (root / "Plugins").rglob("Intermediate") if p.is_dir()]
     return {
-        "logs": older(root / "Saved" / "Logs", 7),
-        "crashes": older(root / "Saved" / "Crashes", 14),
+        "logs": [p for p in older(root / "Saved" / "Logs", days, now) if p.is_file() and p.suffix == ".log"],
+        "crashes": [p for p in older(root / "Saved" / "Crashes", max(14, days), now)
+                    if p.is_dir() and (saves or not look(p).holds)],
         "pycache": sorted({p.parent for p in walk(root) if p.parent.name == "__pycache__"}),
         "build-cache": [p for p in caches if p.is_dir() and not is_link(p)],
     }
@@ -163,6 +203,15 @@ def saved_piles(root):
              f"{time.strftime('%Y-%m-%d', time.localtime(p.stat().st_mtime))}") for n, p in found]
 
 
+def shared_caches():
+    """What Unreal keeps for all games together, outside every game folder. Windows only: that's where it piles up."""
+    local, roaming = os.environ.get("LOCALAPPDATA"), os.environ.get("APPDATA")
+    spots = [(local, "UnrealEngine/Common/DerivedDataCache", "Unreal's cache for all games. Made again, but slowly"),
+             (local, "UnrealEngine/Common/Zen/Data", "Unreal's newer cache for all games. Made again, but slowly"),
+             (roaming, "Unreal Engine/AutomationTool/Logs", "Logs of every packaging run")]
+    return [(size(Path(base, rel)), f"{Path(base, rel)}: {text}") for base, rel, text in spots if base and Path(base, rel).is_dir()]
+
+
 def report(root):
     print(f"Looking in {root}. Nothing is changed.\n\nSAFE TO REMOVE (by name, with --remove)")
     for name, paths in removable(root).items():
@@ -174,7 +223,7 @@ def report(root):
             (size(root / "Backups"), "Backups: old full copies of the project"),
             (sum(p.stat().st_size for p in files if p.suffix in (".blend1", ".blend2")), "Blender's older saves (.blend1)"),
             (sum(p.stat().st_size for p in files if p.name.startswith("TMP_")), "Temporary test files (TMP_...)")]
-    shown = [item for item in look + saved_piles(root) if item[0]]
+    shown = [item for item in look + saved_piles(root) + shared_caches() if item[0]]
     for number, text in sorted(shown, reverse=True):
         print(f"  {nice(number):>8}  {text}")
     copies = work_copies(root)
@@ -194,6 +243,7 @@ def report(root):
             print(f"  {nice(number):>8}  {path.relative_to(root)}")
 
     tracked = [n for n in git(root, "ls-files", "-z").split("\0") if n]
+    print("\nOld builds, test runs and logs in all work copies together: run tidy.py")
     print("\nSIZE CHECK")
     print(f"  {nice(sum(real_size(root / n) for n in tracked)):>8}  the project itself ({len(tracked)} files)")
     common = git(root, "rev-parse", "--git-common-dir").strip()
@@ -232,7 +282,11 @@ def remove(root, names):
             if tracked.stdout:
                 print(f"Skipped, Git is tracking it: {path.relative_to(root)}")
                 continue
-            number = size(path)
+            seen = look(path)
+            if seen.holds and name != "build-cache":
+                print(f"Skipped, it holds {seen.holds}: {path.relative_to(root)}")
+                continue
+            number = seen.bytes
             try:
                 shutil.rmtree(path) if path.is_dir() else path.unlink()
                 total += number

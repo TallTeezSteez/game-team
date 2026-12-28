@@ -1,6 +1,6 @@
 # Game types
 
-Agents: search for the type you need. Most games mix two or three; pick one as the main type, and let it win when they pull apart. Game names only help the owner picture it.
+Agents: search for the type you need. Most games mix two or three; pick one as the main type, and let it win when they pull apart. Game names only help the owner picture it. Showing beats naming: the cheat sheet ("Kinds of games") has them all with their usual camera.
 
 | Type | What you do over and over | Must feel great | Prove this first | Common trap | Known from |
 |---|---|---|---|---|---|
@@ -25,10 +25,18 @@ Agents: search for the type you need. Most games mix two or three; pick one as t
 | Strategy | Scout, plan, spend, commit | Hard choices with clear results | One battle on paper | One best plan every time | XCOM, Age of Empires |
 | Roguelike | Run, choose upgrades, die, start smarter | Runs that turn out different | Three upgrades that mix | Luck decides it | Hades, Slay the Spire |
 | Platformer | Run, jump, land, time it | The jump | One character, one jump | Slippery controls | Celeste, Super Mario |
+| Metroidvania | Explore, find an ability, open an old door | Coming back stronger | Six rooms and one ability that opens a way | Getting lost without a hint | Hollow Knight, Metroid |
+| Fighting | Read the other player, strike, block, punish | Exact timing | Two fighters, five moves each | Hard to start for new players | Street Fighter, Tekken |
+| Cozy life | Farm, decorate, make friends, take your time | A calm day with small rewards | One day you want to repeat | Chores without surprise | Stardew Valley, Animal Crossing |
+| Tower defense | Place, upgrade, watch, adjust | Watching your plan hold | One path, three towers, five waves | One tower that solves it all | Bloons TD, Plants vs. Zombies |
+| Card game | Draw, choose, build a deck | Cards that work together | Twenty cards on paper | Too much text to read | Slay the Spire, Balatro |
+| Rhythm | Listen, hit the beat, chain it | Sound and button at the same moment | One song | Sound that comes late | Guitar Hero, Beat Saber |
+| Party | Short rounds, silly rules, again | Understood in ten seconds | One mini-game four people replay | Fun only with a full room | Mario Party, Fall Guys |
+| MMO | Live in one world with thousands | Belonging | A town that feels alive with 50 people | Servers and new content, forever | World of Warcraft, Final Fantasy XIV |
 | Puzzle | Look, try, "aha", next | The moment it clicks | Five puzzles from one idea | Hard because it's hidden | Portal, The Witness |
 
 ## What changes with the type
-- **Camera:** first person for aiming and dread; third person for movement, melee and seeing your gear.
+- **Camera:** first person for aiming and dread; third person for movement, melee and seeing your gear; over the shoulder for shooting with a character you care about; fixed cameras for horror; top-down and isometric for fast fights, tactics and small teams; high strategy view for armies and towns; side view for jumping. The cheat sheet shows all eight in the same place.
 - **Speed target:** shooters and melee need the highest, steadiest frame rate. Story games can spend more on looks.
 - **Animation:** melee and third person need the most. First person mostly needs hands and weapons.
 - **Multiplayer:** decide before building movement, saving and loot. Adding it later means rebuilding them.

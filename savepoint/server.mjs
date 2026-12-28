@@ -1,0 +1,245 @@
+import {createServer} from 'node:http';
+import {randomUUID,createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {readAll,works,key,chat,MARK,MADE} from './boards.mjs';
+import {locate,readPage,readPicture,frameArt} from './pages.mjs';
+
+const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
+const own=path.resolve(process.env.SAVEPOINT_OWN||root),read=name=>fs.readFileSync(path.join(root,name));
+// snapshot.json and art/ are the owner's own: their projects, a first reading and pictures. Without them the page starts empty.
+export const shipped={zone:process.env.TZ||Intl.DateTimeFormat().resolvedOptions().timeZone,words:[],projects:[],feed:{projects:{}},...(fs.existsSync(path.join(own,'snapshot.json'))?JSON.parse(fs.readFileSync(path.join(own,'snapshot.json'),'utf8')):{})};
+const KINDS=['Games','Apps','Websites and tools'],COLOURS=['#f0a35a','#a98bff','#43c7d9','#6fd08c','#e8d26a','#ff8f8f','#76dfba','#8cbeff'];
+const REPO=/^(?:[A-Za-z0-9-]{1,40}\/)?[A-Za-z0-9._-]{1,100}$/;
+export const link=x=>typeof x==='string'&&x.length<=600&&(/^https:\/\/[^\s"<>]+$/.test(x)||/^(?:drift|obsidian):\/\/(?:open|search)\?[^\s"<>]+$/.test(x));
+const text=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
+
+export function openStore(file){
+ const db=new DatabaseSync(file);
+ // feed row 1 and the notes belong to the first Savepoint and stay as they are, so going back always works.
+ db.exec(`PRAGMA busy_timeout=4000; PRAGMA journal_mode=WAL;
+ CREATE TABLE IF NOT EXISTS feed(id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY, game TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, archived INTEGER NOT NULL, revision INTEGER NOT NULL, modified TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS answers(id TEXT PRIMARY KEY, project TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, modified TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, data TEXT NOT NULL)`);
+ const row=(table,id,other)=>{const x=db.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);return x?JSON.parse(x.data):structuredClone(other)};
+ const put=(table,id,data)=>db.prepare(`INSERT INTO ${table} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`).run(id,JSON.stringify(data));
+ const store={
+  feed:()=>row('feed',2,shipped.feed),
+  saveFeed(x){const s=store.settings(),kept=carry(s,store.projects(),store.feed(),x);if(kept!==s)store.saveSettings(kept);put('feed',2,x)},
+  settings:()=>row('settings',1,{words:shipped.words,hidden:[],projects:{}}),saveSettings:x=>put('settings',1,x),
+  projects(){
+   const mine=store.settings().projects,ids=new Set(shipped.projects.map(p=>p.id));
+   return [...shipped.projects.map(p=>({...p,...mine[p.id]})),...Object.entries(mine).filter(([id])=>!ids.has(id)).map(([id,p])=>({...p,id,added:true}))]
+    .filter(p=>!p.removed).sort((a,b)=>KINDS.indexOf(a.kind)-KINDS.indexOf(b.kind))
+  },
+  notes:()=>db.prepare('SELECT * FROM notes ORDER BY modified DESC').all(),
+  answers:()=>Object.fromEntries(db.prepare('SELECT id,answer FROM answers').all().map(x=>[x.id,x.answer])),
+  note(x){
+   if(!store.projects().some(p=>p.id===x?.game)||!['Idea','Decision','Playtest','Question'].includes(x.kind)||!text(x.body,4000)||typeof x.archived!=='boolean')return 400;
+   const vals=[x.game,x.kind,x.body.trim(),Number(x.archived),new Date().toISOString()];
+   if(x.id===undefined){db.prepare('INSERT INTO notes(game,kind,body,archived,modified,id,revision) VALUES (?,?,?,?,?,?,1)').run(...vals,randomUUID());return 201}
+   if(typeof x.id!=='string'||!Number.isSafeInteger(x.revision))return 400;
+   return db.prepare('UPDATE notes SET game=?,kind=?,body=?,archived=?,modified=?,revision=revision+1 WHERE id=? AND revision=?').run(...vals,x.id,x.revision).changes?200:409
+  },
+  answer(x){
+   if(!/^[0-9a-f]{16}$/.test(x?.id)||typeof x.answer!=='string'||x.answer.length>4000)return 400;
+   if(!x.answer.trim()){db.prepare('DELETE FROM answers WHERE id=?').run(x.id);return 200}
+   const ask=questions(store).find(q=>q.id===x.id);if(!ask)return 409;
+   db.prepare('INSERT INTO answers VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET answer=excluded.answer,modified=excluded.modified').run(x.id,ask.project,ask.title,x.answer,new Date().toISOString());return 200
+  },
+  hide(x){
+   if(!/^[0-9a-f]{16}$/.test(x?.id)||typeof x.hidden!=='boolean')return 400;
+   const s=store.settings(),set=new Set(s.hidden);
+   // A job's issue goes along: once it's finished it may come back under the issue's own name.
+   const ids=[x.id],f=store.feed().projects;for(const p of store.projects())for(const j of f[p.id]?.board?.jobs||[])if(j.issue&&idOf(p,j.title)===x.id)ids.push(key(p.id,'issue',String(j.issue)));
+   // Which project it belongs to, so what is hidden in one leaves the others as they are.
+   const at=x.hidden&&ownerOf(store.projects(),f)(x.id);
+   for(const id of ids){set.delete(id);if(x.hidden)set.add(id)}store.saveSettings(kept({...s,where:{...s.where,...(at&&Object.fromEntries(ids.map(id=>[id,at])))}},set));return 200
+  },
+  words(x){
+   if(!Array.isArray(x?.words)||x.words.length>200||!x.words.every(w=>text(w,80)))return 400;
+   const s=store.settings();s.words=[...new Set(x.words.map(w=>w.trim()))];store.saveSettings(s);return 200
+  },
+  project(x){
+   const s=store.settings(),known=store.projects().find(p=>p.id===x?.id);
+   if(x?.id===undefined){
+    if(!text(x?.name,60)||!KINDS.includes(x.kind)||!REPO.test(x.repo||'')||/(^|\/)\.+$/.test(x.repo))return 400;
+    if(store.projects().some(p=>p.repo?.toLowerCase()===x.repo.toLowerCase()))return 409;
+    const back=shipped.projects.find(p=>p.repo?.toLowerCase()===x.repo.toLowerCase());
+    // A new project stays off the stream until the owner turns it on.
+    s.projects[back?.id||'p'+key(x.repo.toLowerCase())]={name:x.name.trim(),kind:x.kind,repo:x.repo,line:text(x.line,140)?x.line.trim():'',board:x.kind==='Games',stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
+   }else{
+    if(!known)return 400;
+    const change={};
+    if(typeof x.stream==='boolean')change.stream=x.stream;
+    if(x.removed===true)change.removed=true;
+    if(x.lead!==undefined){if(x.lead!==''&&!chat(x.lead))return 400;change.lead=x.lead}
+    if(x.links!==undefined){if(!Array.isArray(x.links)||x.links.length>12||!x.links.every(l=>text(l?.name,60)&&link(l.url)))return 400;change.links=x.links.map(l=>({name:l.name.trim(),url:l.url}))}
+    if(!Object.keys(change).length)return 400;
+    s.projects[x.id]={...s.projects[x.id],...change};if(change.removed&&known.added)delete s.projects[x.id];
+   }
+   store.saveSettings(s);return 200
+  },
+  close:()=>db.close()
+ };
+ return store
+}
+// The settings with these hidden things, and for each the project it is in, as far as it's known.
+const kept=(s,hidden)=>{const list=[...hidden].slice(-2000);return {...s,hidden:list,where:Object.fromEntries(list.filter(id=>s.where?.[id]).map(id=>[id,s.where[id]]))}};
+// Finds the project of something hidden: every ID is made from its project and a title or a number.
+const ownerOf=(projects,feed)=>{
+ const all=new Map();
+ for(const p of projects){
+  const d=feed[p.id]||{},b=d.board,add=x=>all.set(x,p.id);
+  for(const x of [...(b?.jobs||[]),...(b?.asks||[])]){add(idOf(p,x.title));if(x.issue)add(key(p.id,'issue',String(x.issue)))}
+  for(const x of [...(d.history||[]),...(b?.done||[])]){add(idOf(p,x[0]));if(x[2])add(key(p.id,'issue',String(x[2])))}
+  for(const x of [...(d.pulls||[]).map(x=>x.number),...(d.changes||[]).map(x=>x[2])])if(x)add(key(p.id,'pull',String(x)))
+ }
+ return id=>all.get(id)
+};
+// Something hidden stays hidden under a new title. With an issue it's known by that. Without one, whatever is new on that list stays hidden
+// too until the owner shows it: rather one too many than a secret on stream.
+export function carry(set,projects,was,now){
+ const hidden=new Set(set.hidden),where={...set.where},issue=(p,n)=>key(p.id,'issue',String(n)),names=list=>new Set(list.map(x=>x.title));
+ const first=ownerOf(projects,was.projects||{});for(const id of hidden)if(!where[id]&&first(id))where[id]=first(id);
+ for(const p of projects){
+  const before=new Set(hidden),a=was.projects?.[p.id],b=now.projects?.[p.id];let lost=false;
+  for(const part of ['jobs','asks']){
+   const old=a?.board?.[part]||[],fresh=b?.board?.[part]||[],left=names(fresh),there=names(old);
+   const gone=old.filter(x=>!left.has(x.title)&&(hidden.has(idOf(p,x.title))||part==='jobs'&&x.issue&&hidden.has(issue(p,x.issue))));
+   for(const x of fresh)if(!there.has(x.title)&&gone.some(g=>!g.issue||g.issue===x.issue))hidden.add(idOf(p,x.title));
+   // A hidden job that has an issue by now is known by it from here on.
+   if(part==='jobs'){for(const x of fresh)if(x.issue&&hidden.has(idOf(p,x.title)))hidden.add(issue(p,x.issue));lost=gone.some(g=>!g.issue)}
+  }
+  // The same for finished work. A hidden job that left the board without an issue may be any of what is new there, so all of that waits for the owner.
+  const old=new Set((a?.history||[]).map(x=>x[0])),done=b?.history||[],fresh=done.filter(x=>!old.has(x[0]));
+  if(lost&&a?.history&&!fresh.some(x=>hidden.has(idOf(p,x[0]))))for(const x of fresh)hidden.add(idOf(p,x[0]));
+  for(const x of done)if(x[2]&&hidden.has(idOf(p,x[0])))hidden.add(issue(p,x[2]));
+  for(const id of hidden)if(!before.has(id))where[id]=p.id;
+ }
+ return hidden.size>set.hidden.length||Object.keys(where).length>Object.keys(set.where||{}).length?kept({...set,where},hidden):set
+}
+const idOf=(p,title)=>key(p.id,title);
+const questions=db=>{const f=db.feed();return db.projects().flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};
+
+// Everything the page shows. On stream, hidden things are left out here, so they never reach the browser.
+export function view(db,stream,{preview=false,guest=false,pictures=()=>true,page=()=>null}={}){
+ const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
+ const clear=x=>!stream||!MARK.test(x||'')&&!words.some(w=>String(x||'').toLowerCase().includes(w));
+ const off=(p,kind,n)=>n!==undefined&&hidden.has(key(p.id,kind,String(n)));
+ // Is anything hidden in this project? What was hidden before this page wrote down where could be in any.
+ const found=ownerOf(db.projects(),feed.projects),any=new Map();let lost=false;
+ for(const id of set.hidden){const at=set.where?.[id]||found(id);if(at)any.set(at,true);else lost=true}
+ // A pull request goes with its own switch, and with the job it belongs to. A commit could be any of what is hidden there: it has no number.
+ const mine=(p,n,all)=>off(p,'pull',n)||[n,...(all||[])].some(x=>x&&(off(p,'issue',x)||off(p,'pull',x)));
+ const items=(p,list,jobs)=>(list||[]).map(({issue,chat,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||!!jobs&&off(p,'issue',issue)})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
+ const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1])).map(x=>stream?x.slice(0,2):x);
+ const projects=db.projects().filter(p=>!stream||p.stream!==false&&clear(p.name)).map(p=>{
+  const d=feed.projects[p.id]||{},b=d.board,own=(d.pictures||[]).filter(pictures).map(x=>'/pictures/'+x);
+  const art=(p.pics||[]).map(x=>`/art/${x}.webp`),asks=items(p,b?.asks);
+  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:clear(p.line)?p.line:'',pics:[...own,...art].slice(0,6),saved:d.saved,release:d.release&&clear(d.release.name)?d.release:undefined,days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
+   pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
+   changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
+   board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2]))),
+   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{}})}
+ });
+ const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));
+ const answers=Object.fromEntries(Object.entries(db.answers()).filter(([id,a])=>shown.has(id)&&(!stream||options.has(id+a))));
+ const known=new Set(shipped.projects.map(p=>p.repo).concat(db.projects().map(p=>p.repo)).filter(Boolean).map(x=>x.toLowerCase()));
+ const gone=new Set(shipped.projects.filter(p=>p.repo&&!db.projects().some(x=>x.id===p.id)).map(p=>p.repo.toLowerCase()));
+ return {stream,guest,preview,checked:feed.checked,every:EVERY,zone:shipped.zone,projects,answers,
+  ...(stream?{}:{me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,notes:db.notes(),others:(feed.others||[]).filter(x=>!known.has(x.toLowerCase())||gone.has(x.toLowerCase()))})}
+}
+const TYPES={'.webp':'image/webp','.jpg':'image/jpeg'};
+// local: only this PC, no sign-in. viewers: other sign-ins that get the stream page and can't change anything.
+export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,connect,notes=''}){
+ if(!preview&&!local&&(!owner||!url||!/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/.test(url)))throw Error('Configure the private URL and owner first.');
+ const page=read('template.html'),app=read('app.js'),show=read('present.js'),sheet=fs.existsSync(path.join(root,'cheat-sheet.html'))?read('cheat-sheet.html'):null;
+ const hash=sheet&&[...sheet.toString().matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
+ const art=new Set(fs.existsSync(path.join(own,'art'))?fs.readdirSync(path.join(own,'art')):[]),folder=path.join(dir,'pictures');
+ const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project'};
+ return async(req,res)=>{
+  function reply(status=200,data={},type='application/json; charset=utf-8',script="'self'",cache='private, no-store'){
+   res.writeHead(status,{'Content-Type':type,'Cache-Control':cache,'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',
+   'Content-Security-Policy':`default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`});
+   res.end(typeof data==='string'||Buffer.isBuffer(data)?data:JSON.stringify(data))
+  }
+  try{
+   if(req.socket.remoteAddress!=='127.0.0.1')return reply(403);
+   const who=req.headers['tailscale-user-login']?.toLowerCase(),alone=preview||local;
+   if(alone&&req.headers.host!=='127.0.0.1:'+PORT)return reply(403);
+   const guest=!alone&&who!==owner.toLowerCase();
+   if(guest&&(!who||!viewers.some(v=>v.toLowerCase()===who)))return reply(403);
+   if(req.headers.origin&&req.headers.origin!==url)return reply(403);
+   const at=req.url.split('?')[0];
+   if(req.method==='GET'){
+    if(at==='/')return reply(200,page,'text/html; charset=utf-8');
+    if(at==='/app.js')return reply(200,app,'text/javascript; charset=utf-8');
+    if(at==='/present.js')return reply(200,show,'text/javascript; charset=utf-8');
+    if(at==='/cheat-sheet'&&sheet)return reply(200,sheet,'text/html; charset=utf-8',hash);
+    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
+    // A page from the owner's notes: /api/page/<project>/<which link>, and its pictures below that. Never for a viewer.
+    const [,id,n,picture]=at.match(/^\/api\/page\/([\w-]+)\/(\d{1,2})(?:\/([\w-]{1,80}))?$/)||[];
+    if(id&&!guest){
+     const links=db.projects().find(p=>p.id===id)?.links||[],file=locate(notes,links[n]?.url);if(!file)return reply(404);
+     if(picture){const x=readPicture(file,picture);return x?reply(200,x.data,x.type,undefined,'private, max-age=86400'):reply(404)}
+     const x=readPage(file),art=x.board?[]:links.flatMap((l,i)=>{const f=locate(notes,l.url);return f&&f!==file?frameArt(f).map(([name,pic])=>[name,`/api/page/${id}/${i}/${pic}`]):[]});
+     return reply(200,{...x,art})
+    }
+    const [,where,name]=at.match(/^\/(art|pictures)\/([a-z0-9-]+\.(?:webp|jpg))$/)||[];
+    // A viewer gets the pictures their own page shows, and the cheat sheet's.
+    if(where&&guest&&!view(db,true,{guest,pictures:x=>fs.existsSync(path.join(folder,x))}).projects.some(p=>p.pics.includes(at))&&!(where==='art'&&/^(style|world|cam)-/.test(name)&&!shipped.projects.some(p=>p.pics?.includes(name.slice(0,-5)))))return reply(404);
+    if(where==='art'&&art.has(name))return reply(200,fs.readFileSync(path.join(own,'art',name)),TYPES[path.extname(name)],undefined,'private, max-age=86400');
+    if(where==='pictures'&&fs.existsSync(path.join(folder,name)))return reply(200,fs.readFileSync(path.join(folder,name)),TYPES[path.extname(name)],undefined,'private, max-age=86400');
+    return reply(404)
+   }
+   const action=at.slice(5);if(guest)return reply(403);
+   if(req.method!=='POST'||!at.startsWith('/api/')||!(Object.hasOwn(writes,action)||action==='connect'))return reply(405);
+   if(req.headers.origin!==url||req.headers['content-type']!=='application/json'||req.headers['x-savepoint']!==action)return reply(403);
+   let body='';req.setEncoding('utf8');
+   for await(const chunk of req){body+=chunk;if(body.length>24576)return reply(413)}
+   try{body=JSON.parse(body)}catch{return reply(400)}
+   if(action==='connect'){
+    if(preview||!connect)return reply(403);
+    if(typeof body?.token!=='string'||!/^github_pat_[A-Za-z0-9_]{30,240}$/.test(body.token))return reply(400);
+    return reply(await connect(body.token))
+   }
+   return reply(db[writes[action]](body))
+  }catch(e){console.error('Request failed:',e.message);return res.headersSent?res.end():reply(500)}
+ }
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ const preview=process.argv.includes('--preview'),local=process.argv.includes('--local');
+ const dir=path.resolve(process.env.SAVEPOINT_DATA||path.join(root,preview?'preview-data':'data'));
+ fs.mkdirSync(path.join(dir,'pictures'),{recursive:true,mode:0o700});
+ const config=preview||local?{url:'http://127.0.0.1:'+PORT,owner:''}:JSON.parse(fs.readFileSync(path.join(dir,'settings.json'),'utf8').replace(/^\uFEFF/,''));
+ const notes=process.env.SAVEPOINT_NOTES||path.join(dir,'notes');
+ const db=openStore(path.join(dir,'savepoint.db')),file=path.join(dir,'github.token');
+ const savePicture=(name,data)=>fs.writeFileSync(path.join(dir,'pictures',name),data);
+ const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,savePicture});
+ let generation=0,busy=false,timer;
+ async function connect(token){
+  if(busy)return 409;busy=true;
+  try{
+   const old=db.feed();for(const p of Object.values(old.projects))p.complete=false;
+   const data=await fresh(token,old);
+   if(!await works(token,db.projects(),data))return 422;
+   const tmp=path.join(dir,randomUUID()+'.tmp');fs.writeFileSync(tmp,token,{mode:0o600,flag:'wx'});fs.renameSync(tmp,file);
+   generation++;db.saveFeed(data);return 200
+  }finally{busy=false}
+ }
+ async function refresh(){
+  clearTimeout(timer);
+  try{
+   const mine=generation,token=fs.existsSync(file)?fs.readFileSync(file,'utf8').trim():'';
+   if(token&&!preview){const data=await fresh(token,db.feed());if(generation===mine)db.saveFeed(data);
+    console.log(data.checked,Object.entries(data.projects).map(([k,d])=>k+' '+(d.ok?Object.entries(d.problems).map(x=>x.join(':')).join(',')||'ok':d.problems.repo)).join(' | '))}
+  }catch(e){console.error('Refresh failed, keeping the saved data:',e.message)}
+  timer=setTimeout(refresh,EVERY);timer.unref()
+ }
+ const server=createServer({requestTimeout:15000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,dir,preview,local,connect,notes}));
+ server.listen(PORT,'127.0.0.1',()=>{console.log('Savepoint is listening on loopback. Open '+config.url);refresh()});
+}

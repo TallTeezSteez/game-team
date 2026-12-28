@@ -1,0 +1,39 @@
+# Runs by itself for every pull request and every merge. Free, because this repo is public.
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Windows, os: windows-latest, python: "3.13"}
+          - {name: Mac, os: macos-latest, python: "3.13"}
+          - {name: Linux, os: ubuntu-latest, python: "3.13"}
+          - {name: Oldest Python, os: ubuntu-24.04, python: "3.9"}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: The team's scripts and pages
+        run: python -m unittest discover tests
+      - name: Save Point
+        if: ${{ !cancelled() }}
+        run: node savepoint/test.mjs

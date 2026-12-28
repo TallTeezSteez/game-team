@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TEAM = HERE / "team"
 MANIFEST = ".team/manifest.json"
-SEEDS = (".team/my-words.md", ".team/tools.md", ".team/scoreboard.md", "t3.json")  # made once, then they're the game's
+SEEDS = (".team/my-words.md", ".team/tools.md", ".team/scoreboard.md", ".team/lessons.md", ".team/my-team.md", "t3.json")  # made once, then they're the game's
 STARTER = HERE / "starter"
 RENAME = {"gitignore.txt": ".gitignore", "gitattributes.txt": ".gitattributes"}
 BEGIN = "<!-- game-team:begin -->"
@@ -125,7 +125,8 @@ def build():
     files[".team/models.md"] = models_page(roster)
     for path in sorted(TEAM.glob("*.py")):
         files[f".team/{path.name}"] = read(path)
-    files[".team/run.cmd"] = read(TEAM / "run.cmd")
+    for name in ("run.cmd", "run.sh"):
+        files[f".team/{name}"] = read(TEAM / name)
     for name in ("package.json", "package-lock.json", "check.cjs", ".gitignore"):
         files[f".team/art-check/{name}"] = read(TEAM / "art-check" / name)
     files["t3.json"] = read(TEAM / "t3.json")
@@ -231,7 +232,7 @@ def install(game, check=False, fresh=False):
         if rel in new or rel in result["kept"] or rel in files:
             continue
         if not re.fullmatch(r"(?:\.team/art-check/(?:package(?:-lock)?\.json|check\.cjs|\.gitignore)|"
-                            r"\.team/(?:roles/)?[\w-]+\.(?:md|py|cmd)|\.claude/agents/[\w-]+\.md|"
+                            r"\.team/(?:roles/)?[\w-]+\.(?:md|py|cmd|sh)|\.claude/agents/[\w-]+\.md|"
                             r"\.codex/agents/[\w-]+\.toml|\.(?:claude|agents)/skills/[\w-]+/SKILL\.md)", rel):
             sys.exit(f"Unexpected file in team manifest: {rel}")
         target = checked_path(game, rel)

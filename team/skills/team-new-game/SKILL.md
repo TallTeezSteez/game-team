@@ -9,12 +9,12 @@ One step per message. He brings the feeling; you bring the words and a best gues
 
 1. **The idea.** Ask what he pictures himself doing in the game, and what he'd tell a friend about it. Nothing else yet.
 2. **The type.** Match it in `.team/game-types.md`. Say which one, what must feel great, and the usual trap.
-3. **The one-page design** in `docs/design.md`: the minute-to-minute loop, 3 or 4 things that make it ours, solo or together, the smallest version that's fun, and what it is not. Show it and wait for his yes. The repo and its folder get the same name: lowercase with dashes.
+3. **The one-page design** in `docs/design.md`: the minute-to-minute loop, 3 or 4 things that make it ours, solo or together, the smallest version that's fun, and what it is not. If he has other games, name three things this one does differently, so it doesn't turn into the last one. Show it and wait for his yes. The repo and its folder get the same name: lowercase with dashes.
 4. **Size check.** Say honestly how big it is, and cut until the first version is a few weeks of evenings. Put the rest under "later", so nothing feels lost.
-5. **The look.** Use the `team-style` skill. Don't make final art yet.
-6. **The rules.** Fill in the blanks in `AGENTS.md`: which PC builds it, the speed target, where things live.
-7. **First playable.** Use `team-slice` to brief a grey-box of the core loop: plain shapes, one place, no art. He plays it before anything else is built. If it isn't fun, change the design, not the graphics.
-8. **The pause and test menu,** so he can change things while he plays. Use "Fitting it to the game" in `.team/dev-menu.md`: show him a list made for this game, then build the small first version.
+5. **His settings and the look.** Copy `.team/my-team.md` from his last game, or ask the questions in `team-setup`. Set "Clean up by itself" back to `list only`, "Saves in old builds" to `keep` and "Build folders" to `Saved`: he decides those again for this game, after seeing its first list. Then use the `team-style` skill. Don't make final art yet.
+6. **The rules.** Fill in the blanks in `AGENTS.md`: which PC builds it, for Windows, Mac, Linux or all three (`.team/platforms.md`), the speed target and the smallest PC it has to run on (`.team/pc-check.md`), where things live, the launcher (`.team/launcher.md`) and where the story is written (`.team/notes-app.md`).
+7. **First playable.** Use `team-slice` to brief a grey-box of the core loop: plain shapes, one place, no art. Put the game in the owner's launcher with that first build. He plays it before anything else is built. If it isn't fun, change the design, not the graphics.
+8. **The two menus.** Esc with full settings (`.team/settings.md`), then F10 so he can change things while he plays. Use "Fitting it to the game" in `.team/dev-menu.md`: show him a list made for this game, then build the first version.
 9. **Then** make the board (`.team/board.md`) with the goal and the next 3 to 5 jobs. Put the bigger steps in `docs/milestones.md`, each ending in something he can play, and ask for one yes to the whole page. After that the Lead keeps going without asking per job ("keep going" in `.team/lead.md`).
 
 Already have a game going? Ask which one gets the time. Keep one active by default.

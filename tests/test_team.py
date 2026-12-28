@@ -34,6 +34,7 @@ class GameCase(unittest.TestCase):
         self.game = Path(temp.name).resolve() / "game"
         self.game.mkdir()
         git(self.game, "init", "-b", "main")
+        git(self.game, "config", "maintenance.auto", "false")  # Git tidies in the background, which changed files during a test
 
     def put(self, rel, text="x", days_old=0):
         path = self.game / rel
@@ -58,7 +59,7 @@ class Files(unittest.TestCase):
     def test_links_to_team_files_exist(self):
         files = install.build()
         for rel, text in files.items():
-            for link in re.findall(r"\.team/[\w./-]+\.(?:md|py|cmd)", text):
+            for link in re.findall(r"\.team/[\w./-]+\.(?:md|py|cmd|sh)", text):
                 self.assertIn(link, files, f"{rel} points at {link}")
 
     def test_lead_knows_every_role(self):
@@ -82,7 +83,7 @@ class Files(unittest.TestCase):
             self.assertIn("**Three jobs build at once at most,** over all PCs and games together", text[name])
         self.assertIn("**Up to three jobs** build at once by default, over all PCs and games together", text["README.md"])
         self.assertIn("8 at once unless he names a number, 12 at most", text["team/skills/team-swarm/SKILL.md"])
-        self.assertIn("The limit stays 3 for both PCs together", text["team/skills/team-second-pc/SKILL.md"])
+        self.assertIn("The limit stays 3 for all PCs together", text["team/skills/team-second-pc/SKILL.md"])
         for name, page in text.items():
             self.assertNotRegex(page, r"(?i)one (job builds|thing is built) at a time", name)
 

@@ -14,9 +14,10 @@ Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB 
 | You pick up a job another chat left | `--take JOB --by NAME --from "THEIR NAME"`. The row is yours from now on |
 | Something changed, or you're stopping | `--update JOB --by NAME --stands "..." --next "..."` |
 | Merged, or finished another way | `--done JOB --by NAME --where "#12"` |
-| Only the owner can decide it | `--ask "question" --by NAME` |
+| Only the owner can decide it | `--ask "Question? Why, in one line. Answers: A / B" --by NAME` |
 | He answered, here or in any chat | `--answered "words from the question" --by NAME` |
 | A step of the goal is proven | `--goal "words from the step" --by NAME` |
+| He starts or ends a build or test session | `--session build`, `test` or `off`, with `--by NAME` (`team-session`) |
 | You're a helper and your part is finished | `--note JOB "what's done, commit, what wasn't tested"` |
 
 - **Taken already?** The script won't let you start it by accident. If its thread is still working, stop and tell the owner. Not sure? Look up its thread in T3 Code (`t3_thread_search`). For a second PC, first confirm the handoff in `team-second-pc`. Never take over blocked or unverified work. For other jobs, if it stopped or he sent you, take it over with `--from`, after reading its issue and last commit. Then it's yours to finish: the open steps, the checks and `--done`.
