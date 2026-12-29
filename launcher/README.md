@@ -12,6 +12,10 @@ One Windows program with all your games in it. You build a game, it shows up in 
 | Manage, for you only | Players, keys, servers, activity and feedback for each game. Official, Test or both, single ways to play, block and restore |
 | Buying | One price for each game, paid with Stripe, or free. Off until you switch it on |
 
+![The Multiplayer page: servers, host a private game, join a friend](../docs/pictures/launcher-multiplayer.jpg)
+
+![Manage, for the owner only: players, keys and servers of each game](../docs/pictures/launcher-manage.jpg)
+
 ## Make it yours, once
 
 On a Windows PC, with this repo and Python:
