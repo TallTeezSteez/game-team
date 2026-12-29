@@ -14,7 +14,7 @@ The newest version first. Your games get it when you say "update the game team".
 
 **Saves:** pick one above Play, and delete one after a question. A copy is kept. **What's new** shows new things and repaired bugs apart. Each game can have a logo and a short About.
 
-**[Your own server](launcher/SERVER.md):** two doors, one for players and a private one for you, samples for Docker, and your refund promise beside the price. Payments stay off until you switch them on.
+**[Your own server](launcher/SERVER.md):** two doors, one for players and a private one for you, samples for Docker, and your refund promise beside the price. Payments stay off until you switch them on. Later you can pause sales while refunds still arrive. A game with a price never goes out for free by mistake.
 
 **If you have the launcher from 1.14:** build it once more (`launcher.py build`) and open `<name> (Owner).exe` on your own PCs. Do you have your own server? Then set up its private door first, because the public one no longer listens to your key.
 

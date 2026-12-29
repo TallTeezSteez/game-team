@@ -202,6 +202,25 @@ static class Look
         access.tests.Clear(); shell.ApplyCatalog(Games(index), access); controls(false, false);
         Must(!shell.shelves[0].Tests, "Test stayed visible after it was taken away");
 
+        // a tester sees what Official costs, also when the Test version names another price
+        var selling = Games(index); selling.games[0].price = new Library.Cost { amount = 500 };
+        var trial = Games(index).games[0]; trial.price = new Library.Cost();
+        shell.ApplyCatalog(selling, new GameAccess.Reply { games = new List<Library.Entry>(), tests = new List<Library.Entry> { trial }, buy = new List<string> { "river-town" } });
+        shell.Pick(shell.shelves[0]); shell.Switch(true); Must(shell.shelves[0].Tests, "No Test version to look at");
+        shell.Unlock(); Draw(shell, to, "x-buy-from-test");
+        Must(Controls<Button>(page).Any(b => Equals(b.Content, "Buy Official  ·  $5 USD")) && Controls<TextBlock>(page).Any(t => t.Text.Contains("$5 USD")) && !Controls<Button>(page).Any(b => (b.Content + "").Contains("free")), "A tester sees the wrong price"); shell.Shut();
+
+        // nothing on the list yet, and somebody was invited: the place for the code is there all the same
+        shell.ApplyCatalog(new Library { format = 1 }, new GameAccess.Reply { games = new List<Library.Entry>(), tests = new List<Library.Entry>() });
+        Draw(shell, to, "x-nothing-yet"); shell.Options(); Draw(shell, to, "x-nothing-yet-settings");
+        Press(shell, "Redeem a code"); Must(Controls<TextBox>(page).Count() == 1 && Controls<Button>(page).Any(b => Equals(b.Content, "Redeem code")), "No place for a code"); shell.Shut();
+
+        // a list from an older launcher.py: Test and Official in one folder. The launcher keeps them apart and doesn't start that Test version
+        Library both = Games(index), mixed = Games(index); both.games[0].saves = mixed.games[0].saves = "Launcher-check"; mixed.games[0].Tests = true;
+        shell.owner = new Library.Keys { key = "sample" }; shell.Take(both, mixed); shell.Pick(shell.shelves[0]); shell.Switch(true);
+        Must(shell.shelves[0].Tests && shell.shelves[0].Entry.Shared && shell.shelves[0].Entry.Saves != shell.shelves[0].Other.Entry.Saves && !shell.shelves[0].Other.Entry.Shared, "Test and Official share their saves");
+        shell.owner = null;
+
         Library home = Games(index);
         foreach (var one in home.games) { one.Tests = true; one.files = "{home}/sample"; }
         shell.owner = new Library.Keys { key = "sample" }; shell.Take(Games(index), home); controls(true, true);

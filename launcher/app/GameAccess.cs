@@ -100,6 +100,14 @@ static class GameAccess
         return url.AbsoluteUri;
     }
 
+    /// Where a private server is, for the game's own start check: it was built for the public one. The game believes it only with the right certificate.
+    internal static string Door(Library.Keys owner)
+    {
+        if (Profile(owner) == null) return "";
+        var url = new Uri(Endpoint(owner));
+        return Here(url) ? "" : url.Host.ToLowerInvariant() + ":" + url.Port;
+    }
+
     /// Only for trying out on the PC the server itself runs on: nothing leaves it, so it needs no certificate.
     static bool Here(Uri url) { return url.Scheme == Uri.UriSchemeHttp && url.Host == "127.0.0.1"; }
 

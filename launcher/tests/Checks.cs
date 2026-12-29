@@ -347,7 +347,7 @@ static class Checks
 
             // what a new game needs from the list, and nothing else
             var fresh1 = Library.Read("{\"format\":1,\"games\":[{\"id\":\"new-game\",\"name\":\"New Game\",\"letter\":\"N\",\"price\":{\"amount\":500,\"currency\":\"usd\"},\"picture\":\"{home}/pictures/new-game-1.jpg\"}]}").games.Single();
-            Is("a game this launcher never heard of brings all it needs: " + fresh1.price.Words, fresh1.price.Words == "$5 USD" && new Library.Cost { amount = 1250, currency = "eur" }.Words == "12.50 EUR" && fresh1.letter == "N" && fresh1.pipe == "" && !fresh1.Private && !fresh1.Offered);
+            Is("a game this launcher never heard of brings all it needs: " + fresh1.price.Words, fresh1.price.Words == "$5 USD" && new Library.Cost { amount = 1250, currency = "eur" }.Words == "12.50 EUR" && new Library.Cost { amount = 500, currency = "jpy" }.Words == "500 JPY" && new Library.Cost { amount = 50000, currency = "isk" }.Words == "500 ISK" && fresh1.letter == "N" && fresh1.pipe == "" && !fresh1.Private && !fresh1.Offered);
             Is("the names come from the owner's file", Brand.Name != "" && Brand.Header("Owner") == "X-" + Brand.Word + "-Owner" && Brand.Ticket == Brand.Word.ToUpperInvariant() + "_LAUNCH");
 
             // the owner's page: who somebody is on all of their PCs, and what they may do

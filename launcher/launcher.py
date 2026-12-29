@@ -54,7 +54,7 @@ import uuid
 from pathlib import Path
 
 import newgame
-from definition import BRAND_FILE, BUILD, GAME_FILE, KEYS, Brand, Game, Wrong, brand_in, free, look as looks, need, public, read, write
+from definition import BRAND_FILE, BUILD, GAME_FILE, KEYS, Brand, Game, Wrong, brand_in, free, look as looks, money, need, public, read, write
 
 HERE = Path(__file__).resolve().parent
 
@@ -209,6 +209,8 @@ class Home:
     def tidy(self, game):
         """Older versions go, except for the packs a newer one still takes pieces from."""
         place = self.folder / game
+        if not place.is_dir():
+            return
         builds = sorted((one for one in place.iterdir() if one.is_dir() and BUILD.fullmatch(one.name)), key=lambda one: one.name)
         needed = set()
         for one in builds[-KEEP:]:
@@ -226,11 +228,12 @@ class Home:
 
 
 class Servers(Home):
-    """For the dedicated servers of games whose server is a program of its own. Players never see this list."""
+    """For the dedicated servers of games whose server is a program of its own. Players never see this list. Those of the Test versions lie apart."""
 
-    def __init__(self, mine):
+    def __init__(self, mine, test=False):
         super().__init__(mine)
-        self.folder, self.start = self.root / "server", "{home}/server/"
+        name = "server-test" if test else "server"
+        self.folder, self.start = self.root / name, f"{{home}}/{name}/"
 
 
 class Locked(Home):
@@ -689,9 +692,9 @@ def packed(mine, place, game, build, folder, now):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def for_servers(mine, game, build, folder):
+def for_servers(mine, game, build, folder, test=False):
     """Packs the dedicated server and lays it beside the others. Its line for the list: no server takes this version before the game is out too."""
-    place = Servers(mine)
+    place = Servers(mine, test)
     now = next((one for one in place.read()["games"] if one["id"] == game.id), {})
     with packed(mine, place, game, build, folder, now) as (facts, made):
         place.bring(made, game.id, build, "", "")
@@ -719,13 +722,13 @@ def only_sender(mine, place, game, build):
 
 
 @contextlib.contextmanager
-def together(mine, game, build, servers, place):
+def together(game, build, servers, place, shelf):
     """The dedicated server's list changes first and goes back if the game doesn't come out after all. Neither gets ahead of the other."""
     if not servers:
         yield
         return
-    old = Servers(mine).read()
-    Servers(mine).offer({**old, "games": [one for one in old["games"] if one["id"] != game.id] + [servers]}, "")
+    old = shelf.read()
+    shelf.offer({**old, "games": [one for one in old["games"] if one["id"] != game.id] + [servers]}, "")
     try:
         yield
     except BaseException:
@@ -733,7 +736,7 @@ def together(mine, game, build, servers, place):
         with contextlib.suppress(BaseException):  # only the last word didn't arrive?
             out = any(one["id"] == game.id and one.get("build") == build for one in place.read()["games"])
         if not out:
-            Servers(mine).offer(old, "")
+            shelf.offer(old, "")
         raise
 
 
@@ -745,9 +748,13 @@ def bring(mine, options):
     need(test or re.fullmatch(r"\d{1,3}(\.\d{1,3}){1,2}", number), "An Official version needs its number: --number 1.0")
     need(not (test and options.testers) or mine.brand.locked, "Invited testers need your own server. Without one, Test versions stay on your own PCs")
     game, entry = add(mine, options)
+    need(not test or not game.saves or game.test_saves, f"This game always keeps its saves in {game.saves}, so its Test version would write into the saves of the Official one. Either it takes the folder the launcher gives it, or the Test build uses another folder and {GAME_FILE} names it: \"saves\": {{\"folder\": \"{game.saves}\", \"test\": \"{game.saves}Test\", ...}}")
     need(not (test and options.testers) or "{saves}" in game.words, "This game keeps its saves in a folder of its own, so a Test for somebody else would use the saves of their Official game. Let it take the folder the launcher gives it first")
     place, folder = Home(mine) if test and not options.testers else Locked(mine, "test") if test else official(mine), options.folder
     apart = isinstance(place, Locked)
+    if not test and not apart:
+        for one in (game.price, next((each for each in place.read()["games"] if each["id"] == game.id), {}).get("price", game.price)):
+            need(not one["amount"], f"{game.name} costs {money(one)}, and this would give the whole game to everybody for free. Nothing was sent. A game that costs money needs your own server and setup --access locked (launcher/SERVER.md). To give it away, write \"price\": {{\"amount\": 0, \"currency\": \"{one['currency']}\"}} into {GAME_FILE}" + ("" if one is game.price else ", then launcher.py price"))
     program = game.test_exe if test and not apart else game.exe
     if not (folder / program).is_file() and (folder / "Windows" / program).is_file():
         folder = folder / "Windows"  # Unreal puts the finished game one folder down
@@ -760,9 +767,15 @@ def bring(mine, options):
         need(not wrong, f"{', '.join(wrong[:4])} {'is' if len(wrong) == 1 else 'are'} from a build for testing, with its menus and logs. Players get a Shipping build and nothing beside it")
     if apart and game.engine == "unreal":
         need(carries(exe, mine.brand.start_path(game.id, place.channel, build)), f"This build doesn't check who may start it. Before building: python launcher.py gate {place.channel} --build {build}")
+        pin = keys(mine).get("libraryPin", "")
+        if pin and not carries(exe, pin):
+            say("Friends in your private network can't start this one, it was built before your PC knew that server's fingerprint. Run launcher.py gate again and build it once more")
 
-    apart_server = getattr(options, "server", None)
-    for part in (folder, apart_server if "server" in game.modes else None):
+    apart_server, beside = getattr(options, "server", None), not test or not apart  # invited testers have no server
+    ours = (game.test_server if test else game.server) if "server" in game.modes and beside else {}
+    need(not apart_server or ours, f"{game.name} has no {'Test ' if test else ''}server in its {GAME_FILE}" if beside else "Invited testers play without a server")
+    alone = bool(ours) and ours["exe"] != program  # a program of its own, not the game started in another way
+    for part in (folder, apart_server):
         if part and part.is_dir():
             clean(mine, options, part, not test or apart)
     index = place.read()
@@ -775,17 +788,22 @@ def bring(mine, options):
     if not test:
         notes = [one for one in notes + now.get("notes", []) if one["lines"]][:NOTES]
     public(notes, "what's new")
-    if not test and "server" in game.modes:
+    if ours:
         if apart_server:
-            need((apart_server / game.server["exe"]).is_file(), f"{game.server['exe']} isn't in {apart_server}")
-        elif not (folder / game.server["exe"]).is_file():
-            say(f"This build has no {game.server['exe']} in it, so {game.server['name']} keeps its version. Players with the new one can't join it. Add --server <finished build of the server>")
+            apart_server = apart_server.resolve()
+            if not (apart_server / ours["exe"]).is_file() and (apart_server / "WindowsServer" / ours["exe"]).is_file():
+                apart_server = apart_server / "WindowsServer"
+            need((apart_server / ours["exe"]).is_file(), f"{ours['exe']} isn't in {apart_server}")
+        elif not (folder / ours["exe"]).is_file():
+            say(f"This build has no {ours['exe']} in it, so {game.server['name']}{' Test' if test else ''} keeps its version. {'Your new one' if test else 'Players with the new one'} can't join it. Add --server <finished build of the server>")
     with packed(mine, place, game, build, folder, {} if apart else now) as (facts, made):
         say(f"{build}: {facts['size'] / 2**30:.2f} GB, {facts['fresh'] / 2**20:.0f} MB of it new, packed in {time.monotonic() - begun:.0f} s")
         place.bring(made, game.id, build, title, "\n".join(f"- **{short}** {long}" for short, long in notes[0]["lines"]) if notes else "")
     fresh = {"id": game.id, "build": build, "number": number, "date": day(build), "files": place.address(game.id, build) + "/files.txt",
              "sha256": facts["sha256"], "size": facts["size"], "download": facts["download"], "notes": notes, "has": has(exe, game, game.entry())}
-    servers = for_servers(mine, game, build, apart_server.resolve()) if not test and apart_server and "server" in game.modes else None
+    servers = for_servers(mine, game, build, apart_server, test) if apart_server else None
+    if test and alone and not servers and (folder / ours["exe"]).is_file():  # it came along inside the game, so the Test server takes the same files
+        servers = {key: fresh[key] for key in ("id", "build", "files", "sha256")}
     with mine.alone():
         keys(mine)  # the owner's PCs know by it that they are the owner's
         index = place.read()  # another game may have come out meanwhile, or this one's price or server changed
@@ -794,13 +812,13 @@ def bring(mine, options):
         fresh.update({key: now[key] for key in ("server", "price") if key in now})
         index["games"] = [one for one in index["games"] if one["id"] != game.id] + [fresh]
         index = listed(mine, place, index, entry)
-        with together(mine, game, build, servers, place):
+        with together(game, build, servers, place, Servers(mine, test)):
             place.offer(index, title)
         costs = next((one for one in index["games"] if one["id"] == game.id), {}).get("price", game.price)  # what the list says now, not what was meant
     place.tidy(game.id)
     if servers:
-        Servers(mine).tidy(game.id)
-        say(f"{game.server['name']} gets it by itself")
+        Servers(mine, test).tidy(game.id)
+        say(f"{game.server['name']}{' Test' if test else ''} gets it by itself")
     say(f"{title} is out: {place.name}. {time.monotonic() - begun:.0f} s")
     if not test and (costs["amount"] or game.price["amount"]):
         say(f"It costs {money(costs)}" + (f", as before. {GAME_FILE} says {money(game.price)}: python launcher.py price changes it" if costs != game.price else ""))
@@ -808,13 +826,10 @@ def bring(mine, options):
         say("In this version: " + ("private games" if {"invite", "host"} <= set(fresh["has"]) else "no private games yet"))
 
 
-def money(found):
-    return f"{found['amount'] / 100:.2f} {found['currency'].upper()}" if found["amount"] else "nothing"
-
-
 def price(mine, options):
     """The only way a game that is out gets another price. It comes from the game's launcher.json."""
     game, place = add(mine, options)[0], official(mine)
+    need(not game.price["amount"] or mine.brand.locked, f"Your games are open to everybody, so nobody could pay the {money(game.price)}. Nothing was changed. Your own server and setup --access locked come first (launcher/SERVER.md)")
     with mine.alone():
         index = place.read()
         entry = next((one for one in index["games"] if one["id"] == game.id), None)
@@ -1116,11 +1131,16 @@ def test_keeper(mine, options, game, folder):
             found["code"] = test_code()
         keep(folder, have)
     old = read(to / "server.json") if (to / "server.json").is_file() else {}
-    write(to / "server.json", {"id": game.id, "test": True, "word": mine.brand.word, "service": "", "name": name, "words": game.server_words(), **game.test_server, "list": old.get("list") or str(folder / "index.json")})
+    alone = game.test_server["exe"] != game.test_exe  # a program of its own has a list of its own, launcher.py test --server fills it
+    usual = [str(folder / "server-test" / "index.json"), str(folder / "index.json")]
+    source = old["list"] if old.get("list") and old["list"] not in usual else usual[0 if alone else 1]
+    write(to / "server.json", {"id": game.id, "test": True, "word": mine.brand.word, "service": "", "name": name, "words": game.server_words(), **game.test_server, "list": source})
     rules.write_text(f"# The Test server's own code. Only the owner's launchers have it.\npassword = {found['code']}\n# Players read this name in the game.\nname = {name}\n", encoding="utf-8")
     shutil.copyfile(HERE / "game" / "keeper.py", to / "keeper.py")
     say(f"Copy this folder to the server, beside the Official one and never into it, and start keeper.py there: {to}")
-    say(f"It takes its versions from {old.get('list') or folder / 'index.json'}. If the server sees that folder under another name, change \"list\" in server.json")
+    if alone:
+        say(f"Its program is one of its own, so each Test version brings it along: launcher.py test <finished build> --server <finished build of the server>")
+    say(f"It takes its versions from {source}. If the server sees that folder under another name, change \"list\" in server.json")
     if not found.get("address"):
         say('Then tell your launchers where it is: launcher.py server --test --name "' + name + f'" --address <name or number>:{game.test_server["port"]} --asking <name or number>:{game.test_server["asking"]}')
 
@@ -1152,7 +1172,7 @@ def gate(mine, options):
     module = options.game / "Source" / game.module
     need(module.is_dir(), f"There is no {module}")
     path = f'#define LAUNCHER_START_PATH L"{mine.brand.start_path(game.id, options.channel, options.build)}"' if options.build else "#undef LAUNCHER_START_PATH"
-    host = re.sub(r"^https?://", "", mine.brand.service)
+    host, pin = re.sub(r"^https?://", "", mine.brand.service), keys(mine).get("libraryPin", "")
     (module / "LauncherEdition.h").write_bytes(f"""#pragma once
 // Made by launcher.py gate for one build. Keep it out of Git.
 #define LAUNCHER_HOST L"{host.partition(':')[0]}"
@@ -1161,9 +1181,11 @@ def gate(mine, options):
 #define LAUNCHER_HEADER L"{mine.brand.header('Launch')}"
 #define LAUNCHER_MODE_HEADER L"{mine.brand.header('Mode')}"
 #define LAUNCHER_TICKET L"{mine.brand.ticket}"
+#define LAUNCHER_DOOR L"{mine.brand.door}"
+{f'#define LAUNCHER_PIN L"{pin}"' if pin else '#undef LAUNCHER_PIN'}
 {path}
 """.encode("utf-8"))
-    say("The next build checks who may start it" if options.build else "The next build starts without a check")
+    say("The next build checks who may start it" + (". It also takes the answer from your private server, which it knows by its fingerprint. Its address isn't in the game" if pin else "") if options.build else "The next build starts without a check")
 
 
 def out(mine, options):
@@ -1205,7 +1227,8 @@ def main():
     job("add", ("--check", {"action": "store_true"}))
     history = ("--history", {"type": Path})
     fine = ("--fine", {"action": "append", "metavar": "FILE", "help": "the owner looked at this file, and players may have it"})
-    job("test", ("folder", {"type": Path}), ("--build", {}), history, fine, ("--testers", {"action": "store_true", "help": "for people you invited to Test, through your own server"}))
+    job("test", ("folder", {"type": Path}), ("--build", {}), history, fine, ("--testers", {"action": "store_true", "help": "for people you invited to Test, through your own server"}),
+        ("--server", {"type": Path, "help": "the finished build of the Test server, when it is a program of its own"}))
     job("official", ("folder", {"type": Path}), ("--number", {}), ("--build", {}), history, fine, ("--server", {"type": Path, "help": "the finished build of the dedicated server, when it is a program of its own"}))
     job("price")
     job("server", ("--name", {}), ("--address", {"default": ""}), ("--asking", {"default": ""}), ("--test", {"action": "store_true", "help": "the one for your Test versions"}))

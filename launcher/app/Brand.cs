@@ -31,4 +31,5 @@ static class Brand
     internal static string Header(string what) { return "X-" + Word + "-" + what; }
     /// How a start ticket reaches the game. Never on a command line, where other programs can read it.
     internal static string Ticket { get { return Word.ToUpperInvariant() + "_LAUNCH"; } }
+    internal static string Door { get { return Word.ToUpperInvariant() + "_DOOR"; } } // which private server the game asks. Never on a command line
 }

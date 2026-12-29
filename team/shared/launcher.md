@@ -35,16 +35,16 @@ Do this at the very start, before there is much of a game. Then the launcher, sa
 
 What's new comes from `whats-new.txt` in the game: a line `== <build name>`, then `Short name | what it is and how to see it`. A repaired bug starts with `[fix]`, and the launcher lists those apart.
 
-**Money** is off until the owner has a server and says so. A price in `launcher.json` sells nothing by itself. Never set up Stripe, a server or an open port on your own, and never type a key for them.
+**Money** is off until the owner has a server and says so. A price in `launcher.json` sells nothing by itself, and without the owner's own server a game with a price can't come out as Official. Never set up Stripe, a server or an open port on your own, and never type a key for them.
 
 ## Test servers
-A game with a dedicated server can have a second one for Test versions, with its own world, ports and code. `launcher.py keeper --test` makes its folder, `launcher.py server --test --name ... --address ... --asking ...` tells the owner's PCs. Never point a Test version at the Official server, and never copy a world between them.
+A game with a dedicated server can have a second one for Test versions, with its own world, ports and code. `launcher.py keeper --test` makes its folder, `launcher.py server --test --name ... --address ... --asking ...` tells the owner's PCs. When the server is a program of its own, build it with each Test version and send both: `launcher.py test <game> --server <server>`. Never point a Test version at the Official server, and never copy a world between them.
 
 ## Make it theirs
 Background, color, a line of news and website buttons: the owner does it in the launcher, Settings > Make it yours, or tells you and you use `.team/run.cmd launcher.py look --help`. Without `--everybody` only their own PCs see it. `--everybody` goes to every friend: only on the owner's word, each time.
 
 ## What the game has to do
-- **Saves outside the game's folder,** where the launcher says, so an update can never touch them. Test and official versions keep separate saves.
+- **Saves outside the game's folder,** where the launcher says, so an update can never touch them. Test and official versions keep separate saves. A game with a folder of its own needs a second one for Test: `saves` in `launcher.json` names both.
 - **Close politely** when asked, saving first. The launcher swaps versions only while the game is closed.
 - **Say what PC it needs:** `docs/pc-needs.md`, so the launcher can tell a player before the download how it will run (`.team/pc-check.md`).
 - **Know its own version** and show it on the title, in Settings and in every report.

@@ -12,6 +12,7 @@ Only needed when a game costs money, when you want to choose who may play, or to
 | `LIBRARY_OWNER_HASH` | From `launcher.py fingerprint`. It is no secret, the key itself stays on your PCs |
 | `LIBRARY_BEHIND_PROXY` | `1` when your HTTPS proxy sets `X-Forwarded-For` |
 | `LIBRARY_PAYMENTS` | `off`, `practice`, `stripe-test`, `stripe-live` |
+| `LIBRARY_SALES` | `on`, or `paused`: nobody can buy, and refunds, disputes and payments on their way still arrive |
 | `LIBRARY_STRIPE_KEY` | A **restricted** key (`rk_...`) that can only write and read Checkout Sessions and read charges and payment intents |
 | `LIBRARY_STRIPE_WEBHOOK` | The signing secret (`whsec_...`) |
 
@@ -31,6 +32,8 @@ python launcher/launcher.py private --address https://server.your-net.ts.net:844
 From then on your launcher talks to exactly this server and no other. The certificate is good for five years. A new one means a new fingerprint.
 
 **Friends without a public server:** set `LIBRARY_FRIENDS_PORT` too, and only that port opens for them in your network. Build their launcher with `launcher.py build --invited` and put a file `invitation.json` into `%LOCALAPPDATA%\<Word>` on their PC: `{"privateLibrary": "https://server.your-net.ts.net:<that port>/library/", "libraryPin": "<fingerprint>"}`. There is no key in it, they still need one from you.
+
+A locked game asks the same private server when it starts. So run `private` on your PC **before** `gate`: the fingerprint goes into the build, the address never does. A build from before that only knows the public server, and `launcher.py official` tells you. After a new certificate the games need a new build too.
 
 ## Setting it up
 **In Docker** there are samples ready to fill in: [settings](service/settings/README.md). By hand:
@@ -52,6 +55,7 @@ In **Manage**, choose a game, then **Create key**: a name, Official or Test or b
 ## A locked game
 - Before each Official build: `launcher.py gate official --build <build name>`. It writes the start check into the game (`game/LauncherGate.h` says where it goes). `launcher.py` refuses a build without it.
 - A start gets a ticket that counts once, for two minutes, for this game, this version and this way to play. It never stands on a command line.
+- `LauncherGate.cpp` also asks the private server when your friends use one, and only believes the one with the fingerprint in the build.
 - Another engine than Unreal: read the variable `<WORD>_LAUNCH` at the start, delete it, and send an empty POST to `https://<your server>/library/start/<id>/<official or test>/<build name>` with the headers `X-<Word>-Launch` and `X-<Word>-Mode` (`solo`, `host`, `invite` or `server`, by its own start words). 204 means yes, anything else means no.
 - Without internet a locked game doesn't start. Players should know that before they pay.
 
@@ -59,6 +63,10 @@ In **Manage**, choose a game, then **Create key**: a name, Official or Test or b
 1. `practice`: no internet, no Stripe. The tests go through buying, refunds, disputes, lost answers and wrong amounts this way.
 2. `stripe-test`: Stripe's sandbox and its test cards, with lists of its own that never count as real. Webhook address: `https://games.example.com/library/payment`, events `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created`.
 3. `stripe-live`: **the owner's own decision, on their own Stripe account.** Buy a game yourself, get the money back, and see the game lock again. Taxes, refunds and your country's rules for selling are yours to settle first.
+
+**To stop selling,** set `LIBRARY_SALES=paused` and start the server again. Never switch `LIBRARY_PAYMENTS` to `off` once somebody bought something: then no refund or dispute arrives, and a game that was given back stays open. `service.py check` warns about that.
+
+**A price is a whole number in the smallest piece of its currency,** as Stripe counts: `499` is 4.99 USD, and `500` is 500 JPY, because yen have no cents. `launcher.py new` takes what you type and writes it down right. Currencies with three places, like KWD, aren't supported.
 
 The price comes from the server's list, never from the launcher. Only `launcher.py price` changes the price of a game that is out: no new version, Test build or new look ever does. Whoever asks for the checkout after that gets one at the new price, and the older one is closed. One that is open in a browser and never asked for again keeps the price it shows for up to a day. A payment counts only after the server asked Stripe itself: the right checkout, the right amount, really taken, and real or practice as this server is.
 

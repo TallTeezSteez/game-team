@@ -7,7 +7,7 @@ import re
 import shutil
 from pathlib import Path
 
-from definition import BUILD, GAME_FILE, LETTERS, Game, need, read
+from definition import BUILD, GAME_FILE, LETTERS, ROUND, WHOLE, Game, money, need, priced, read
 
 KIT = Path(__file__).resolve().parent
 PLAY = {"solo": (), "friends": ("host", "invite"), "server": ("server", "host", "invite")}
@@ -23,7 +23,7 @@ def yes(value):
     return value if isinstance(value, bool) else str(value).strip().lower() in ("y", "yes", "true", "1")
 
 
-def questions(guess, games, usual="free"):
+def questions(guess, games, usual="free", currency="usd"):
     """(name of the answer, the question, what stands there when nobody says anything). In this order, and some only after others."""
     def together(so_far):
         return PLAY.get(so_far["play"], ())
@@ -40,18 +40,18 @@ def questions(guess, games, usual="free"):
         ("server_exe", "The server's program inside its finished build", lambda so_far: (f"{so_far['module']}/Binaries/Win64/{so_far['module']}Server-Win64-Shipping.exe" if so_far.get("module") else re.sub(r"[^A-Za-z0-9]", "", so_far["name"]) + "Server.exe") if "server" in together(so_far) else None),
         ("test_server", "A second server for your own Test versions, apart from the first? yes or no", lambda so_far: "yes" if "server" in together(so_far) else None),
         ("saves", "Can the launcher list its saves and open one? Only when the game keeps them as the checklist says. yes or no", lambda _: "no"),
-        ("price", "What does it cost, once? free, or an amount like 5", lambda _: usual),
+        ("price", f"What does it cost, once? free, or an amount in {currency.upper()} like {'500' if currency in WHOLE | ROUND else '5'}", lambda _: usual),
     ]
 
 
-def ask(guess, games, given, hear, say, cost="free"):
+def ask(guess, games, given, hear, say, cost="free", currency="usd"):
     """The answers, out of a file or typed. An empty line takes what stands there."""
     so_far = {}
-    known = [name for name, _, _ in questions(guess, games, cost)] + ["accent"]
+    known = [name for name, _, _ in questions(guess, games, cost, currency)] + ["accent"]
     if given is not None:
         extra = sorted(set(given) - set(known))
         need(not extra, f"Nobody asked for {', '.join(extra)}. The answers are: {', '.join(known)}")
-    for name, question, usual in questions(guess, games, cost):
+    for name, question, usual in questions(guess, games, cost, currency):
         stands = usual(so_far)
         if stands is None:
             need(given is None or name not in given, f"'{name}' doesn't fit a game that is played {so_far['play']}")
@@ -66,17 +66,6 @@ def ask(guess, games, given, hear, say, cost="free"):
     if given and given.get("accent"):
         so_far["accent"] = given["accent"]
     return so_far
-
-
-def cents(words, currency):
-    if isinstance(words, (int, float)) and not isinstance(words, bool):
-        words = str(words)
-    words = str(words).strip().lower().lstrip("$")
-    if words in ("free", "0", "no", ""):
-        return {"amount": 0, "currency": currency}
-    need(re.fullmatch(r"\d{1,4}([.]\d{1,2})?", words), "The price is free or an amount like 5 or 4.99")
-    whole, _, part = words.partition(".")
-    return {"amount": int(whole) * 100 + int((part + "00")[:2]), "currency": currency}
 
 
 def ports(games, count):
@@ -104,7 +93,7 @@ def definition(answers, guess, games, brand):
         found["server"] = {"exe": answers["server_exe"], "port": free[0], "asking": free[1], "name": answers["server"]}
         if trial:
             found["server"]["test"] = {"port": free[2], "asking": free[3]}
-    found["price"] = cents(answers["price"], brand.price["currency"])
+    found["price"] = priced(answers["price"], brand.price["currency"])
     return found
 
 
@@ -132,15 +121,19 @@ def checklist(game, brand):
     if brand.locked or game.price["amount"]:
         lines += ["- [ ] `LauncherMayStart()` is asked first, before any save is opened. When it says no: one polite sentence, then close",
                   "- [ ] `LauncherEdition.h` is in `.gitignore`"]
-    lines += ["", "## The first Test version", "1. Build the game.", "2. `.team/run.cmd launcher.py test <folder of the finished build>`. It shows up in your launcher.", "3. Install it, save something, send a second version, press Play. The save is still there.", ""]
+    apart = game.test_server and game.test_server["exe"] != game.test_exe
+    lines += ["", "## The first Test version", "1. Build the game." + (f" And its server: `{game.test_server['exe']}` is a program of its own, with its own finished build." if apart else ""),
+              "2. `.team/run.cmd launcher.py test <folder of the finished build>" + (" --server <folder of the server's finished build>" if apart else "") + "`. It shows up in your launcher." + (" Without `--server` the Test server keeps the version it has, and yours can't join it." if apart else ""), "3. Install it, save something, send a second version, press Play. The save is still there.", ""]
     if "server" in ways:
         lines += ["## The server", "1. `launcher.py keeper` makes its folder. Copy it to the server and start `keeper.py`.", *(["2. `launcher.py keeper --test` makes the Test server's folder. Beside the other one, never in it."] if game.test_server else []),
                   f"{3 if game.test_server else 2}. `launcher.py server --name ... --address ... --asking ...` tells the players' launchers its name." + (" With `--test` your own PCs hear of the Test server." if game.test_server else ""), ""]
     if ways:
         lines += ["## Before anybody hears that it can be played together", "Two PCs, two launchers, the real build. The list to try is at the end of TOGETHER.md. Switch off in `" + GAME_FILE + "` what doesn't work yet, then its button is gone.", ""]
     if game.price["amount"]:
-        lines += ["## Selling", f"It is written down as {game.price['amount'] / 100:.2f} {game.price['currency'].upper()}, once. **Nothing is sold by that.** Your own server and Stripe come first, and switching on real money is a step of its own (SERVER.md).", ""]
-    lines += ["## Official", "Only when you say so for this one version: `.team/run.cmd launcher.py official <folder> --number 1.0`. Until then nobody else hears of the game."]
+        lines += ["## Selling", f"It is written down as {money(game.price)}, once. **Nothing is sold by that.** Your own server and Stripe come first, and switching on real money is a step of its own (SERVER.md).",
+                  *([] if brand.locked else ["", "**Your games are open to everybody now, so this one can't come out as Official:** it would be there for free. Either `launcher.py setup --service ... --access locked` with your own server, or a price of 0 in `" + GAME_FILE + "`."]), ""]
+    beside = " --server <folder of the server's finished build>" if "server" in ways and game.server["exe"] != game.exe else ""
+    lines += ["## Official", f"Only when you say so for this one version: `.team/run.cmd launcher.py official <folder> --number 1.0{beside}`. Until then nobody else hears of the game."]
     return "\n".join(lines) + "\n"
 
 
@@ -161,8 +154,7 @@ def make(mine, options, guess, add, say, hear=input):
     need(folder.is_dir(), f"There is no folder {folder}")
     need(not (folder / GAME_FILE).exists(), f"{folder.name} has a {GAME_FILE} already. Change that one, and launcher.py check says what is open")
     guess = guess(folder)
-    price = mine.brand.price["amount"]
-    answers = ask(guess, games, read(options.given) if options.given else None, hear, say, f"{price / 100:.2f}" if price else "free")
+    answers = ask(guess, games, read(options.given) if options.given else None, hear, say, money(mine.brand.price).split()[0], mine.brand.price["currency"])
     found = definition(answers, guess, games, mine.brand)
     if "multiplayer" in found:
         taken = {one.get("letter") for one in games}
@@ -171,7 +163,7 @@ def make(mine, options, guess, add, say, hear=input):
     game = Game(found, mine.brand)
     game.fits(games)
     todo = prepared(folder, game, mine.brand, found)
-    say(f"\n{game.name}: " + ("Solo" if not game.modes else f"up to {game.most} together, " + ("with a server" if game.server else "one of them hosts")) + (f", {game.price['amount'] / 100:.2f} {game.price['currency'].upper()} once" if game.price["amount"] else ", free")
+    say(f"\n{game.name}: " + ("Solo" if not game.modes else f"up to {game.most} together, " + ("with a server" if game.server else "one of them hosts")) + (f", {money(game.price)} once" if game.price["amount"] else ", free")
         + (f". Ports {', '.join(map(str, game.ports))}" if game.ports else ""))
     for name, _ in todo:
         say(("  is there, stays:  " if (folder / name).exists() else "  would make:  " if options.check else "  made:  ") + name)
@@ -192,6 +184,8 @@ def make(mine, options, guess, add, say, hear=input):
         if "LauncherEdition.h" not in text:
             ignore.write_text(text + ("\n" if text and not text.endswith("\n") else "") + "LauncherEdition.h\n", encoding="utf-8")
     add(mine, options)
+    if game.price["amount"] and not mine.brand.locked:
+        say(f"It costs {money(game.price)}, but your games are open to everybody. It can't come out as Official before you have your own server and --access locked, or make it free")
     say("Its first Test version makes it show up in your launcher. What is left to do stands in launcher/CHECKLIST.md")
 
 

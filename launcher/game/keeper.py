@@ -287,9 +287,10 @@ class Server:
                 raise ValueError("A Test server only takes versions from the Test folder")
             return address
         near = Path(self.index).resolve().parent
-        if self.test:  # only what lies in the owner's own Test folder, wherever a list may point
+        if self.test:  # only what lies in the owner's own Test folder, wherever a list may point. A server that is a program of its own has its list in server-test
+            near = near.parent if near.name == "server-test" else near
             found = (near / address[7:]).resolve()
-            if not re.fullmatch(re.escape(self.id) + r"/\d{8}-\d{6}-[0-9a-f]{7,40}/(?:files\.txt|pack-\d+\.bin)", address[7:]) or near not in found.parents:
+            if not re.fullmatch("(server-test/)?" + re.escape(self.id) + r"/\d{8}-\d{6}-[0-9a-f]{7,40}/(?:files\.txt|pack-\d+\.bin)", address[7:]) or near not in found.parents:
                 raise ValueError("A Test server only takes versions of its game from the Test folder")
             return str(found)
         return next((str(there / address[7:]) for there in (near, near.parent) if (there / address[7:]).is_file()), str(near / address[7:]))

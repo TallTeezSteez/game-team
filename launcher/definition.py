@@ -17,7 +17,7 @@ BUILD = re.compile(r"\d{8}-\d{6}-[0-9a-f]{7,40}")
 MODULE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 PLAIN = re.compile(r"[A-Za-z0-9-]+")
 MODES = ("server", "host", "invite")
-TAKEN = ("official", "test", "library", "launcher", "pictures", "server", "servers")
+TAKEN = ("official", "test", "library", "launcher", "pictures", "server", "server-test", "servers")
 CHANNELS = ("official", "test")
 # Keys and sign-ins that show by themselves, wherever they stand
 KEYS = re.compile(r"\b[rs]k_(?:live|test)_\w{6}|\bwhsec_\w{6}|\bgh[oprsu]_\w{20}|\bgithub_pat_\w{20}|\bglpat-[\w-]{16}|\bAKIA[0-9A-Z]{16}|\bAIza[\w-]{30}|\bxox[abeoprs]-[\w-]{10}"
@@ -30,6 +30,10 @@ SECRET = re.compile(r"passw|passwd|passphrase|passcode|secret|token|ticket|crede
                     r"|invite|friend|room|lobby|game|master|admin|session)(?:key|code)s?(?![a-z])", re.I)
 SPEAKS, LAST = {"pwd", "pw", "auth", "authorization", "jwt", "bearer", "otp", "creds", "cred"}, {"key", "keys", "code", "codes", "pass", "pin", "login"}
 AFTER = {"value", "text", "string", "file", "path", "id"}
+# Money in the smallest piece of its currency, the way Stripe counts it: 499 is 4.99 USD, but 500 is 500 JPY. https://docs.stripe.com/currencies
+WHOLE = set("bif clp djf gnf jpy kmf krw mga pyg rwf vnd vuv xaf xof xpf".split())  # these have no cents
+ROUND = {"isk", "ugx"}  # counted with two zeros behind, and never with cents
+THOUSANDTHS = set("bhd jod kwd omr tnd".split())  # not supported here
 REACH = ("home", "tailscale", "internet")
 ENGINES = ("unreal", "other")
 
@@ -135,6 +139,11 @@ class Brand:
         """How a start ticket reaches the game. Never on a command line, where other programs can read it."""
         return self.word.upper() + "_LAUNCH"
 
+    @property
+    def door(self):
+        """How the game hears which private server the launcher used. It believes that one only by its fingerprint, which is built into the game."""
+        return self.word.upper() + "_DOOR"
+
     def header(self, what):
         return f"X-{self.word}-{what}"
 
@@ -170,9 +179,32 @@ def look(found):
 
 def price(found):
     need(isinstance(found, dict) and set(found) == {"amount", "currency"}, "A price has an amount and a currency")
-    need(found["amount"] == 0 and type(found["amount"]) is int or number(found["amount"], 50, 10 ** 6), "A price is in cents: 0 for a free game, or 50 and more")
     need(isinstance(found["currency"], str) and re.fullmatch("[a-z]{3}", found["currency"]), "A currency is three small letters, like usd")
+    need(found["currency"] not in THOUSANDTHS, f"Prices in {found['currency'].upper()} aren't supported, it has three places behind the point")
+    need(found["amount"] == 0 and type(found["amount"]) is int or number(found["amount"], 50, 10 ** 8 - 1), "A price counts the smallest piece of its currency, so 499 is 4.99 USD and 500 is 500 JPY: 0 for a free game, or 50 and more")
+    need(found["currency"] not in ROUND or found["amount"] % 100 == 0, f"{found['currency'].upper()} has no cents, but is counted with two zeros behind: 500 {found['currency'].upper()} is 50000")
     return dict(found)
+
+
+def money(found):
+    """A price in words. The launcher says it the same way (Cost in Library.cs)."""
+    if not found["amount"]:
+        return "free"
+    amount = str(found["amount"]) if found["currency"] in WHOLE else str(found["amount"] // 100) if found["currency"] in ROUND else f"{found['amount'] / 100:.2f}"
+    return f"{amount} {found['currency'].upper()}"
+
+
+def priced(words, currency):
+    """What somebody typed, like free, 5 or 4.99, as a price."""
+    words = str(words).strip().lower().lstrip("$")
+    if words in ("free", "0", "no", ""):
+        return {"amount": 0, "currency": currency}
+    if currency in WHOLE or currency in ROUND:
+        need(re.fullmatch(r"\d{1,8}", words), f"The price is free or a whole amount like 500. {currency.upper()} has no cents")
+        return price({"amount": int(words) * (100 if currency in ROUND else 1), "currency": currency})
+    need(re.fullmatch(r"\d{1,6}([.]\d{1,2})?", words), "The price is free or an amount like 5 or 4.99")
+    whole, _, part = words.partition(".")
+    return price({"amount": int(whole) * 100 + int((part + "00")[:2]), "currency": currency})
 
 
 class Game:
@@ -209,14 +241,18 @@ class Game:
 
         saves = found.get("saves", {})
         need(isinstance(saves, dict), "'saves' has a folder and parts")
-        known(saves, ("folder", "parts"), "saves")
+        known(saves, ("folder", "test", "parts"), "saves")
         self.saves, self.parts = saves.get("folder", ""), saves.get("parts", [])
         need(self.saves == "" or isinstance(self.saves, str) and PLAIN.fullmatch(self.saves), "The save folder is one plain name in AppData\\Local. Leave it out when the game takes the folder the launcher gives it")
         need(isinstance(self.parts, list) and all(isinstance(one, str) and re.fullmatch(r"\*\.[A-Za-z0-9]+|[A-Za-z0-9][A-Za-z0-9 _.-]*", one) for one in self.parts), "Each part of the saves is a name or an ending like *.json")
         need(not self.saves or self.parts, "A game with its own save folder has to say which files in it are saves")
+        # The Test version never touches the saves of the Official one. A game that takes the folder it is given gets another one, any other has to name it
+        self.own_saves = saves.get("test", "")
+        need(self.own_saves == "" or self.saves and isinstance(self.own_saves, str) and PLAIN.fullmatch(self.own_saves) and self.own_saves.lower() != self.saves.lower(), "'test' under 'saves' is the folder the Test version keeps its saves in. One plain name in AppData\\Local, and another one than 'folder'")
         self.words = found.get("words", '-UserDir="{saves}/"' if self.engine == "unreal" else '--saves "{saves}"')
         need(isinstance(self.words, str) and (self.saves or "{saves}" in self.words), "The start words have to hand over {saves}, or the game names its own save folder")
         quiet(self.words, "'words'")
+        self.test_saves = self.own_saves or (self.saves + "-Test" if self.saves and "{saves}" in self.words else "")
 
         together = found.get("multiplayer", {})
         need(isinstance(together, dict), "'multiplayer' says what the game supports")
@@ -300,7 +336,7 @@ class Game:
         if self.saves:
             out["saves"], out["parts"] = self.saves, self.parts
         out["price"] = self.price
-        out["test"] = {"exe": self.test_exe}
+        out["test"] = {"exe": self.test_exe, **({"saves": self.test_saves} if self.test_saves else {})}
         return out
 
     def protocol(self):

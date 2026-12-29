@@ -22,6 +22,7 @@ from payments import Refused, require
 RIGHTS = ("official", "test")
 # The ways to play, as the launcher and the game's start check name them. A right is the sum of the ones it holds, and ALL also holds what the game learns later
 MODES, ALL = {"solo": 1, "host": 2, "invite": 4, "server": 8}, 15
+OFF = 16  # stands beside the ways to play while the owner has switched all of them off, so the ones chosen before aren't forgotten
 CODE_LIFE, TICKET_LIFE = 7 * 86400, 120
 FILES = re.compile(r"/files/(official|test)/([a-z0-9-]{1,40})/(\d{8}-\d{6}-[0-9a-f]{7,40})/(files\.txt|pack-[1-9]\d{0,5}\.bin)")
 PUBLIC = re.compile(r"/(list\.json|thanks|launcher\.exe|launcher/\d+\.\d+(\.\d+)?\.exe|pictures/[a-z0-9-]+\.(?:jpg|png))")
@@ -44,6 +45,11 @@ CREATE TABLE IF NOT EXISTS recovery (purchase TEXT PRIMARY KEY, code TEXT UNIQUE
 """
 
 
+def ways(held):
+    """What a kept number allows now. None is from before there were ways to choose."""
+    return ALL if held is None else 0 if held & OFF else held & ALL
+
+
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -52,8 +58,9 @@ class Library:
     LIMITS = {"redeem": 10, "restore": 10, "buy": 20, "": 600}  # questions a minute from one address
     clock = staticmethod(time.time)
 
-    def __init__(self, root, brand, owner_hash, provider=None):
+    def __init__(self, root, brand, owner_hash, provider=None, selling=True):
         self.root, self.brand, self.owner_hash, self.provider = Path(root).resolve(), brand, owner_hash, provider
+        self.selling = selling  # paused: nobody can buy, and payments, refunds and disputes still arrive
         self.counted, self.lock = {}, threading.Lock()
         with closing(self.connect()) as db:
             db.executescript(SCHEMA)
@@ -97,24 +104,29 @@ class Library:
         if entry and self.cost(entry)["amount"] == 0 or right == "official" and self.paid(db, device, game):
             found = ALL
         for (held,) in db.execute(f"SELECT m.{right} FROM passes p LEFT JOIN pass_modes m ON p.id=m.id WHERE p.device=? AND p.game=? AND p.{right}=1", (device, game)):
-            found |= ALL if held is None else held  # from before there were ways to choose
+            found |= ways(held)
         if limits:
             limit = db.execute(f"SELECT {right} FROM limits WHERE device=? AND game=?", (device, game)).fetchone()
-            found &= limit[0] if limit else ALL
+            found &= ways(limit[0]) if limit else ALL
         return found & most
 
     def paid(self, db, device, game):
         return db.execute("SELECT 1 FROM orders WHERE device=? AND game=? AND state='paid' AND practice=?", (device, game, self.practice)).fetchone() is not None
 
+    def sold(self):
+        """Is there a real purchase that may still be given back?"""
+        with closing(self.connect()) as db:
+            return db.execute("SELECT 1 FROM orders WHERE state IN ('creating','open','paid') AND practice=0").fetchone() is not None
+
     def may(self, db, device, game, right):
         return bool(self.modes(db, device, game, right))
 
     def blocked(self, db, device, game):
-        return db.execute("SELECT 1 FROM limits WHERE device=? AND game=? AND official=0", (device, game)).fetchone() is not None
+        return db.execute("SELECT 1 FROM limits WHERE device=? AND game=? AND (official=0 OR official>=?)", (device, game, OFF)).fetchone() is not None
 
     def for_sale(self, entry):
         """Looked at again with every Buy. Nobody pays for a version that can't be downloaded whole."""
-        if not self.provider or self.cost(entry)["amount"] == 0:
+        if not self.provider or not self.selling or self.cost(entry)["amount"] == 0:
             return False
         if self.practice:
             return True  # made-up money, and mostly made-up files
@@ -148,15 +160,19 @@ class Library:
         require(0 < len(label) <= 60 and label.isprintable())
         return label
 
-    def chosen(self, ask, field, game, track, drafted=False):
-        """The ways to play the owner ticked. All that this version has means all, also those a later one brings. drafted: made on a PC that couldn't ask."""
+    def chosen(self, ask, field, game, track, before=None, drafted=False):
+        """The ways to play the owner ticked. All that this version has means all, also those a later one brings, unless some were taken away before:
+        what this version doesn't have can't be seen on the page, so it stays as it was. drafted: made on a PC that couldn't ask."""
         most = self.supported(game, track)
         found = ask.get(field, most)
         require(type(found) is int and 0 <= found <= ALL)
         if drafted:
             found &= most
         require(found & most == found)
-        return ALL if found == most else found
+        was = ALL if before in (None, 0) else before & ALL
+        if not found:
+            return was | OFF
+        return (ALL if found == most else found) if was == ALL else found | was & ~most
 
     def player(self, db, shown):
         """The PC behind the number the owner sees. The real one never leaves this server."""
@@ -175,7 +191,7 @@ class Library:
                    "label": limit["label"] if limit else pass_["label"] if pass_ else "Player " + digest(device)[:8]}
             for track in RIGHTS:
                 most = self.supported(game, track)
-                one[track + "Mask"], one[track + "Limit"] = self.modes(db, device, game, track, False), limit[track] & most if limit else most
+                one[track + "Mask"], one[track + "Limit"] = self.modes(db, device, game, track, False), ways(limit[track]) & most if limit else most
             out.append(one)
         return out
 
@@ -185,12 +201,15 @@ class Library:
         with db:
             db.execute("BEGIN IMMEDIATE")
             if action == "limit":  # what is off here stays off, whatever that PC buys or types
-                db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?,?,?)", (self.player(db, ask["person"]), game, self.label(ask), *(self.chosen(ask, one + "Limit", game, one) for one in RIGHTS)))
+                player = self.player(db, ask["person"])
+                old = db.execute("SELECT official, test FROM limits WHERE device=? AND game=?", (player, game)).fetchone() or {one: None for one in RIGHTS}
+                db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?,?,?)", (player, game, self.label(ask), *(self.chosen(ask, one + "Limit", game, one, old[one]) for one in RIGHTS)))
             elif action in ("issue", "give", "register", "change"):
                 rights = [ask.get(one, False) for one in RIGHTS]
                 require(all(type(one) is bool for one in rights) and (any(rights) or action == "change"))
-                modes = [self.chosen(ask, one + "Mask", game, one, action == "register") if right else 0 for one, right in zip(RIGHTS, rights)]
-                require([bool(one) for one in modes] == rights)
+                old = action == "change" and db.execute("SELECT official, test FROM pass_modes WHERE id=?", (ask.get("id"),)).fetchone() or {one: None for one in RIGHTS}
+                modes = [self.chosen(ask if right else {one + "Mask": 0}, one + "Mask", game, one, old[one], action == "register") for one, right in zip(RIGHTS, rights)]
+                require([bool(ways(one)) for one in modes] == rights)
                 name, code, given = ask.get("id"), None, None
                 if action == "change":
                     require(db.execute("UPDATE passes SET official=?, test=? WHERE game=? AND id=?", (*rights, game, name)).rowcount)
@@ -217,7 +236,7 @@ class Library:
             else:
                 require(action in ("list", "dashboard"))
             out["people"] = [dict(id=one["id"], label=one["label"], game=one["game"], person=digest(one["device"]) if one["device"] else "", **{right: bool(one[right]) for right in RIGHTS},
-                                  **{right + "Mask": (ALL if one["m" + right] is None else one["m" + right]) & self.supported(one["game"], right) if one[right] else 0 for right in RIGHTS},
+                                  **{right + "Mask": ways(one["m" + right]) & self.supported(one["game"], right) if one[right] else 0 for right in RIGHTS},
                                   status="Active" if one["device"] else "Expired" if now >= one["expiry"] else "Waiting for code")
                              for one in db.execute("""SELECT p.*, m.official mofficial, m.test mtest FROM passes p LEFT JOIN pass_modes m ON p.id=m.id
                                                       WHERE p.game=? OR ? ORDER BY p.label""", (game, action == "dashboard")).fetchall()]
@@ -233,11 +252,18 @@ class Library:
         require(info["livemode"] is self.provider.live and info["mode"] == "payment" and info["client_reference_id"] == order["id"]
                 and info["metadata"]["game"] == order["game"] and info["amount_total"] == order["amount"] and info["currency"] == order["currency"])
 
-    def settle(self, db, order):
-        """Looks at the payment itself. A browser page, a notification or a player's word never unlocks anything."""
-        info = self.provider.read(order["session"])
-        require(info["id"] == order["session"])
+    def settle(self, db, order, told=None):
+        """Looks at the payment itself. A browser page, a notification or a player's word never unlocks anything. told: the checkout a notification names."""
+        session = order["session"] or told
+        require(session and told in (None, session))
+        info = self.provider.read(session)
+        require(info["id"] == session)
         self.right(info, order)
+        if not order["session"]:  # it was made, but the answer got lost on its way here. Written down only now that it is surely the one for this order
+            db.execute("UPDATE orders SET session=?, state='open' WHERE id=? AND state='creating' AND session IS NULL", (session, order["id"]))
+            if not db.execute("SELECT 1 FROM orders WHERE id=? AND session=?", (order["id"], session)).fetchone():
+                require(info["status"] == "expired")  # given up here and there
+                return {}
         if info["status"] == "expired":
             db.execute("UPDATE orders SET state='expired' WHERE id=? AND state='open'", (order["id"],))
             return {}
@@ -272,6 +298,8 @@ class Library:
                 self.right(made, row)
                 db.execute("UPDATE orders SET session=?, state='open' WHERE id=? AND state='creating'", (made["id"], row["id"]))
                 row, found = db.execute("SELECT * FROM orders WHERE id=?", (row["id"],)).fetchone(), {"url": made["url"]}
+                if row["state"] != "open":  # a notification was faster
+                    continue
             else:
                 found = self.settle(db, row)
             if not buy:
@@ -310,9 +338,10 @@ class Library:
         about, order = event["data"]["object"], None
         if event["type"] in payments.DONE:
             order = db.execute("SELECT * FROM orders WHERE id=?", (about.get("client_reference_id"),)).fetchone()
-            if order and not order["session"]:
-                raise OSError("The checkout isn't written down yet. They send it again")
-            require(not order or order["session"] == about["id"])
+            if order:
+                require(about["id"])
+                self.settle(db, order, about["id"])
+            return
         elif event["type"] == "charge.refunded":
             order = db.execute("SELECT * FROM orders WHERE id=?", (about.get("metadata", {}).get("order"),)).fetchone()
         elif event["type"] == "charge.dispute.created":  # names the charge, not the checkout

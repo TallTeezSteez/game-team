@@ -103,6 +103,7 @@ Each is a folder of its own with its own `keeper.py`, ports, saves, backups, log
 |---|---|---|
 | Folder | `launcher.py keeper` | `launcher.py keeper --test` |
 | Takes | the version players have, once nobody plays | your newest Test version, within seconds, also with people on it |
+| Its program comes with | `launcher.py official <game> --server <server>` | `launcher.py test <game> --server <server>` |
 | Who hears of it | everybody with the game | only your own launchers |
 | In `launcher.json` | `server` with `port` and `asking` | `server.test` with two other ports |
 

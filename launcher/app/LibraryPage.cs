@@ -177,7 +177,7 @@ sealed partial class Launcher
             if (why != "") { info.Text = why; return; }
             Shut();
         });
-        Word(list, "Restore a purchase instead", () => Recovery(now.Entry, false));
+        if (now != null) Word(list, "Restore a purchase instead", () => Recovery(now.Entry, false));
         Enter(redeem, field);
         field.Focus();
     }

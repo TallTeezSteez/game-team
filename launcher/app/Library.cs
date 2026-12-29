@@ -18,7 +18,9 @@ sealed class Library
 
     internal sealed class Note { public string build = "", number = "", date = ""; public List<string[]> lines = new List<string[]>(); }
     internal sealed class Server { public string name = "", address = "", asking = ""; }
-    internal sealed class Cost { public int amount; public string currency = "usd"; internal string Words { get { return (currency == "usd" ? "$" : "") + (amount % 100 == 0 ? (amount / 100).ToString() : (amount / 100m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)) + " " + currency.ToUpperInvariant(); } } }
+    /// These have no cents: 500 is 500 JPY. The same ones as WHOLE in definition.py.
+    static readonly string[] Whole = "bif clp djf gnf jpy kmf krw mga pyg rwf vnd vuv xaf xof xpf".Split(' ');
+    internal sealed class Cost { public int amount; public string currency = "usd"; internal string Words { get { return Array.IndexOf(Whole, currency) >= 0 ? amount + " " + currency.ToUpperInvariant() : (currency == "usd" ? "$" : "") + (amount % 100 == 0 ? (amount / 100).ToString() : (amount / 100m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)) + " " + currency.ToUpperInvariant(); } } }
     internal sealed class Entry
     {
         public string id = "", name = "", line = "", about = "", accent = "#8C6CF5", face = "Segoe UI";
@@ -35,6 +37,7 @@ sealed class Library
         public Server server;
         public List<Note> notes = new List<Note>();
         public List<string> story = new List<string>(); // a few paragraphs for somebody who doesn't know the game yet. Nothing about how anything turns out
+        internal bool Shared; // a Test version from an older launcher.py that would write into the saves of Official. It doesn't start before it has a folder of its own
         internal bool Tests, Preview, Granted, HomeOfficial; // Never read access flags from a public catalog.
         public List<string> has = new List<string>(); // what this version can do already. "codes": its server knows each friend by a code of their own, an older one only the code for everybody
         internal bool Codes { get { return has != null && has.Contains("codes"); } }

@@ -467,15 +467,17 @@ sealed class Install
     /// Alone, onto the friends' server, or to host or join a private game
     internal enum Way { Play, Join, Host, Invite }
 
-    internal Process Start(Library.Entry game, Way way, string slot = "", string ticket = null, string session = "")
+    internal Process Start(Library.Entry game, Way way, string slot = "", string ticket = null, string session = "", string door = "")
     {
         string exe = Path.Combine(Folder, game.exe.Replace('/', '\\'));
         if (!File.Exists(exe)) throw new IOException("The game's program is missing. Your virus scanner may have taken it. Choose \"Check the files\" in the settings");
+        if (game.Shared) throw new IOException("This Test version would write into your Official saves. Send it once more with launcher.py test, it says what is missing");
         Bring(game);
         Directory.CreateDirectory(saves);
         var how = new ProcessStartInfo(exe, How(game, way, slot, saves, Settings.Now.Who)) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false };
         if (game.Granted && string.IsNullOrEmpty(ticket)) throw new IOException("Open this game from your library.");
         if (!string.IsNullOrEmpty(ticket)) how.EnvironmentVariables[Brand.Ticket] = ticket;
+        if (!string.IsNullOrEmpty(ticket) && door != "") how.EnvironmentVariables[Brand.Door] = door;
         if (game.pipe != "" && (way == Way.Host || way == Way.Invite))
             return Session.Start(how, game, way, session);
         return Process.Start(how);

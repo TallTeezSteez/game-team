@@ -205,6 +205,8 @@ sealed partial class Launcher
             {
                 Library.TestServer its = owner == null ? null : owner.Tester(entry.id);
                 entry.server = its == null ? null : its.Server;
+                Library.Entry beside = fresh.games.FirstOrDefault(one => one.id == entry.id);
+                if (beside != null && string.Equals(beside.Saves, entry.Saves, StringComparison.OrdinalIgnoreCase)) { entry.Shared = true; entry.saves = ""; }
             }
             Shelf shelf = every.FirstOrDefault(one => one.Entry.Place == entry.Place);
             if (shelf == null) every.Add(shelf = new Shelf { Install = new Install(entry) });
@@ -215,6 +217,7 @@ sealed partial class Launcher
                 shelf.Asked = shelf.Opened = DateTime.MinValue;
                 shelf.Had = "";
             }
+            if (shelf.Entry != null && shelf.Entry.Saves != entry.Saves && !shelf.Busy && !shelf.Working) { shelf.Install = new Install(entry); shelf.Forget(); }
             shelf.Entry = entry;
             shelf.Other = null;
             if (entry.exe != "") Install.Programs[entry.Place] = entry.exe;
@@ -275,7 +278,7 @@ sealed partial class Launcher
         Find<Image>("Picture").Source = Wall(null);
         Find<UIElement>("Into").Visibility = Visibility.Collapsed;
         Find<TextBlock>("GameName").Text = "No games yet";
-        Find<TextBlock>("GameLine").Text = Library.Share != "" ? "Your first game shows up here by itself, seconds after its first test version." : "They show up here by themselves, as soon as one is out.";
+        Find<TextBlock>("GameLine").Text = Library.Share != "" ? "Your first game shows up here by itself, seconds after its first test version." : Brand.Locked ? "They show up here by themselves, as soon as one is out. Have a code? Open Settings." : "They show up here by themselves, as soon as one is out.";
         Find<TextBlock>("Status").Text = "";
     }
 
@@ -327,7 +330,12 @@ sealed partial class Launcher
     /// Taken out of this game by the person who makes it, or never let in. It never closes a door to the owner.
     bool Out(Shelf one) { return Brand.Locked ? !one.Entry.Granted && !AtHome(one.Entry) : owner == null && Access.Refused(Mine, one.Entry.id); }
 
-    static string Cost(Library.Entry game) { return game.price == null || game.price.amount == 0 ? "free" : game.price.Words; }
+    /// What Official costs, also while Test is chosen: a Test version may name another price, and nobody buys that one.
+    internal string Cost(Library.Entry game)
+    {
+        Library.Entry sold = library == null ? null : library.games.FirstOrDefault(one => one.id == game.id);
+        return sold == null || sold.price == null || sold.price.amount == 0 ? "free" : sold.price.Words;
+    }
 
     bool TestAvailable(Shelf one)
     {
@@ -749,7 +757,7 @@ sealed partial class Launcher
                 (way == Install.Way.Join && (!shelf.Entry.Dedicated || (shelf.Entry.accessMask & 8) == 0 ||
                     shelf.Entry.server.address != game.server.address || !Stands(shelf).In))) throw new System.IO.IOException("This game changed. Choose it again.");
             if (invite != "" && game.pipe == "") Invite.Hand(game.id, invite); else Invite.Forget(game.id);
-            shelf.Running = shelf.Install.Start(game, way, into == null ? "" : into.Slot, ticket, invite);
+            shelf.Running = shelf.Install.Start(game, way, into == null ? "" : into.Slot, ticket, invite, ticket == null ? "" : GameAccess.Door(owner));
             if (game.pipe != "" && way == Install.Way.Host)
             {
                 var list = Open("Invite a friend");
@@ -1154,10 +1162,10 @@ sealed partial class Launcher
             Word(list, "Connect home folder", () => ConnectHome(help));
         }
 #endif
-        if (now != null && owner == null && Brand.Locked)
+        if (owner == null && Brand.Locked)
         {
-            Act(list, "Redeem a code", RedeemPage);
-            Word(list, "Purchases and recovery", Unlock);
+            Act(list, "Redeem a code", RedeemPage); // also before the first game is there: an invitation may be for one that isn't on the list
+            if (now != null) Word(list, "Purchases and recovery", Unlock);
         }
         else if (now != null && owner != null && Site != "") Act(list, "Manage games and testers", () => OwnerAccess(now.Entry.id));
         Say(list, "Your name for friends", 15, false, 16);

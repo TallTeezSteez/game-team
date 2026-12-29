@@ -9,7 +9,8 @@
 For players it runs behind HTTPS as a WSGI app that application() makes, see SERVER.md one folder up. That one refuses every owner's question, also with
 the right key: the owner's page asks "private" instead, which nobody on the internet can reach. The settings come from the environment, so
 no key is ever in a file here: LIBRARY_BRAND (the folder with brand.json), LIBRARY_ROOT, LIBRARY_OWNER_HASH, and for payments LIBRARY_PAYMENTS,
-LIBRARY_STRIPE_KEY and LIBRARY_STRIPE_WEBHOOK. Payments are off until somebody sets them. "private" also reads LIBRARY_PRIVATE_BIND (this server's address
+LIBRARY_STRIPE_KEY and LIBRARY_STRIPE_WEBHOOK. Payments are off until somebody sets them. LIBRARY_SALES=paused stops new purchases, and refunds, disputes
+and payments that are on their way still arrive: once something was sold, use that and never LIBRARY_PAYMENTS=off. "private" also reads LIBRARY_PRIVATE_BIND (this server's address
 in your Tailscale or home network), LIBRARY_PRIVATE_NAME (its name there), LIBRARY_OWNER_PORT and LIBRARY_FRIENDS_PORT. Only Python's own library, nothing to install.
 """
 import argparse
@@ -66,12 +67,13 @@ def players(service):
 
 
 def owners(service):
-    """The owner's door, for a private network: their questions and downloads and nothing else."""
+    """The owner's door, for a private network: their questions, downloads and starts, and nothing else."""
     header, doors = service.doors["/library/"].brand.environ("Owner"), ("/library/access", "/api/friends", "/api/manage")
 
     def run(env, start):
         path = env.get("PATH_INFO", "")
         right = env.get(header) and not env.get("HTTP_AUTHORIZATION") and (path in doors or path.startswith("/library/files/"))
+        right = right or path.startswith("/library/start/") and header not in env  # their own games ask here too, with nothing but a ticket
         return service(env, start) if right else refused(start)
     return run
 
@@ -81,7 +83,8 @@ def configured(env=os.environ):
     brand, root, owner = brand_in(env["LIBRARY_BRAND"]), Path(env["LIBRARY_ROOT"]), env["LIBRARY_OWNER_HASH"]
     require(root.is_absolute() and root.is_dir() and re.fullmatch("[0-9a-f]{64}", owner))
     mode, key, signing = env.get("LIBRARY_PAYMENTS", "off"), env.get("LIBRARY_STRIPE_KEY", ""), env.get("LIBRARY_STRIPE_WEBHOOK", "")
-    require(mode in ("off", "practice", "stripe-test", "stripe-live"))
+    sales = env.get("LIBRARY_SALES", "on")
+    require(mode in ("off", "practice", "stripe-test", "stripe-live") and sales in ("on", "paused"))
     if mode in ("off", "practice"):
         require(not key and not signing)
     else:  # a restricted key only: it can make and read checkouts and nothing else
@@ -91,7 +94,7 @@ def configured(env=os.environ):
         root.mkdir(mode=0o700, exist_ok=True)
     back = brand.service + "/library/thanks"
     provider = None if mode == "off" else payments.Practice(back) if mode == "practice" else payments.Stripe(key, signing, back)
-    return Service(Library(root, brand, owner, provider), People(root, brand, owner), env.get("LIBRARY_BEHIND_PROXY") == "1"), mode
+    return Service(Library(root, brand, owner, provider, sales == "on"), People(root, brand, owner), env.get("LIBRARY_BEHIND_PROXY") == "1"), mode
 
 
 def application():
@@ -218,7 +221,9 @@ def main():
     try:
         service, mode = configured()
         library = service.doors["/library/"]
-        print(f"{library.brand.name}: {len(library.shelf('official'))} Official, {len(library.shelf('test'))} Test. Payments: {mode}")
+        print(f"{library.brand.name}: {len(library.shelf('official'))} Official, {len(library.shelf('test'))} Test. Payments: {mode}{'' if library.selling or not library.provider else ', and sales are paused'}")
+        if not library.provider and library.sold():
+            print("Careful: games were sold here, and with LIBRARY_PAYMENTS=off no refund or dispute arrives. To stop selling, put the payment settings back and set LIBRARY_SALES=paused")
         if asked.action == "backup":
             print("Copied and checked:", *(one.name for one in backup(library.root)))
         if asked.action == "private":

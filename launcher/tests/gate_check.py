@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import threading
+import unittest.mock
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]
@@ -38,11 +39,11 @@ def main(folder):
 
         def built(name):
             exe = folder / f"{name}.exe"
-            subprocess.run(["g++", "-std=c++17", "-Wall", "-Wno-unknown-pragmas", "main.cpp", "LauncherGate.cpp", "-static", "-lwinhttp", "-lshell32", "-o", str(exe)], cwd=game / "Source/Town", check=True)
+            subprocess.run(["g++", "-std=c++17", "-Wall", "-Wno-unknown-pragmas", "main.cpp", "LauncherGate.cpp", "-static", "-lwinhttp", "-lshell32", "-lcrypt32", "-o", str(exe)], cwd=game / "Source/Town", check=True)
             return exe
 
-        def starts(exe, ticket=None, *words):
-            return subprocess.run([str(exe), *words], env={**os.environ, **({"RIVER_LAUNCH": ticket} if ticket else {})}).returncode == 0
+        def starts(exe, ticket=None, *words, door=""):
+            return subprocess.run([str(exe), *words], env={**os.environ, **({"RIVER_LAUNCH": ticket} if ticket else {}), **({"RIVER_DOOR": door} if door else {})}).returncode == 0
 
         def ticket(mode="solo"):
             with store.connect() as db:
@@ -60,6 +61,34 @@ def main(folder):
             assert not starts(exe, ticket(), word) and not starts(exe, ticket(mode)), "a ticket for one way to play opens no other"
             assert starts(exe, ticket(mode), "-Launcher=1", word), f"the way it was made for: {mode}"
         assert not starts(exe, ticket("host"), "-HostPrivate", "-JoinServer"), "two ways at once is none"
+        # A private network: another address than the one in the build, and a certificate only its fingerprint vouches for
+        heard = []
+
+        def app_heard(env, start):
+            heard.append(env.get("HTTP_X_RIVER_LAUNCH"))
+            return app(env, start)
+        with unittest.mock.patch.object(service, "require"):  # a name without a dot, so every PC finds it
+            (tls, pin), (false, _) = (service.certificate(folder / name, "localhost") for name in ("private", "somebody-else"))
+        with service.local(app_heard, tls=tls) as friends, service.local(app_heard, tls=false) as stranger:
+            for one in (friends, stranger):
+                threading.Thread(target=one.serve_forever, daemon=True).start()
+            door = f"localhost:{friends.server_port}"
+            file = next((folder / "shared").rglob("owner.json"))
+            file.write_text(json.dumps({**json.loads(file.read_text()), "libraryPin": pin}))
+            run("gate", "official", "--build", BUILD)
+            assert "localhost" not in (game / "Source/Town/LauncherEdition.h").read_text(), "the private address never goes into a game"
+            near = built("near")
+            one = ticket("host")
+            assert starts(near, one, "-HostPrivate", door=door) and heard == [one], "a friend in the private network"
+            assert not starts(near, one, "-HostPrivate", door=door), "once, there too"
+            assert not starts(near, ticket(), door=f"localhost:{stranger.server_port}") and len(heard) == 2, "another server is never told the ticket"
+            for wrong in (f"localhost:{small.server_port}", "localhost", ":443", "a b:443", "localhost:99999", "localhost:1", "x" * 300 + ":1"):
+                assert not starts(near, ticket(), door=wrong), wrong
+            assert starts(near, ticket()), "and without a private one it asks the public server, as before"
+            assert starts(exe, ticket(), door=f"localhost:{stranger.server_port}"), "a build that knows no fingerprint never listens to an address"
+            friends.shutdown()
+            stranger.shutdown()
+            assert not starts(near, ticket(), door=door), "no answer there is no, also when the public one would say yes"
         small.shutdown()
         assert not starts(exe, ticket()), "without an answer the door stays shut"
     print("The start check: all fine")
