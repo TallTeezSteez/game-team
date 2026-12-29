@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ import unittest
 import unittest.mock
 import urllib.error
 import urllib.request
+import wsgiref.simple_server
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1] / "launcher"
@@ -47,10 +49,24 @@ files = sorted(one for one in Path(stage).rglob("*") if one.is_file())
 Path(out).mkdir()
 data = b"".join(one.read_bytes() for one in files)
 (Path(out) / "pack-1.bin").write_bytes(data)
-text = f"river 1\\nbuild {build}\\npack {base}/pack-1.bin\\n" + "".join(f"file {one.stat().st_size} - {one.relative_to(stage).as_posix()}\\n" for one in files) + "end\\n"
+text = f"river 1\\ngame {game}\\nbuild {build}\\npack {base}/pack-1.bin\\n" + "".join(f"file {one.stat().st_size} - {one.relative_to(stage).as_posix()}\\n" for one in files) + "end\\n"
 (Path(out) / "files.txt").write_bytes(text.encode())
 print(json.dumps({"sha256": hashlib.sha256(text.encode()).hexdigest(), "size": len(data), "download": len(data), "fresh": len(data)}))
 '''
+WEB = """import json, shutil, launcher
+from pathlib import Path
+root = Path({})
+class Web(launcher.Releases):
+    def read(self):
+        return json.loads((root / "index.json").read_text(encoding="utf-8")) if (root / "index.json").is_file() else {{"format": 1, "games": []}}
+    def text(self, address):
+        return (root / "/".join(address.split("/")[-2:])).read_text(encoding="utf-8")
+    def bring(self, made, game, build, title, notes):
+        shutil.copytree(made, root / (game + "-" + build), dirs_exist_ok=True)
+    def offer(self, index, title):
+        (root / "index.json").write_text(json.dumps(index), encoding="utf-8")
+launcher.Releases = Web
+"""
 CPP = r'''#include "LauncherLink.h"
 #include <cstdio>
 #include <iostream>
@@ -89,10 +105,11 @@ class Command(unittest.TestCase):
         self.env = {**os.environ, "LAUNCHER_NOTE": str(self.root / "note"), "LAUNCHER_BUILDS": str(self.root / "builds")}
         self.mine, self.home = self.root / "mine", self.root / "shared" / "River"
         (self.root / "shared").mkdir()
+        self.web = None
 
     def typed(self, *words):
         """What a person types, as Python code that uses the made-up packer."""
-        return f"import launcher, sys; launcher.Mine.packer = lambda self: [sys.executable, {str(self.root / 'packer.py')!r}]; sys.argv[1:] = {list(map(str, words))!r}; launcher.main()"
+        return (WEB.format(repr(str(self.web))) if self.web else "") + f"import launcher, sys; launcher.Mine.packer = lambda self: [sys.executable, {str(self.root / 'packer.py')!r}]; sys.argv[1:] = {list(map(str, words))!r}; launcher.main()"
 
     def run_(self, *words, game=None, wrong=None):
         done = subprocess.run([sys.executable, "-c", self.typed(*words)], cwd=game or self.root, env={**self.env, "PYTHONPATH": str(KIT)}, capture_output=True, text=True, encoding="utf-8")
@@ -279,7 +296,7 @@ class Command(unittest.TestCase):
         both = [json.loads((self.home / "servers" / one / "server.json").read_text(encoding="utf-8")) for one in ("sky-farm", "sky-farm-test")]
         self.assertEqual(([7777, 7778], [7779, 7780]), tuple([one["port"], one["asking"]] for one in both))
         self.assertEqual((None, True), tuple(one.get("test") for one in both))
-        self.assertEqual((str(self.home / "official/index.json"), str(self.home / "server-test/index.json")), tuple(one["list"] for one in both))
+        self.assertEqual((str(self.home / "official/index.json"), str(self.home / "index.json")), tuple(one["list"] for one in both))
         held = json.loads((self.home / "owner.json").read_text())["testServers"]["sky-farm"]
         rules = (self.home / "servers/sky-farm-test/saves/Saved/server.txt").read_text(encoding="utf-8")
         self.assertIn("password = " + held["code"], rules)
@@ -347,127 +364,167 @@ class Command(unittest.TestCase):
         self.run_("official", "done", "--number", "1.1", "--build", NEXT, "--server", "server", game=folder, wrong="Server.exe isn't in")
         (folder / "server/Server.exe").write_bytes(b"server")
         self.run_("official", "done", "--number", "1.1", "--build", NEXT, "--server", "server", game=folder)
-        self.assertEqual(NEXT, json.loads((self.home / "server/index.json").read_text())["games"][0]["build"])
+        self.assertEqual({"id": "river-town", "build": NEXT, "files": "{home}/server/river-town/" + NEXT + "/files.txt"}, {key: value for key, value in self.listed("official")[0]["servers"].items() if key != "sha256"})
         self.run_("keeper", game=folder)
         told = json.loads((self.home / "servers/river-town/server.json").read_text())
-        self.assertEqual((str(self.home / "server/index.json"), ["--saves={saves}", "--port={port}", "--asking={asking}"]), (told["list"], told["words"]))
+        self.assertEqual((str(self.home / "official/index.json"), ["--saves={saves}", "--port={port}", "--asking={asking}"]), (told["list"], told["words"]))
         self.assertFalse((self.home / "servers/river-town/key.txt").exists())
 
-    def test_a_test_server_can_move_out_of_the_game_and_keeps_its_files(self):
-        """First it comes inside the game, then the game goes on alone, then the server gets a finished build of its own."""
-        self.setup_()
-        folder = self.game("River Town", multiplayer={"server": True, "most": 8, "reach": ["internet"]}, server={"exe": "Server.exe", "name": "Long Pond", "port": 7777, "asking": 7778, "test": {"port": 7779, "asking": 7780}})
-        send = lambda day, *more: self.run_("test", "done", "--build", f"202601{day:02}-120000-0123abc", *more, game=folder)
-        (folder / "done/Server.exe").write_bytes(b"server")
-        send(1)
-        (folder / "done/Server.exe").unlink()
-        for day in range(2, 8):
-            send(day)
+    def world(self, kind):
+        """An empty place to publish from. home: the owner's own PCs. public: releases at a pretend GitHub. locked: a real server of the owner's, on this PC."""
+        for old in ("shared", "mine", "web", "River Town", "Hill Town"):
+            shutil.rmtree(self.root / old, ignore_errors=True)
+        (self.root / "shared").mkdir()
+        self.web = self.root / "web" if kind == "public" else None
+        if kind != "locked":
+            return self.setup_(*(["--releases", "you/games"] if kind == "public" else []))
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
+        self.setup_("--service", f"http://127.0.0.1:{port}", "--access", "locked")
+        brand, owner = Brand(json.loads((self.home / "brand.json").read_text(encoding="utf-8"))), hashlib.sha256(json.loads((self.home / "owner.json").read_text())["key"].encode()).hexdigest()
+        root = self.home / "library"
+        root.mkdir(exist_ok=True)
+        app = service.Service(library.Library(root, brand, owner, service.payments.Practice()), people.People(root, brand, owner))
+        quiet = type("Quiet", (wsgiref.simple_server.WSGIRequestHandler,), {"log_message": lambda *_: None})
+        running = wsgiref.simple_server.make_server("127.0.0.1", port, app, handler_class=quiet)
+        threading.Thread(target=running.serve_forever, daemon=True).start()
+        self.addCleanup(running.server_close)
+        self.addCleanup(running.shutdown)
 
-        def offered():
-            """What a new server would fetch now, looked at the way keeper.py does."""
-            index = self.home / "server-test/index.json"
-            one = json.loads(index.read_text())["games"][0]
-            at = keeper.Server({"id": "river-town", "test": True, "word": "River", "name": "Pond", "exe": "Server.exe", "words": [], "port": 1, "asking": 2, "list": str(index), "service": ""}, self.root / "server").at_home
-            text = Path(at(one["files"])).read_text()
-            self.assertEqual(one["sha256"], hashlib.sha256(text.encode()).hexdigest())
-            self.assertTrue(all(Path(at(line[5:])).is_file() for line in text.splitlines() if line.startswith("pack ")))
-            self.assertIn("Server.exe", text)
-            return one["build"][6:8]
-        self.assertEqual("01", offered(), "six versions of the game later it is still there")
-        self.assertFalse((self.home / "river-town/20260102-120000-0123abc").exists(), "and what nobody needs is gone")
-        (folder / "server").mkdir()
-        (folder / "server/Server.exe").write_bytes(b"server")
-        send(8, "--server", "server")
-        self.assertEqual("08", offered())
-        send(9)
-        self.assertEqual("08", offered())
-        self.assertFalse((self.home / "river-town/20260101-120000-0123abc").exists())
+    def town(self, name, exe, port, test=True):
+        own = {"exe": exe, "name": "Pond", "port": port, "asking": port + 1, **({"test": {"port": port + 2, "asking": port + 3}} if test else {})}
+        return self.game(name, server=own, multiplayer={"server": True, "most": 8, "reach": ["internet"]})
 
-    def test_the_official_server_can_move_out_of_the_game_too(self):
-        for more in ((), ("--service", "https://games.example.com", "--access", "locked")):
-            with self.subTest(more=more):
-                for old in ("shared", "mine", "River Town"):
-                    shutil.rmtree(self.root / old, ignore_errors=True)
-                (self.root / "shared").mkdir()
-                self.setup_(*more)
-                folder = self.game("River Town", multiplayer={"server": True, "most": 8, "reach": ["internet"]}, server={"exe": "Server.exe", "name": "Long Pond", "port": 7777, "asking": 7778})
-                listed = lambda: json.loads((self.home / "servers/river-town/server.json").read_text())["list"]
-                with contextlib.suppress(AssertionError):  # with a server to ask it wants an answer first, and server.json is there by then
-                    self.run_("keeper", game=folder)
-                self.assertEqual(str(self.home / ("server" if more else "official") / "index.json"), listed())
-                (folder / "done/Server.exe").write_bytes(b"server")
-                self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder)
-                at = lambda: keeper.Server({"id": "river-town", "word": "River", "name": "Pond", "exe": "Server.exe", "words": [], "port": 1, "asking": 2, "list": listed(), "service": ""}, self.root / "server").at_home
-                offered = lambda: Path(at()(json.loads(Path(listed()).read_text())["games"][0]["files"])).read_text()
-                self.assertIn("Server.exe", offered())
-                (folder / "done/Server.exe").unlink()
+    def send(self, folder, day, *more, test=False):
+        return self.run_("test" if test else "official", "done", "--build", f"202601{day:02}-120000-0123abc", *(() if test else ("--number", f"1.{day}")), *more, game=folder)
+
+    def keep(self, folder, test=False):
+        self.run_("keeper", *(["--test"] if test else []), game=folder)
+
+    def told(self, folder, test=False):
+        return self.home / "servers" / (folder.name.lower().replace(" ", "-") + ("-test" if test else "")) / "server.json"
+
+    def installs(self, folder, test=False, far=False):
+        """The day of the version a brand-new server really installs, with keeper.py itself. far: a server that can't see the owner's folder."""
+        told = json.loads(self.told(folder, test).read_text(encoding="utf-8"))
+        def fetch(address, first=0, count=0):
+            if address.startswith("https://"):
+                return (self.web / re.sub(r"^https://(raw\.githubusercontent\.com/you/games/main|github\.com/you/games/releases/download)/", "", address)).read_bytes()
+            self.assertFalse(far, address)
+            return Path(address).read_bytes()
+        with tempfile.TemporaryDirectory() as temp, unittest.mock.patch.object(keeper, "fetch", fetch), unittest.mock.patch.object(keeper, "say", lambda _: None):
+            one = keeper.Server(told, Path(temp))
+            one.prepare(one.newer())
+            self.assertTrue((Path(temp) / "next" / told["exe"]).is_file())
+            made = keeper.Version((Path(temp) / "next.txt").read_text(encoding="utf-8"))
+            for pack in made.packs:
+                fetch(one.at_home(pack))
+            return int(made.build[6:8])
+
+    KINDS = (("home", True), ("home", False), ("public", False), ("locked", False))
+
+    def test_a_server_keeps_its_last_version_until_there_is_a_new_one(self):
+        """First it comes inside the game, then the game goes on alone, then the server gets finished builds of its own, then it comes inside again."""
+        for kind, test in self.KINDS:
+            with self.subTest(kind=kind, test=test):
+                self.world(kind)
+                folder = self.town("River Town", "Server.exe", 7700)
+                inside, day = folder / "done/Server.exe", lambda **more: self.installs(folder, test, **more)
+                self.keep(folder, test)
+                first = json.loads(self.told(folder, test).read_text())["list"]
+                inside.write_bytes(b"server")
+                self.send(folder, 1, test=test)
+                self.assertEqual(1, day())
+                inside.unlink()
+                for one in range(2, 6):
+                    said = self.send(folder, one, test=test)
+                    self.assertIn("keeps its version", said)
+                    self.assertNotIn("once more", said)
+                    self.assertEqual(1, day(far=kind == "public"), "the game goes on alone, and the server is still there")
+                self.keep(folder, test)
+                self.assertEqual((1, first), (day(), json.loads(self.told(folder, test).read_text())["list"]))
+                if kind == "home":
+                    place = self.home / ("" if test else "official") / "river-town"
+                    self.assertEqual(["20260101", "20260104", "20260105"], sorted(one.name[:8] for one in place.iterdir()), "what nobody needs is gone")
                 (folder / "server").mkdir()
                 (folder / "server/Server.exe").write_bytes(b"newer server")
-                self.assertEqual(not more, "Run launcher.py keeper once more" in self.run_("official", "done", "--number", "1.1", "--build", NEXT, "--server", "server", game=folder))
-                with contextlib.suppress(AssertionError):
-                    self.run_("keeper", game=folder)
-                self.assertEqual(str(self.home / "server/index.json"), listed())
-                self.assertIn("build " + NEXT, offered())
+                self.assertEqual(kind == "public", "once more" in self.send(folder, 6, "--server", "server", test=test), "only a public list can't name a file in the owner's folder")
+                self.keep(folder, test)
+                self.assertEqual(6, day())
+                self.send(folder, 7, test=test)
+                self.send(folder, 8, test=test)
+                self.keep(folder, test)
+                self.assertEqual(6, day())
+                inside.write_bytes(b"server again")
+                self.assertEqual(kind == "public", "once more" in self.send(folder, 9, test=test))
+                self.assertEqual(9, day())
+                self.keep(folder, test)
+                self.assertEqual((9, first), (day(far=kind == "public"), json.loads(self.told(folder, test).read_text())["list"]), "back at the address it began with")
+                if kind == "public":
+                    self.assertNotIn("{home}", (self.web / "index.json").read_text(encoding="utf-8"))
+
+    def test_a_list_from_before_1_15_still_finds_its_server(self):
+        """Such a list doesn't say which version has the server in it, and one with a build of its own stood only in the list for servers."""
+        for kind in ("home", "public"):
+            for apart in (False, True):
+                with self.subTest(kind=kind, apart=apart):
+                    self.world(kind)
+                    folder = self.town("River Town", "Server.exe", 7700)
+                    (folder / "server").mkdir()
+                    (folder / "server/Server.exe").write_bytes(b"server")
+                    if not apart:
+                        (folder / "done/Server.exe").write_bytes(b"server")
+                    self.send(folder, 1, *(["--server", "server"] if apart else []))
+                    (folder / "done/Server.exe").unlink(missing_ok=True)
+                    file = (self.web or self.home / "official") / "index.json"
+                    held = json.loads(file.read_text(encoding="utf-8"))
+                    servers = held["games"][0].pop("servers", None)
+                    file.write_text(json.dumps(held))
+                    if apart and kind == "home":
+                        (self.home / "server/index.json").write_text(json.dumps({"format": 1, "games": [servers]}))
+                    self.keep(folder)
+                    self.assertEqual(1, self.installs(folder))
+                    self.send(folder, 2)
+                    self.assertEqual(1, self.installs(folder))
+                    self.keep(folder)
+                    self.assertEqual(1, self.installs(folder, far=kind == "public" and not apart))
 
     def test_one_games_server_never_depends_on_another_game(self):
         """River Town's server is the game itself, Hill Town's a program of its own. Whatever happens to one, the other finds its versions."""
-        ways = {"multiplayer": {"server": True, "most": 8, "reach": ["internet"]}}
-        for more in ((), ("--service", "https://games.example.com", "--access", "locked")):
-            for test in (False, True):
-                with self.subTest(more=more, test=test):
-                    for old in ("shared", "mine", "River Town", "Hill Town"):
-                        shutil.rmtree(self.root / old, ignore_errors=True)
-                    (self.root / "shared").mkdir()
-                    self.setup_(*more)
-                    at = lambda one, port: {"exe": one, "name": "Pond", "port": port, "asking": port + 1, "test": {"port": port + 2, "asking": port + 3}}
-                    river, hill = self.game("River Town", server=at("RiverTown.exe", 7700), **ways), self.game("Hill Town", server=at("Server.exe", 7800), **ways)
-                    (hill / "done/Server.exe").write_bytes(b"server")
-
-                    def send(folder, day, *beside):
-                        return self.run_("test" if test else "official", "done", "--build", f"202601{day:02}-120000-0123abc", *(() if test else ("--number", f"1.{day}")), *beside, game=folder)
-
-                    def keep(folder):
-                        with contextlib.suppress(AssertionError):  # with a server to ask it wants an answer first, and server.json is there by then
-                            self.run_("keeper", *(["--test"] if test else []), game=folder)
-
-                    def day(folder):
-                        """The version a new server would really fetch."""
-                        told = json.loads((self.home / "servers" / (folder.name.lower().replace(" ", "-") + ("-test" if test else "")) / "server.json").read_text())
-                        one = next(one for one in json.loads(Path(told["list"]).read_text())["games"] if one["id"] == told["id"])
-                        text = Path(keeper.Server(told, self.root / "server").at_home(one["files"])).read_text()
-                        self.assertIn(told["exe"], text)
-                        return int(one["build"][6:8])
-                    send(river, 1)
-                    keep(river)
-                    self.assertEqual(1, day(river))
-                    send(hill, 1)
-                    keep(hill)
-                    keep(river)
-                    self.assertEqual((1, 1), (day(river), day(hill)))
-                    self.assertNotIn("once more", send(river, 2))
-                    self.assertEqual((2, 1), (day(river), day(hill)))
-                    (hill / "server").mkdir()
-                    (hill / "server/Server.exe").write_bytes(b"newer server")
-                    said = send(hill, 2, "--server", "server")
-                    keep(hill)
-                    keep(river)
-                    self.assertEqual((2, 2), (day(river), day(hill)))
-                    self.assertEqual(not more and not test, "once more" in said)
-                    # a server.json that already points at the wrong place: publishing says so, and keeper puts it right
-                    file = self.home / "servers" / ("river-town-test" if test else "river-town") / "server.json"
-                    file.write_text(json.dumps({**json.loads(file.read_text()), "list": str(self.home / "server-test" / "index.json" if test else self.home / "server" / "index.json")}))
-                    self.assertEqual(not more or test, "once more" in send(river, 3))
-                    keep(river)
-                    self.assertEqual((3, 2), (day(river), day(hill)))
-                    # and this one may get a build of its own too, and go back to the game's
-                    (river / "server").mkdir()
-                    (river / "server/RiverTown.exe").write_bytes(b"MZ server")
-                    send(river, 4, "--server", "server")
-                    keep(river)
-                    self.assertEqual((4, 2), (day(river), day(hill)))
-                    send(river, 5)
-                    self.assertEqual((5, 2), (day(river), day(hill)))
+        for kind, test in self.KINDS:
+            with self.subTest(kind=kind, test=test):
+                self.world(kind)
+                river, hill = self.town("River Town", "RiverTown.exe", 7700), self.town("Hill Town", "Server.exe", 7800)
+                days = lambda: (self.installs(river, test, far=kind == "public"), self.installs(hill, test))
+                (hill / "done/Server.exe").write_bytes(b"server")
+                self.send(river, 1, test=test)
+                self.keep(river, test)
+                first = json.loads(self.told(river, test).read_text())["list"]
+                self.send(hill, 1, test=test)
+                self.keep(hill, test)
+                self.keep(river, test)
+                self.assertEqual((1, 1), days())
+                self.assertNotIn("once more", self.send(river, 2, test=test))
+                self.assertEqual((2, 1), days())
+                (hill / "server").mkdir()
+                (hill / "server/Server.exe").write_bytes(b"newer server")
+                self.send(hill, 2, "--server", "server", test=test)
+                self.keep(hill, test)
+                self.keep(river, test)
+                self.assertEqual((2, 2), days())
+                self.assertEqual(first, json.loads(self.told(river, test).read_text())["list"])
+                # a server.json that already points at the wrong place: publishing says so, and keeper puts it right. An address of the owner's own stays
+                file = self.told(river, test)
+                held = json.loads(file.read_text())
+                file.write_text(json.dumps({**held, "list": str(self.home / ("index.json" if kind == "locked" else "server/index.json"))}))
+                self.assertIn("once more", self.send(river, 3, test=test))
+                self.keep(river, test)
+                self.assertEqual((3, 2), days())
+                file.write_text(json.dumps({**held, "list": "/mnt/games/index.json"}))
+                self.assertNotIn("once more", self.send(river, 4, test=test))
+                self.keep(river, test)
+                self.assertEqual("/mnt/games/index.json", json.loads(file.read_text())["list"])
 
     def test_a_build_for_a_private_network_can_come_out(self):
         """gate builds the private server's fingerprint into it. That is no key, and everything else in the owner's file still stops it."""
@@ -557,11 +614,11 @@ class Command(unittest.TestCase):
         self.assertIn("Long Pond Test keeps its version", self.run_("test", "done", "--build", BUILD, game=folder))
         self.assertIn("--server", self.run_("keeper", "--test", game=folder))
         told = json.loads((self.home / "servers/river-town-test/server.json").read_text())
-        self.assertEqual(str(self.home / "server-test/index.json"), told["list"])
+        self.assertEqual(str(self.home / "index.json"), told["list"])
         (folder / "server/WindowsServer").mkdir(parents=True)
         (folder / "server/WindowsServer/Server.exe").write_bytes(b"server")
         self.assertIn("Long Pond Test gets it by itself", self.run_("test", "done", "--build", NEXT, "--server", "server", game=folder))
-        there = lambda: json.loads((self.home / "server-test/index.json").read_text())["games"][0]
+        there = lambda: self.listed()[0]["servers"]
         self.assertEqual((NEXT, "{home}/server-test/river-town/" + NEXT + "/files.txt"), (there()["build"], there()["files"]))
         self.assertIn("Server.exe", (self.home / "server-test/river-town" / NEXT / "files.txt").read_text())
         self.assertFalse((self.home / "server").exists(), "the Official server hears nothing of it")
@@ -623,7 +680,7 @@ if len(count.read_text()) == {turn}:
     subprocess.run([sys.executable, "-c", code], cwd={str(folder)!r}, check=True, stdout=subprocess.DEVNULL)
 """ + PACKER)
             self.run_("official", "done", "--number", f"1.{number - 1}", "--build", old, "--server", "server", game=folder, wrong="came out meanwhile")
-            servers = json.loads((self.home / "server/index.json").read_text(encoding="utf-8"))["games"]
+            servers = [one["servers"] for one in self.listed("official")]
             self.assertEqual((new, new), (self.listed("official")[0]["build"], servers[0]["build"]))
 
     def test_two_releases_with_one_name_never_mix(self):
@@ -662,17 +719,19 @@ if not said.exists():
                 folder = self.game("River Town", multiplayer={"server": True, "most": 8, "reach": ["internet"]}, server={"exe": "Server.exe", "name": "Long Pond", "port": 7777, "asking": 7778})
                 (folder / "server").mkdir()
                 (folder / "server/Server.exe").write_bytes(b"server")
-                lists = [self.home / "server", self.home / ("library/official" if more else "official")]
+                lists = [self.home / "server", self.home / "library/official"] if more else [self.home / "official"]
                 out = lambda: [json.loads((one / "index.json").read_text(encoding="utf-8"))["games"][0]["build"] for one in lists]
                 send = lambda number, build, **wrong: self.run_("official", "done", "--number", number, "--build", build, "--server", "server", game=folder, **wrong)
                 send("1.0", BUILD)
                 for place in lists:
                     (place / "index.part").mkdir()
                     send("1.1", NEXT, wrong="run the same command once more")
-                    self.assertEqual([BUILD, BUILD], out())
+                    self.assertEqual([BUILD] * len(lists), out())
                     (place / "index.part").rmdir()
                 send("1.1", NEXT)
-                self.assertEqual([NEXT, NEXT], out())
+                self.assertEqual([NEXT] * len(lists), out())
+                if not more:
+                    self.assertEqual(NEXT, self.listed("official")[0]["servers"]["build"])
 
     def test_nothing_private_goes_into_a_version(self):
         self.setup_()
@@ -1280,12 +1339,11 @@ class Keeper(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp).resolve()
             of = lambda place: keeper.Server({"id": "town", "test": True, "word": "River", "name": "Pond", "exe": "a.exe", "words": [], "port": 1, "asking": 2, "list": str(home / place), "service": ""}, home / "root").at_home
-            for place in ("index.json", "server-test/index.json"):
-                for start in ("", "server-test/"):
-                    self.assertEqual(str(home / start / "town" / BUILD / "files.txt"), of(place)("{home}/" + start + f"town/{BUILD}/files.txt"))
+            for start in ("", "server-test/"):
+                self.assertEqual(str(home / start / "town" / BUILD / "files.txt"), of("index.json")("{home}/" + start + f"town/{BUILD}/files.txt"))
                 for wrong in (f"official/town/{BUILD}/files.txt", f"server/town/{BUILD}/files.txt", f"server-test/farm/{BUILD}/files.txt", f"server-test/../official/town/{BUILD}/files.txt"):
                     with self.assertRaises(ValueError):
-                        of(place)("{home}/" + wrong)
+                        of("index.json")("{home}/" + wrong)
 
 
 class Together(unittest.TestCase):

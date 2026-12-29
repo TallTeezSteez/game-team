@@ -275,8 +275,8 @@ class Server:
             return None
 
     def newer(self):
-        """The version players have, if this isn't it."""
-        now = next((one for one in json.loads(fetch(self.index))["games"] if one["id"] == self.id and one.get("files")), None)
+        """The version players have, if this isn't it. When that one came without the server in it, the list names the last one that had it."""
+        now = next((one.get("servers") or one for one in json.loads(fetch(self.index))["games"] if one["id"] == self.id and one.get("files")), None)
         old = self.current()
         return now if now and not (old and old.build == now["build"] and (self.root / "game" / self.game["exe"]).is_file()) else None
 
@@ -287,8 +287,7 @@ class Server:
                 raise ValueError("A Test server only takes versions from the Test folder")
             return address
         near = Path(self.index).resolve().parent
-        if self.test:  # only what lies in the owner's own Test folder, wherever a list may point. A server that is a program of its own has its list in server-test
-            near = near.parent if near.name == "server-test" else near
+        if self.test:  # only what lies in the owner's own Test folder, wherever a list may point
             found = (near / address[7:]).resolve()
             if not re.fullmatch("(server-test/)?" + re.escape(self.id) + r"/\d{8}-\d{6}-[0-9a-f]{7,40}/(?:files\.txt|pack-\d+\.bin)", address[7:]) or near not in found.parents:
                 raise ValueError("A Test server only takes versions of its game from the Test folder")

@@ -74,7 +74,7 @@ PLACES = {"picture": "launcher/background.jpg", "logo": "launcher/logo.png"}  # 
 KEEP = 2         # so many versions in the owner's folder can still be downloaded
 NOTES = 40       # so many versions under "What's new"
 HEAD = re.compile(r"== (\S+)(?: (\d{1,3}(?:\.\d{1,3}){1,2}))?")
-LIVE = ("build", "number", "date", "files", "sha256", "size", "download", "notes", "has", "server")  # what changes from version to version
+LIVE = ("build", "number", "date", "files", "sha256", "size", "download", "notes", "has", "server", "servers")  # what changes from version to version
 SKIP = re.compile(r"(^|/)Manifest_[^/]*$|\.pdb$|\.log$|^[^/]+/Saved/|^(whats-new|checked)\.txt$")
 # What has no place in a download. By its name:
 PRIVATE = re.compile(r"(?i)(^|/)(\.env([._-][^/]*)?|\.(npmrc|yarnrc|pypirc|netrc|pgpass|git-credentials|htpasswd)|id_(rsa|dsa|ecdsa|ed25519)[^/]*|owner\.(json|part)|key\.txt|(library|people)\.sqlite)$"
@@ -197,8 +197,9 @@ class Home:
         found = set()
         for file in (self.root / one / "index.json" for one in (".", "official", "server", "server-test")):
             for entry in read(file)["games"] if file.is_file() else []:
-                if entry["id"] == game and entry.get("files", "").startswith("{home}/") and self.path(entry["files"]).is_file():
-                    found |= {self.path(entry["files"]), *(self.path(pack) for pack in packs(self.text(entry["files"])) if pack.startswith("{home}/"))}
+                for one in (entry, entry.get("servers", {})) if entry["id"] == game else ():
+                    if one.get("files", "").startswith("{home}/") and self.path(one["files"]).is_file():
+                        found |= {self.path(one["files"]), *(self.path(pack) for pack in packs(self.text(one["files"])) if pack.startswith("{home}/"))}
         return found
 
     def bring(self, made, game, build, title, notes):
@@ -241,7 +242,8 @@ class Home:
 
 
 class Servers(Home):
-    """For the dedicated servers of games whose server is a program of its own. Players never see this list. Those of the Test versions lie apart."""
+    """The finished builds of dedicated servers. Their list is only for what the game's own list can't say: out of a locked library, or beside
+    public releases. Players never see it. Those of the Test versions lie apart."""
 
     def __init__(self, mine, test=False):
         super().__init__(mine)
@@ -708,10 +710,30 @@ def packed(mine, place, game, build, folder, now):
 def for_servers(mine, game, build, folder, test=False):
     """Packs the dedicated server and lays it beside the others. Its line for the list: no server takes this version before the game is out too."""
     place = Servers(mine, test)
-    now = next((one for one in place.read()["games"] if one["id"] == game.id and one.get("files", "").startswith("{home}/")), {})
-    with packed(mine, place, game, build, folder, now) as (facts, made):
+    before = [one for one in (offers(place, game), offers(Home(mine, "test" if test else "official"), game)) if one.get("files", "").startswith("{home}/") and place.path(one["files"]).is_file()]
+    with packed(mine, place, game, build, folder, max(before, key=lambda one: one["build"], default={})) as (facts, made):
         place.bring(made, game.id, build, "", "")
     return {"id": game.id, "build": build, "files": place.address(game.id, build) + "/files.txt", "sha256": facts["sha256"]}
+
+
+def offers(place, game):
+    """What a server that reads this list gets, the same way keeper.py picks it: the version with the server in it, which may be older than the game's."""
+    now = next((one for one in place.read()["games"] if one["id"] == game.id), {})
+    return now.get("servers") or now
+
+
+def last_server(place, now, exe, kept):
+    """The newest version before this one that a server can run. A list from before 1.15 doesn't say it, so its version is looked into."""
+    found = [one for one in (kept, now.get("servers", {})) if one.get("files")]
+    if now.get("files") and "servers" not in now:
+        with contextlib.suppress(OSError, SystemExit):
+            if any(line.startswith("file ") and line.split(" ", 3)[3] == exe for line in place.text(now["files"]).splitlines()):
+                found.append({key: now[key] for key in ("id", "build", "files", "sha256")})
+    if isinstance(place, Home):
+        found = [one for one in found if place.path(one["files"]).is_file()]
+    else:  # at a public address, a file in the owner's own folder is no use to anybody
+        found = [one for one in found if not one["files"].startswith("{home}/")]
+    return max(found, key=lambda one: one["build"], default=None)
 
 
 def only_sender(mine, place, game, build):
@@ -813,7 +835,9 @@ def bring(mine, options):
         place.bring(made, game.id, build, title, "\n".join(f"- **{short}** {long}" for short, long in notes[0]["lines"]) if notes else "")
     fresh = {"id": game.id, "build": build, "number": number, "date": day(build), "files": place.address(game.id, build) + "/files.txt",
              "sha256": facts["sha256"], "size": facts["size"], "download": facts["download"], "notes": notes, "has": has(exe, game, game.entry())}
-    servers = for_servers(mine, game, build, apart_server, test) if apart_server else None
+    shelf, inside = Servers(mine, test), bool(ours) and (folder / ours["exe"]).is_file()
+    same = {key: fresh[key] for key in ("id", "build", "files", "sha256")}
+    servers = for_servers(mine, game, build, apart_server, test) if apart_server else for_servers(mine, game, build, folder, test) if inside and apart else same if inside else None
     if ours and not servers and (folder / ours["exe"]).is_file() and source(mine, game, test) == str(Servers(mine, test).folder / "index.json"):  # it came along inside the game, so the server takes the same files. Out of a locked library it can't
         servers = for_servers(mine, game, build, folder, test) if apart else {key: fresh[key] for key in ("id", "build", "files", "sha256")}
     with mine.alone():
@@ -822,17 +846,21 @@ def bring(mine, options):
         now = next((one for one in index["games"] if one["id"] == game.id), {})
         need(now.get("build", "") <= build, f"{now.get('build')} came out meanwhile and is newer. This one wasn't offered")
         fresh.update({key: now[key] for key in ("server", "price") if key in now})
+        kept = next((one for one in shelf.read()["games"] if one["id"] == game.id), {})
+        if ours and not apart:  # the game's own list always says which version its server takes, so a version without the server in it changes nothing for that one
+            usable = servers if servers and (isinstance(place, Home) or not servers["files"].startswith("{home}/")) else same if inside else last_server(place, now, ours["exe"], kept)
+            fresh.update({"servers": usable} if usable else {})
         index["games"] = [one for one in index["games"] if one["id"] != game.id] + [fresh]
         index = listed(mine, place, index, entry)
-        with together(game, build, servers, place, Servers(mine, test)):
+        with together(game, build, servers if apart or kept or not isinstance(place, Home) and apart_server else None, place, shelf):
             place.offer(index, title)
         costs = next((one for one in index["games"] if one["id"] == game.id), {}).get("price", game.price)  # what the list says now, not what was meant
     place.tidy(game.id)
+    if ours:
+        shelf.tidy(game.id)
     if servers:
-        Servers(mine, test).tidy(game.id)
         say(f"{game.server['name']}{' Test' if test else ''} gets it by itself")
-    kept = home_folder(mine.brand) / "servers" / (game.id + ("-test" if test else "")) / "server.json"
-    if ours and kept.is_file() and read(kept).get("list") in listings(mine) - {source(mine, game, test)}:
+    if (servers or kept or fresh.get("servers")) and lost(mine, game, test):
         say(f"{game.server['name']}{' Test' if test else ''} still looks for its versions in another place. Run launcher.py keeper{' --test' if test else ''} once more and copy the new server.json to it")
     say(f"{title} is out: {place.name}. {time.monotonic() - begun:.0f} s")
     if not test and (costs["amount"] or game.price["amount"]):
@@ -1109,13 +1137,28 @@ def listings(mine):
 
 
 def source(mine, game, test=False):
-    """The list this game's server takes its versions from: the one for servers only if this game is in it or has to be. What other games do doesn't matter."""
-    servers, folder = Servers(mine, test), home_folder(mine.brand)
-    if any(one["id"] == game.id for one in servers.read()["games"]) or (game.test_server["exe"] != game.test_exe if test else mine.brand.locked):
-        return str(servers.folder / "index.json")
-    if test:
-        return str(folder / "index.json")
-    return f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json" if mine.brand.releases else str(folder / "official" / "index.json")
+    """The list this game's server takes its versions from. It is the game's own list, so its address stays the same for good. The one for servers
+    counts only for a locked library, whose files need a right, and while a newer build of this game's server lies nowhere else."""
+    shelf, place = Servers(mine, test), Home(mine) if test else official(mine)
+    if isinstance(place, Locked):
+        return str(shelf.folder / "index.json")
+    kept = offers(shelf, game)
+    there = next((one.get("servers", {}) for one in place.read()["games"] if one["id"] == game.id), {}) if kept else {}
+    if kept and kept["build"] >= there.get("build", "") and kept["files"] != there.get("files"):
+        return str(shelf.folder / "index.json")
+    return str(place.folder / "index.json") if isinstance(place, Home) else f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json"
+
+
+def lost(mine, game, test):
+    """Whether the server's folder, as launcher.py keeper made it, points at a list where this game's server doesn't find what it should."""
+    file, right = home_folder(mine.brand) / "servers" / (game.id + ("-test" if test else "")) / "server.json", source(mine, game, test)
+    told = read(file).get("list") if file.is_file() else right
+    if told == right or told not in listings(mine):
+        return False
+    if "https://" in told + right:
+        return True
+    now = [next((one.get("servers") or one for one in (read(Path(each))["games"] if Path(each).is_file() else []) if one["id"] == game.id), {}) for each in (told, right)]
+    return [now[0].get(key) for key in ("build", "files")] != [now[1].get(key) for key in ("build", "files")]
 
 
 def keeper(mine, options):
@@ -1162,14 +1205,14 @@ def test_keeper(mine, options, game, folder):
         keep(folder, have)
     old = read(to / "server.json") if (to / "server.json").is_file() else {}
     alone = game.test_server["exe"] != game.test_exe  # a program of its own has a list of its own, launcher.py test --server fills it
-    offers = old["list"] if old.get("list") and old["list"] not in listings(mine) else source(mine, game, True)
-    write(to / "server.json", {"id": game.id, "test": True, "word": mine.brand.word, "service": "", "name": name, "words": game.server_words(), **game.test_server, "list": offers})
+    listing = old["list"] if old.get("list") and old["list"] not in listings(mine) else source(mine, game, True)
+    write(to / "server.json", {"id": game.id, "test": True, "word": mine.brand.word, "service": "", "name": name, "words": game.server_words(), **game.test_server, "list": listing})
     rules.write_text(f"# The Test server's own code. Only the owner's launchers have it.\npassword = {found['code']}\n# Players read this name in the game.\nname = {name}\n", encoding="utf-8")
     shutil.copyfile(HERE / "game" / "keeper.py", to / "keeper.py")
     say(f"Copy this folder to the server, beside the Official one and never into it, and start keeper.py there: {to}")
     if alone:
         say(f"Its program is one of its own, so each Test version brings it along: launcher.py test <finished build> --server <finished build of the server>")
-    say(f"It takes its versions from {offers}. If the server sees that folder under another name, change \"list\" in server.json")
+    say(f"It takes its versions from {listing}. If the server sees that folder under another name, change \"list\" in server.json")
     if not found.get("address"):
         say('Then tell your launchers where it is: launcher.py server --test --name "' + name + f'" --address <name or number>:{game.test_server["port"]} --asking <name or number>:{game.test_server["asking"]}')
 
