@@ -38,15 +38,15 @@ def main(folder):
 
         def built(name):
             exe = folder / f"{name}.exe"
-            subprocess.run(["g++", "-std=c++17", "-Wall", "-Wno-unknown-pragmas", "main.cpp", "LauncherGate.cpp", "-static", "-lwinhttp", "-o", str(exe)], cwd=game / "Source/Town", check=True)
+            subprocess.run(["g++", "-std=c++17", "-Wall", "-Wno-unknown-pragmas", "main.cpp", "LauncherGate.cpp", "-static", "-lwinhttp", "-lshell32", "-o", str(exe)], cwd=game / "Source/Town", check=True)
             return exe
 
-        def starts(exe, ticket=None):
-            return subprocess.run([str(exe)], env={**os.environ, **({"RIVER_LAUNCH": ticket} if ticket else {})}).returncode == 0
+        def starts(exe, ticket=None, *words):
+            return subprocess.run([str(exe), *words], env={**os.environ, **({"RIVER_LAUNCH": ticket} if ticket else {})}).returncode == 0
 
-        def ticket():
+        def ticket(mode="solo"):
             with store.connect() as db:
-                return store.ticket(db, "someone", "town", "official", BUILD)
+                return store.ticket(db, "someone", "town", "official", BUILD, mode)
 
         assert starts(built("editor")), "without a version in it nothing is asked"
         run("gate", "official", "--build", BUILD)
@@ -56,6 +56,10 @@ def main(folder):
         assert not starts(exe) and not starts(exe, "0" * 64) and not starts(exe, "short"), "no start without a ticket from the launcher"
         assert not starts(other, one), "a ticket for one version starts no other"
         assert starts(exe, one) and not starts(exe, one), "each ticket counts once"
+        for mode, word in (("host", "-HostPrivate"), ("invite", "-JoinInvite"), ("server", "-JoinServer")):
+            assert not starts(exe, ticket(), word) and not starts(exe, ticket(mode)), "a ticket for one way to play opens no other"
+            assert starts(exe, ticket(mode), "-Launcher=1", word), f"the way it was made for: {mode}"
+        assert not starts(exe, ticket("host"), "-HostPrivate", "-JoinServer"), "two ways at once is none"
         small.shutdown()
         assert not starts(exe, ticket()), "without an answer the door stays shut"
     print("The start check: all fine")

@@ -19,7 +19,7 @@ sealed partial class Launcher
     internal Rules rules;
     DateTime peopleAt = DateTime.MinValue;
 
-    const string Managing = "Manage";
+    const string Managing = "Players";
     const double Wide = 1104;
     string tab = "";                  // the game this page speaks of. Empty: everybody
     string shown = "";                // the person whose page is open
@@ -37,7 +37,7 @@ sealed partial class Launcher
     string Called(string place)
     {
         bool test = place.EndsWith("-test") || place.EndsWith("-preview");
-        Library.Entry game = library.games.FirstOrDefault(one => one.id == (test ? place.Substring(0, place.LastIndexOf('-')) : place));
+        Library.Entry game = Game((test ? place.Substring(0, place.LastIndexOf('-')) : place));
         return (game == null ? place : game.name) + (test ? " (test)" : "");
     }
 
@@ -57,14 +57,16 @@ sealed partial class Launcher
     static string Some(Friend who) { return who.Name == "No name yet" ? "somebody without a name" : who.Name; }
 
     static bool Served(Library.Entry game) { return game != null && game.server != null && game.server.address != ""; }
-    internal Library.Entry Game(string id) { return library.games.FirstOrDefault(one => one.id == id); }
+    /// Every game once, also one that has only a Test version so far
+    IEnumerable<Library.Entry> Everything { get { return library.games.Concat(tests == null ? new List<Library.Entry>() : tests.games.Where(one => library.games.All(each => each.id != one.id))); } }
+    internal Library.Entry Game(string id) { return Everything.FirstOrDefault(one => one.id == id); }
 
     internal string Letter(string name, string code, bool again)
     {
         Library.Entry home = library.games.FirstOrDefault(one => Served(one) && one.Offered);
-        string join = home == null ? "" : "Play together, then Join " + home.server.name;
+        string join = home == null ? "" : "Multiplayer, then Join next to " + home.server.name;
         if (again) return string.Join("\r\n", "Here is your code for " + Brand.Name + ":", "", code, "", home == null ? "Open the launcher, press Settings and type it there." : "Open the launcher, pick " + home.name + ", press " + join + " and type it there.", "It is only for you, so please don't pass it on. If you had one before, that one doesn't work any more.");
-        return string.Join("\r\n", Brand.Locked ? "Here is your multiplayer invitation. The game needs a separate purchase or game invitation." : "You are invited to play with me.", "", "1. Get the launcher here: " + (Brand.Site != "" ? Brand.Site : Brand.Download), "2. Open it. If Windows warns you, press More info, then Run anyway.",
+        return string.Join("\r\n", Brand.Locked ? "Here is your multiplayer invitation. The game needs a separate purchase or game invitation." : "You are invited to play with me.", "", "1. Get the launcher here: " + (Brand.Site != "" ? Brand.Site : Brand.Download), "2. Open it.",
             "3. Type a name for yourself and your code: " + code, "4. Open a game in your library." + (home == null ? "" : " In " + home.name + ", press " + join + " to meet me there."),
             "", "The code is only for you. If somebody else wants to come, tell me, and they get one of their own.", "Tell me what you think with Send feedback. Short is fine.");
     }
@@ -74,6 +76,7 @@ sealed partial class Launcher
     /// Opens the page for a game, or for everybody.
     internal async void Manage(string game)
     {
+        if (owner == null) return;
         Clean();
         tab = game;
         Paint(true);
@@ -87,19 +90,27 @@ sealed partial class Launcher
 
     internal void Clean() { shown = asking = notice = inviteName = madeFor = madeCode = ""; putAway = false; inviteGames.Clear(); }
 
+    /// Everybody who ever played. With a number, that one's page goes instead.
+    async Task<string> Friends(string gone = null)
+    {
+        Net.Reply said = await GameAccess.Desk(gone == null ? System.Net.Http.HttpMethod.Get : System.Net.Http.HttpMethod.Delete, gone == null ? "friends" : "friends?who=" + gone, null, owner);
+        if (said.Status != 200) throw new System.IO.IOException("Your server doesn't answer");
+        return said.Text;
+    }
+
     async Task Fetch()
     {
         busy = true;
         string trouble = "";
         try
         {
-            string text = await Net.Asked(Site + "friends", owner.key);
+            string text = await Friends();
             Rules said = Rules.Read(text);
             Rules.One me = said == null ? null : said.people.FirstOrDefault(one => one.me);
             if (me != null && owner.me != "" && !me.who.Contains(Mine.Who)) // so that this PC's rounds show as the owner's own
             {
-                Net.Reply met = await Net.Post(Site + "code", Library.Json.Serialize(new Dictionary<string, string> { { "who", Mine.Who }, { "code", owner.me } }), "");
-                if (met.Status == 200) { text = await Net.Asked(Site + "friends", owner.key); said = Rules.Read(text); }
+                Net.Reply met = await Net.Post(Site + "code", Library.Json.Serialize(new Dictionary<string, string> { { "who", Mine.Who }, { "code", owner.me } }));
+                if (met.Status == 200) { text = await Friends(); said = Rules.Read(text); }
             }
             people = Person.Read(text);
             rules = said;
@@ -120,7 +131,7 @@ sealed partial class Launcher
         asking = notice = "";
         Paint(false);
         Net.Reply said = null;
-        try { said = await Net.Post(Site + "manage", Library.Json.Serialize(what), owner.key); } catch (Exception) { }
+        try { said = await GameAccess.Desk(System.Net.Http.HttpMethod.Post, "manage", Library.Json.Serialize(what), owner); } catch (Exception) { }
         busy = false;
         bool right = false, full = false, top = false;
         string made = "";
@@ -149,7 +160,7 @@ sealed partial class Launcher
         return made;
     }
 
-    string[] Every { get { return library.games.Select(one => one.id).ToArray(); } }
+    string[] Every { get { return Everything.Select(one => one.id).ToArray(); } }
 
     void TakeAway(Friend who, Library.Entry game)
     {
@@ -191,18 +202,15 @@ sealed partial class Launcher
         foreach (string id in new[] { "" }.Concat(Every))
         {
             string mine = id;
-            var pick = new RadioButton { Style = (Style)window.Resources["Kind"], GroupName = "tabs", Content = id == "" ? "Everybody" : Called(id), IsChecked = id == tab, FontSize = 15 };
+            var pick = new RadioButton { Style = (Style)window.Resources["Kind"], GroupName = "tabs", Content = id == "" ? "Everybody" : Called(id), IsChecked = id == tab, FontSize = 15, Width = double.NaN, MinWidth = 72, Padding = new Thickness(12, 0, 12, 0) };
             pick.Click += (s, e) => Manage(mine);
             tabs.Children.Add(pick);
         }
         serverWord = null; serverLight = null;
         if (notice != "") Tell(Find<StackPanel>("Told"), notice, noticeBad ? Server.Amber : Server.Green);
-        if (owner != null)
-        {
-            string selected = tab;
-            if (selected != "" && Brand.Locked) Big(list, "Game invitations", () => Grants(selected, new { action = "list", game = selected }));
-            else Say(list, "Choose a game above to grant free Official or Test access. Multiplayer codes are separate.", 15, true, 8).Margin = new Thickness(0, 8, 0, 16);
-        }
+        if (Brand.Locked) Act(list, "Back to game access", () => OwnerAccess(tab == "" ? now.Entry.id : tab));
+        Say(list, "Multiplayer and activity", 22, false, 14);
+        Say(list, "Server codes let players join a session. They never unlock a game or a Test build.", 15, true, 4);
         if (people == null)
         {
             if (busy) Say(list, "Looking", 16, true, 8);
@@ -223,7 +231,7 @@ sealed partial class Launcher
         scroll.ScrollToVerticalOffset(at);
     }
 
-    internal void Again() { Paint(false); }
+    internal void Again() { if (page == "Manage" && section == "Feedback") Dashboard(); else Paint(false); }
 
     TextBlock Head(Panel to, string words, double above = 34) { var made = new TextBlock { Text = words, FontSize = 21, Margin = new Thickness(0, above, 0, 10) }; to.Children.Add(made); return made; }
 
@@ -349,7 +357,7 @@ sealed partial class Launcher
         string means;
         if (Served(game))
         {
-            Server.Stand stand = Stands(every.First(one => one.Entry.Place == game.id));
+            Server.Stand stand = ServerStatus(every.First(one => one.Entry.Place == game.id));
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             serverLight = new Ellipse { Width = 11, Height = 11, Fill = Lamp(stand.Light), Margin = new Thickness(0, 1, 10, 0), VerticalAlignment = VerticalAlignment.Center };
             serverWord = Value(stand.Word);
@@ -357,10 +365,10 @@ sealed partial class Launcher
             server = row;
             means = "This is where friends meet when they press Join " + game.server.name + ".";
         }
-        else { server = Value("No server"); means = "Friends play this one alone for now."; }
+        else { server = Value("No dedicated server"); means = game.Private ? "Private hosts can invite friends." : "Solo play only."; }
         list.Children.Add(Cells(new[] { Wide / 3 + 4, Wide / 3 + 4 },
-            Fact("Official version", Value(!game.Offered ? "Nothing out yet" : game.number + game.date == "" ? "Out" : (game.number != "" ? game.number + (game.date != "" ? ", " : "") : "") + game.date), game.Offered ? "Friends get this one." : "Friends see the game, and that it is coming soon."),
-            Fact("Test version", Value(test == null || !test.Offered ? "None" : Built(test)), test == null || !test.Offered ? "New versions show up here first, only on your own PCs." : "Only your own PCs get this one. Friends never see it."),
+            Fact("Official version", Value(!game.Offered ? "Nothing out yet" : game.number + game.date == "" ? "Out" : (game.number != "" ? game.number + (game.date != "" ? ", " : "") : "") + game.date), "For players with Official access."),
+            Fact("Home Test build", Value(test == null || !test.Offered ? "None" : Built(test)), "Invited testers get a separate preview."),
             Fact(Served(game) ? game.server.name + ", the friends' server" : "The friends' server", server, means, true)));
     }
 
@@ -373,12 +381,13 @@ sealed partial class Launcher
     /// The server card keeps up while the page is open.
     void Watch()
     {
-        if (page != Managing || tab == "") return;
-        Shelf one = every.FirstOrDefault(each => each.Entry.Place == tab);
+        string watching = page == "Manage" && section == "Servers" ? focusGame : page == Managing ? tab : "";
+        if (watching == "") return;
+        Shelf one = every.FirstOrDefault(each => each.Entry.Place == watching);
         if (one == null || !Served(one.Entry)) return;
         if (one.Entry.server.asking != "" && DateTime.UtcNow - one.Asked > TimeSpan.FromSeconds(8)) AskServer(one);
         if (serverWord == null) return;
-        Server.Stand stand = Stands(one);
+        Server.Stand stand = ServerStatus(one);
         serverWord.Text = stand.Word;
         serverLight.Fill = Lamp(stand.Light);
     }
@@ -638,10 +647,10 @@ sealed partial class Launcher
             busy = true;
             bool done = !post.one.done;
             Net.Reply said = null;
-            try { said = await Net.Post(Site + "manage", Library.Json.Serialize(new Dictionary<string, object> { { "do", "done" }, { "who", post.pc.who }, { "at", post.one.at }, { "done", done } }), owner.key); } catch (Exception) { }
+            try { said = await GameAccess.Desk(System.Net.Http.HttpMethod.Post, "manage", Library.Json.Serialize(new Dictionary<string, object> { { "do", "done" }, { "who", post.pc.who }, { "at", post.one.at }, { "done", done } }), owner); } catch (Exception) { }
             busy = false;
             if (said != null && said.Status == 200 && said.Text.Contains("true")) { post.one.done = done; notice = ""; } else Note("The internet doesn't answer. Nothing was changed", true);
-            if (page == Managing) Again();
+            if (page == Managing || (page == "Manage" && section == "Feedback")) Again();
         });
         away.VerticalAlignment = VerticalAlignment.Top;
         away.Margin = new Thickness(20, 0, 0, 0);
@@ -767,7 +776,7 @@ sealed partial class Launcher
         asking = "";
         Again();
         string trouble = "";
-        foreach (Person pc in who.pcs) { try { await Net.Asked(Site + "friends?who=" + pc.who, owner.key, true); } catch (Exception problem) { trouble = Plain(problem).Replace(". It tries again by itself", ""); break; } people.Remove(pc); }
+        foreach (Person pc in who.pcs) { try { await Friends(pc.who); } catch (Exception problem) { trouble = Plain(problem).Replace(". It tries again by itself", ""); break; } people.Remove(pc); }
         busy = false;
         if (trouble != "") { Note(trouble + ". Not everything was deleted", true); if (page == Managing) Again(); return; }
         shown = "";

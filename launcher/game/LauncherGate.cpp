@@ -13,9 +13,11 @@ bool LauncherMayStart() { return true; } // the editor, Test on the owner's own 
 #else
 #include <windows.h>
 #endif
+#include <shellapi.h>
 #include <cwchar>
 #include <winhttp.h>
 #pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "shell32.lib")
 
 namespace LauncherGateParts
 {
@@ -31,9 +33,28 @@ namespace LauncherGateParts
     struct LaunchProof
     {
         wchar_t Value[65] = {};
-        wchar_t Header[128] = {};
+        wchar_t Header[256] = {};
         ~LaunchProof() { SecureZeroMemory(this, sizeof(*this)); }
     };
+
+    /// What this start is about to do, by the same words the game itself listens to. The server compares it with what the launcher asked for,
+    /// so somebody who may only play alone can't change the start words and host. Two of them at once is nothing the launcher ever does.
+    inline const wchar_t* Mode()
+    {
+        int Count = 0;
+        wchar_t** Words = CommandLineToArgvW(GetCommandLineW(), &Count);
+        if (!Words) return nullptr;
+        const wchar_t* Found = L"solo";
+        int Hits = 0;
+        for (int At = 1; At < Count; ++At)
+        {
+            if (_wcsicmp(Words[At], L"-HostPrivate") == 0) { Found = L"host"; ++Hits; }
+            else if (_wcsicmp(Words[At], L"-JoinInvite") == 0) { Found = L"invite"; ++Hits; }
+            else if (_wcsicmp(Words[At], L"-JoinServer") == 0) { Found = L"server"; ++Hits; }
+        }
+        LocalFree(Words);
+        return Hits > 1 ? nullptr : Found;
+    }
 }
 
 bool LauncherMayStart()
@@ -43,7 +64,8 @@ bool LauncherMayStart()
     const DWORD Length = GetEnvironmentVariableW(LAUNCHER_TICKET, Proof.Value, 65);
     SetEnvironmentVariableW(LAUNCHER_TICKET, nullptr);
     if (Length != 64 || wcsspn(Proof.Value, L"0123456789abcdef") != 64) return false;
-    if (swprintf_s(Proof.Header, L"%ls: %ls\r\n", LAUNCHER_HEADER, Proof.Value) < 0) return false;
+    const wchar_t* Way = Mode();
+    if (!Way || swprintf_s(Proof.Header, L"%ls: %ls\r\n%ls: %ls\r\n", LAUNCHER_HEADER, Proof.Value, LAUNCHER_MODE_HEADER, Way) < 0) return false;
 
     RequestHandle Session(WinHttpOpen(L"Game/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));

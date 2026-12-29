@@ -175,6 +175,21 @@ static class Checks
 
             }
             if (part("mends")) {
+            string picker = Path.Combine(root, "save-picker"), folder = Path.Combine(picker, @"Saved\SaveGames");
+            Directory.CreateDirectory(folder);
+            string orchard = "{\n\t\"format\": 1,\n\t\"home\": \"orchard\",\n\t\"title\": \"Orchard\"\n}";
+            foreach (string slot in new[] { "orchard", "auto-1", "auto-before-f10", "orchard-kept-1", "other" }) File.WriteAllText(Path.Combine(folder, slot + ".json"), orchard);
+            File.WriteAllText(Path.Combine(folder, "auto-1.jpg"), "image"); File.WriteAllText(Path.Combine(folder, "orchard.json.old"), orchard);
+            var selected = global::Saves.In(picker).Single(c => c.Home == "orchard");
+            string heldSave = Path.Combine(folder, "orchard.json.new"); File.WriteAllText(heldSave, orchard);
+            Is("a changed save requires a new confirmation", Fails(() => global::Saves.Archive(picker, selected)) != null);
+            selected = global::Saves.In(picker).Single(c => c.Home == "orchard");
+            using (File.Open(heldSave, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Is("a locked file rolls back the move", Fails(() => global::Saves.Archive(picker, selected)) != null && selected.Files.All(f => File.Exists(f.FullName)));
+            string archive = global::Saves.Archive(picker, selected);
+            Is("only the selected save, its autosaves, picture and sidecars moved into recovery", Directory.GetFiles(archive).Length == 5 && Directory.GetFiles(folder).Length == 3 &&
+                selected.Files.All(f => File.Exists(Path.Combine(archive, f.Name))) && global::Saves.In(picker).Single().Home == "other");
+
             // a file that is open, damaged, longer, or gone
             game.Get(two);
             using (var held = new FileStream(Path.Combine(game.Folder, @"Game\big.pak"), FileMode.Open, FileAccess.Read, FileShare.Read)) { string held1 = Fails(() => game.Get(one)); Is("a file is held open: " + held1, held1 != null && Same(second, game.Folder)); }

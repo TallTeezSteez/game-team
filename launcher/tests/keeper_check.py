@@ -50,27 +50,29 @@ sys.exit(keeper.Server(json.loads((root / "server.json").read_text(encoding="utf
 
 
 class Try:
-    def __init__(self, folder, port, site="http://127.0.0.1:9"):
+    def __init__(self, folder, port, site="http://127.0.0.1:9", test=False):
         self.folder, self.port, self.log, self.run, self.site = folder, port, folder / "said.txt", None, site
         (folder / "root").mkdir(parents=True)
         (folder / "wrap.py").write_text(WRAP, encoding="utf-8")
-        (folder / "root/server.json").write_text(json.dumps({"id": "river-town", "word": "River", "name": "Long Pond", "exe": EXE, "port": port, "asking": port, "list": str(folder / "index.json"), "service": site,
+        (folder / "root/server.json").write_text(json.dumps({"id": "river-town", "word": "River", "name": "Long Pond", "exe": EXE, "port": port, "asking": port, "list": str(folder / "index.json"), "service": site, **({"test": True} if test else {}),
                                                              "words": ["-Server", "-port={port}", "-UserDir={saves}/"]}), encoding="utf-8")
         self.saved, self.before = folder / "root/saves/Saved", None
         self.noise = random.Random(port).randbytes(9 << 20)
 
     def bring(self, build, sha=None):
-        stage, out = self.folder / f"stage-{build}", self.folder / f"out-{build}"
+        stage, out = self.folder / f"stage-{build}", self.folder / "river-town" / build
+        out.parent.mkdir(exist_ok=True)
+        base = f"{{home}}/river-town/{build}"
         (stage / EXE).parent.mkdir(parents=True)
         (stage / EXE).write_text(GAME.replace("BUILD", build), encoding="utf-8")
         (stage / "data.pak").write_bytes(self.noise[:4 << 20] + build.encode() * 999 + self.noise[4 << 20:])
         (stage / "same file.txt").write_bytes(b"the same in every version " * 9999)
         (stage / "empty").write_bytes(b"")
         before = [str(self.before)] if self.before else []
-        done = subprocess.run([*([] if os.name == "nt" else ["mono"]), PACKER, str(stage), "river-town", build, str(out), str(out), *before], capture_output=True, text=True)
+        done = subprocess.run([*([] if os.name == "nt" else ["mono"]), PACKER, str(stage), "river-town", build, base, str(out), *before], capture_output=True, text=True)
         assert not done.returncode, done.stderr
         self.before = out / "files.txt"
-        self.offer(build, str(out / "files.txt"), sha or json.loads(done.stdout)["sha256"])
+        self.offer(build, base + "/files.txt", sha or json.loads(done.stdout)["sha256"])
         return stage
 
     def offer(self, build, files, sha):
@@ -208,7 +210,7 @@ def main(folder):
             work(folder)
         except BaseException as problem:
             trouble.append(problem)
-    parts = [threading.Thread(target=part, args=(work,)) for work in (life, falls, friends)]
+    parts = [threading.Thread(target=part, args=(work,)) for work in (life, falls, friends, trial)]
     for one in parts:
         one.start()
     for one in parts:
@@ -258,6 +260,28 @@ def life(folder):
         one.say("stop"); assert one.run.wait(20) == 0; one.heard("Asked to close", closed + 1); one.heard("\nClosed")
         assert (one.saved / "world.sav").read_text() == "20260103-000000-cccccccc"
         print("closes politely")
+    finally:
+        one.end()
+
+
+def trial(folder):
+    """A Test server beside the Official one: it doesn't wait for players, and takes nothing but the Test versions of its own game."""
+    one = Try(folder / "trial", 42777, test=True)
+    try:
+        one.saved.mkdir(parents=True)
+        (one.saved / "server.txt").write_text("password = test-only-for-this-check-1\n", encoding="utf-8")
+        one.bring("20260101-000000-aaaaaaa1")
+        one.start(); one.heard("The server is open")
+        (one.saved / "players").write_text("2")
+        second = one.bring("20260102-000000-bbbbbbb1")
+        one.heard("Asked to close, an update"); one.heard("The server is open", 2); one.same(second)
+        assert not (one.saved / "friends.txt").exists(), "it asks nobody who may come in"
+        print("the Test server updates with people on it")
+        for at, files in enumerate((str(one.folder / "river-town/20260102-000000-bbbbbbb1/files.txt"), "https://example.com/files.txt", "{home}/../trial/index.json", "{home}/bell-game/20260103-000000-ccccccc1/files.txt")):
+            one.offer(f"20260103-00000{at}-ccccccc1", files, "0" * 64); one.heard("A Test server only takes versions", at + 1)
+        one.same(second)
+        print("and takes nothing from anywhere else")
+        one.say("stop"); assert one.run.wait(20) == 0
     finally:
         one.end()
 

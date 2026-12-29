@@ -29,7 +29,7 @@ def main(words):
     if not tool.is_file():
         sys.exit(f"{tool} is gone. Was the game-team repo moved? Run its launcher/launcher.py setup once more, it keeps everything.")
     began = time.monotonic()
-    done = subprocess.run([sys.executable, str(tool), *words, *([] if "--game" in words or words[0] in ("setup", "build", "release", "list", "heard", "fingerprint", "look") else ["--game", str(GAME)])])
+    done = subprocess.run([sys.executable, str(tool), *words, *([] if "--game" in words or words[0] in ("setup", "build", "release", "list", "heard", "fingerprint", "look", "private") else ["--game", str(GAME)])])
     if words[0] in ("test", "official"):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import tidy

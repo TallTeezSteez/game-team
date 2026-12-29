@@ -2,7 +2,7 @@
 """Keeps one game's dedicated server running, day and night: python3 keeper.py
 
 Unraid, AMP, a spare PC or a rented server: one folder and one keeper for each game, so every game has its own program, ports, settings, saves,
-backups and log. On Linux it starts a Windows program through Wine. launcher.py key makes the folder: this file, server.json and key.txt.
+backups and log. On Linux it starts a Windows program through Wine. launcher.py keeper makes the folder: this file, server.json and key.txt.
 
 It gets the version the players have, from the same list as their launchers, and starts it. When a newer one comes out it waits until
 nobody plays (half an hour at most), closes the old one politely, copies the saves and starts the new one. Whatever the game writes into
@@ -10,6 +10,10 @@ its diary shows up here. Typing there: stop, update, backup, who.
 
 With key.txt beside it, it also asks the owner's own server once a minute who may come in, and writes that down for the game in
 saves/Saved/friends.txt. Without the file it doesn't ask anybody, and the game needs a code in saves/Saved/server.txt.
+
+A Test server is a second folder with a server.json of its own that says "test". It is another world: its own saves, backups, ports, log and Wine.
+It takes the Test versions from the folder the owner's PCs share, looks every 15 seconds and doesn't wait for players, and nobody but the owner's
+own launcher knows its code.
 
 Everything lies beside this file: game/ (this version), saves/, backups/. Only Python's own library, so there is nothing to install.
 What the game has to do is in TOGETHER.md."""
@@ -69,13 +73,15 @@ def fetch(address, first=0, count=0):
 class Version:
     """A version's list of files, as app/Pieces.cs writes it."""
     def __init__(self, text):
-        self.build, self.packs, self.pieces, self.files = "", [], [], []
+        self.game, self.build, self.packs, self.pieces, self.files = "", "", [], [], []
         lines = text.splitlines()
         if not re.fullmatch(r"[a-z0-9]+ 1", lines[0]) or lines[-1] != "end":
             raise ValueError("The list of files is damaged or of a newer kind")
         for line in lines[1:-1]:
             what, rest = line.split(" ", 1)
-            if what == "build":
+            if what == "game":
+                self.game = rest
+            elif what == "build":
                 self.build = rest
             elif what == "pack":
                 self.packs.append(rest)
@@ -252,7 +258,9 @@ class Server:
     def __init__(self, game, root):
         """game: what server.json says: id, word, name, exe, words, port, asking, list, service."""
         self.id, self.game, self.root, self.index = game["id"], game, root, game["list"]
-        self.friends = List(self.id, root, game["service"] + "/api/", game["word"])
+        self.test = game.get("test") is True
+        self.look, self.wait, self.display = (min(15, LOOK), 0, ":98") if self.test else (LOOK, WAIT, ":97")
+        self.friends = None if self.test else List(self.id, root, game["service"] + "/api/", game["word"])
         self.saves, self.words = root / "saves/Saved", queue.Queue()
         self.process = self.screen = None
         self.open, self.stopping, self.silent = False, False, 0
@@ -275,8 +283,15 @@ class Server:
     def at_home(self, address):
         """{home} is the folder the owner's PCs share. The list this server reads lies in it, or one folder below."""
         if not address.startswith("{home}/"):
+            if self.test:
+                raise ValueError("A Test server only takes versions from the Test folder")
             return address
-        near = Path(self.index).parent
+        near = Path(self.index).resolve().parent
+        if self.test:  # only what lies in the owner's own Test folder, wherever a list may point
+            found = (near / address[7:]).resolve()
+            if not re.fullmatch(re.escape(self.id) + r"/\d{8}-\d{6}-[0-9a-f]{7,40}/(?:files\.txt|pack-\d+\.bin)", address[7:]) or near not in found.parents:
+                raise ValueError("A Test server only takes versions of its game from the Test folder")
+            return str(found)
         return next((str(there / address[7:]) for there in (near, near.parent) if (there / address[7:]).is_file()), str(near / address[7:]))
 
     def prepare(self, now):
@@ -284,6 +299,8 @@ class Server:
         if hashlib.sha256(text).hexdigest() != now["sha256"]:
             raise ValueError("The list of files isn't the right one")
         new, old = Version(text.decode("utf-8")), self.current()
+        if new.game != self.id or new.build != now["build"]:
+            raise ValueError("The list and the version don't belong together")
         new.packs = [self.at_home(one) for one in new.packs]
         if not any(path == self.game["exe"] for _, _, path in new.files):
             raise ValueError("That version has no server in it")
@@ -339,10 +356,10 @@ class Server:
         if LINUX and self.game["exe"].endswith(".exe"):
             out.update(WINEPREFIX=str(self.root / ".wine"), WINEDEBUG="-all", WINEDLLOVERRIDES="mscoree,mshtml=")
             if shutil.which("Xvfb") and not self.screen:  # nothing is drawn, but Windows programs like to have a screen
-                self.screen = subprocess.Popen(["Xvfb", ":97", "-screen", "0", "800x600x24", "-nolisten", "tcp"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                self.screen = subprocess.Popen(["Xvfb", self.display, "-screen", "0", "800x600x24", "-nolisten", "tcp"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
                 time.sleep(1)
             if self.screen:
-                out["DISPLAY"] = ":97"
+                out["DISPLAY"] = self.display
             if not (self.root / ".wine/system.reg").is_file():
                 say("Setting up Wine, once")
                 subprocess.run(["wineboot", "--init"], env=out, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
@@ -423,7 +440,8 @@ class Server:
         signal.signal(signal.SIGINT, self.stop)
         signal.signal(signal.SIGTERM, self.stop)
         threading.Thread(target=self.listen, daemon=True).start()
-        threading.Thread(target=self.friends.forever, daemon=True).start()
+        if self.friends:
+            threading.Thread(target=self.friends.forever, daemon=True).start()
         looked = asked = saved = -1e9
         ready, falls = None, []
         while not self.stopping:
@@ -443,7 +461,7 @@ class Server:
                     say("Words it knows: stop, update, backup, who")
             if self.stopping:
                 break
-            if ready is None and clock - looked > LOOK:
+            if ready is None and clock - looked > self.look:
                 looked = clock
                 try:
                     now = self.newer()
@@ -452,7 +470,7 @@ class Server:
                         ready = clock = time.monotonic()
                 except (OSError, ValueError, KeyError) as problem:
                     say(f"No new version now: {problem}")
-            if ready is not None and (not self.process or not self.players() or clock - ready > WAIT):
+            if ready is not None and (not self.process or self.wait == 0 or self.players() == 0 or clock - ready > self.wait):
                 self.close("update")
                 self.swap()
                 ready = None
@@ -466,7 +484,7 @@ class Server:
                     return 1
                 time.sleep(5)
             if not self.process and (self.root / "game" / self.game["exe"]).is_file():
-                if (self.root / "key.txt").is_file():
+                if self.friends and (self.root / "key.txt").is_file():
                     self.friends.once()  # the first list, before the first player
                 if not self.locked():
                     say(f"It needs codes first: key.txt beside keeper.py, or at least 14 letters after 'password =' in {self.saves / 'server.txt'}")

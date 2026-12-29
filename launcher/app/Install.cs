@@ -459,7 +459,9 @@ sealed class Install
     /// What a game is told when it starts. {who} is the number this launcher made up for itself, so a server knows who was taken out.
     internal static string How(Library.Entry game, Way way, string slot, string saves, string who)
     {
-        return (way == Way.Join ? game.join : way == Way.Host ? game.host : way == Way.Invite ? game.invite : slot != "" ? game.play + game.open.Replace("{slot}", slot) : game.play).Replace("{saves}", saves.Replace('\\', '/')).Replace("{who}", who);
+        // The owner's Test version has a server of its own. Its file has another name than the Official one, so it is told which. Only where it lies, nothing out of it
+        string serverFile = game.Tests && !game.Preview && game.Dedicated ? " -LauncherServer=\"" + Path.Combine(Library.Root, "servers", game.Place + ".txt").Replace('\\', '/') + "\"" : "";
+        return (way == Way.Join ? game.join : way == Way.Host ? game.host : way == Way.Invite ? game.invite : slot != "" ? game.play + game.open.Replace("{slot}", slot) : game.play).Replace("{saves}", saves.Replace('\\', '/')).Replace("{who}", who) + serverFile;
     }
 
     /// Alone, onto the friends' server, or to host or join a private game

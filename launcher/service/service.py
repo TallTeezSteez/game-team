@@ -3,17 +3,25 @@
 
     python service.py check                     looks whether everything is set up
     python service.py serve [--port 8174]       this computer only, for building and trying out
+    python service.py private                   the owner's own door, and one for invited friends if you want, on your private network only
     python service.py backup                    checked copies of who owns what and who may play
 
-For players it runs behind HTTPS as a WSGI app that application() makes, see SERVER.md one folder up. The settings come from the environment, so
+For players it runs behind HTTPS as a WSGI app that application() makes, see SERVER.md one folder up. That one refuses every owner's question, also with
+the right key: the owner's page asks "private" instead, which nobody on the internet can reach. The settings come from the environment, so
 no key is ever in a file here: LIBRARY_BRAND (the folder with brand.json), LIBRARY_ROOT, LIBRARY_OWNER_HASH, and for payments LIBRARY_PAYMENTS,
-LIBRARY_STRIPE_KEY and LIBRARY_STRIPE_WEBHOOK. Payments are off until somebody sets them. Only Python's own library, nothing to install.
+LIBRARY_STRIPE_KEY and LIBRARY_STRIPE_WEBHOOK. Payments are off until somebody sets them. "private" also reads LIBRARY_PRIVATE_BIND (this server's address
+in your Tailscale or home network), LIBRARY_PRIVATE_NAME (its name there), LIBRARY_OWNER_PORT and LIBRARY_FRIENDS_PORT. Only Python's own library, nothing to install.
 """
 import argparse
+import hashlib
+import ipaddress
 import os
 import re
 import sqlite3
+import ssl
+import subprocess
 import sys
+import threading
 import time
 from contextlib import closing
 from pathlib import Path
@@ -46,6 +54,28 @@ class Service:
         return []
 
 
+def refused(start):
+    start("403 Forbidden", [("Cache-Control", "no-store"), ("Content-Length", "0")])
+    return []
+
+
+def players(service):
+    """The door to the internet. It never listens to the owner's key, so a stolen one is worth nothing out there."""
+    header = service.doors["/library/"].brand.environ("Owner")
+    return lambda env, start: refused(start) if header in env else service(env, start)
+
+
+def owners(service):
+    """The owner's door, for a private network: their questions and downloads and nothing else."""
+    header, doors = service.doors["/library/"].brand.environ("Owner"), ("/library/access", "/api/friends", "/api/manage")
+
+    def run(env, start):
+        path = env.get("PATH_INFO", "")
+        right = env.get(header) and not env.get("HTTP_AUTHORIZATION") and (path in doors or path.startswith("/library/files/"))
+        return service(env, start) if right else refused(start)
+    return run
+
+
 def configured(env=os.environ):
     """Payments stay off until every setting for them is there and they fit together."""
     brand, root, owner = brand_in(env["LIBRARY_BRAND"]), Path(env["LIBRARY_ROOT"]), env["LIBRARY_OWNER_HASH"]
@@ -68,7 +98,7 @@ def application():
     """Makes the app, once, when the server starts: waitress-serve --call service:application. A setting that is wrong stops it there."""
     service, mode = configured()
     require(mode != "practice")
-    return service
+    return players(service)
 
 
 def backup(root):
@@ -87,13 +117,43 @@ def backup(root):
     return done
 
 
-def local(app, port=0):
-    """A small server for this computer only. Several players at once, no log."""
+def local(app, port=0, host="127.0.0.1", tls=None):
+    """A small server for this computer, or with tls for a private network. Several players at once, no log."""
     from socketserver import ThreadingMixIn
     from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
     class Many(ThreadingMixIn, WSGIServer):
         daemon_threads = True
+        slots = threading.BoundedSemaphore(12)
+
+        def get_request(self):
+            line, address = super().get_request()
+            line.settimeout(30)
+            return line, address
+
+        def process_request(self, request, address):
+            if not self.slots.acquire(blocking=False):
+                return self.shutdown_request(request)
+            try:
+                super().process_request(request, address)
+            except Exception:
+                self.slots.release()
+                raise
+
+        def process_request_thread(self, request, address):
+            try:
+                if tls:
+                    try:
+                        request = tls.wrap_socket(request, server_side=True)
+                    except (OSError, ValueError):  # not one of ours
+                        return request.close()
+                super().process_request_thread(request, address)
+            finally:
+                self.slots.release()
+
+        def handle_error(self, request, address):
+            if not isinstance(sys.exc_info()[1], OSError):  # somebody just hung up
+                print("A question went wrong", flush=True)
 
     class Quiet(WSGIRequestHandler):
         def log_message(self, *_):
@@ -102,12 +162,55 @@ def local(app, port=0):
         def get_environ(self):
             return {name: value for name, value in super().get_environ().items() if not name.startswith("LIBRARY_")}
 
-    return make_server("127.0.0.1", port, app, Many, Quiet)
+    return make_server(host, port, app, Many, Quiet)
+
+
+def certificate(folder, name):
+    """(what the private door shows, its fingerprint). Made here once. The owner's launcher takes this one and no other, so nobody has to vouch for it."""
+    require(re.fullmatch(r"(?=.*[a-z])[a-z0-9-]+(\.[a-z0-9-]+)+", name))
+    folder.mkdir(mode=0o700, exist_ok=True)
+    shown, key = folder / "server.crt", folder / "server.key"
+    if not shown.exists() and not key.exists():
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes", "-sha256", "-days", "1825", "-subj", "/CN=" + name[:64], "-addext", "subjectAltName=DNS:" + name,
+                        "-addext", "extendedKeyUsage=serverAuth", "-keyout", str(key), "-out", str(shown)], check=True, capture_output=True, timeout=60)
+    require(shown.is_file() and key.is_file() and not shown.is_symlink() and not key.is_symlink())
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(shown, key)
+    return tls, hashlib.sha256(ssl.PEM_cert_to_DER_cert(shown.read_text())).hexdigest()
+
+
+def private(service, env=os.environ, words=None):
+    """The two private doors. Neither ever opens on an address the internet can reach."""
+    host, name = ipaddress.ip_address(env["LIBRARY_PRIVATE_BIND"]), env["LIBRARY_PRIVATE_NAME"]
+    require((host.is_private or host in ipaddress.ip_network("100.64.0.0/10")) and not host.is_unspecified)
+    tls, shown = certificate(Path(env["LIBRARY_ROOT"]) / "private", name)
+    ports = [(int(env.get("LIBRARY_OWNER_PORT") or 8443), owners(service), "owner"), *([(int(env["LIBRARY_FRIENDS_PORT"]), players(service), "friends")] if env.get("LIBRARY_FRIENDS_PORT") else [])]
+    open_ = []
+    try:
+        for port, app, who in ports:
+            open_.append(local(app, port, str(host), tls))
+            threading.Thread(target=open_[-1].serve_forever, daemon=True).start()
+            print(f"The {who} door is open: https://{name}:{open_[-1].server_port}/library/", flush=True)
+        print(f"Its fingerprint, no secret: {shown}", flush=True)
+        for line in words or sys.stdin:
+            word = line.strip().lower()
+            if word in ("stop", "quit", "exit"):
+                return
+            if word == "backup":
+                print("Copied and checked:", *(one.name for one in backup(service.doors["/library/"].root)), flush=True)
+            elif word:
+                print("Words it knows: backup, stop", flush=True)
+        threading.Event().wait()  # no keyboard, like in a container: it ends when that is stopped
+    finally:
+        for one in open_:
+            one.shutdown()
+            one.server_close()
 
 
 def main():
     ways = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ways.add_argument("action", choices=("check", "serve", "backup"))
+    ways.add_argument("action", choices=("check", "serve", "private", "backup"))
     ways.add_argument("--port", type=int, default=8174)
     asked = ways.parse_args()
     if hasattr(os, "umask"):
@@ -118,6 +221,8 @@ def main():
         print(f"{library.brand.name}: {len(library.shelf('official'))} Official, {len(library.shelf('test'))} Test. Payments: {mode}")
         if asked.action == "backup":
             print("Copied and checked:", *(one.name for one in backup(library.root)))
+        if asked.action == "private":
+            private(service)
         if asked.action == "serve":
             if mode == "stripe-live":
                 raise SystemExit("Real payments need the production setup in SERVER.md, never this small server")
@@ -126,7 +231,7 @@ def main():
                 small.serve_forever()
     except KeyboardInterrupt:
         pass
-    except (Refused, KeyError, ValueError, OSError, sqlite3.Error) as problem:
+    except (Refused, KeyError, ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as problem:
         said = f" {problem}" if isinstance(problem, ValueError) else ""
         raise SystemExit("Not set up yet. Check the settings, the private folder and the list of games." + said) from None
 
