@@ -1574,6 +1574,56 @@ class Served(unittest.TestCase):
         self.assertEqual("linked", self.signs_in("anna", self.ben)["status"])
         self.assertEqual(13, self.mask(self.ben), "and Anna still can't host")
 
+    def test_the_owner_can_always_lift_it(self):
+        """Also when the game isn't sold on itch.io any more: the block came along to the new way to buy it."""
+        owns, file = self.on_itch(anna=["town"]), self.root / "official/index.json"
+        self.signs_in("anna")
+        self.limits(0)
+        owns["anna"].clear()
+        self.assertEqual({"status": "missing"}, self.signs_in("anna"))
+        found = json.loads(file.read_text())
+        del found["games"][0]["itch"]
+        file.write_text(json.dumps(found))
+        self.assertEqual(0, self.shown(self.anna))
+        self.access("buy", expected=403)
+        self.limits(15)
+        self.assertEqual(15, self.shown(self.anna))
+        self.assertTrue(self.access("buy")["url"])
+        self.limits(13)
+        with library.closing(self.library.connect()) as db:
+            self.assertEqual([], db.execute("SELECT * FROM itch_held").fetchall(), "and a new limit there has nothing to do with itch.io")
+
+    def test_saving_without_a_change_is_for_nobody_new(self):
+        self.on_itch(anna=["town"], ben=["town"])
+        self.signs_in("anna")
+        self.limits(13)
+        self.access("itch-logout")
+        self.signs_in("ben")
+        self.limits(self.shown(self.anna))  # only the name was changed
+        self.limits(15)
+        self.limits(13)
+        self.limits(15)
+        self.access("itch-logout")
+        self.signs_in("ben", self.ben)
+        self.assertEqual(15, self.mask(self.ben))
+        self.access("itch-logout", self.ben)
+        self.signs_in("anna", self.ben)
+        self.assertEqual(13, self.mask(self.ben), "what was switched on for Ben wasn't for Anna")
+        self.limits(13, self.ben)
+        self.access("itch-logout", self.ben)
+        self.signs_in("anna")
+        self.limits(15, self.ben)
+        self.assertEqual(13, self.mask(), "nor what changes on a PC she left long ago")
+
+    def test_a_clock_that_was_ahead(self):
+        """Put right, itch.io is asked again at once and not only when that day comes."""
+        owns, now = self.on_itch(anna=["town"]), [1800000000 + 30 * 86400]
+        self.library.clock = lambda: now[0]
+        self.signs_in("anna")
+        now[0] = 1800000000
+        owns["anna"].clear()
+        self.assertEqual([], self.has(token="anna-token"))
+
     def test_a_block_that_is_over(self):
         """Switched on again on the PC where Anna signed out: that counts for her too. Changing something for Ben there doesn't."""
         self.on_itch(anna=["town"], ben=["town"])

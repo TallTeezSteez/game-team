@@ -113,7 +113,7 @@ sealed partial class Launcher
     async Task<string> Redeem(string code)
     {
         if (code.Trim().StartsWith(Brand.Code + "-move-", StringComparison.OrdinalIgnoreCase))
-            return "Select your game, then Game access and Restore a purchase.";
+            return "This is a recovery code. Select your game, open Settings and Redeem a code, then choose Restore a purchase instead.";
         try
         {
             var receipt = await GameAccess.Ask(new { action = "redeem", code = code.Trim() }, null);

@@ -1323,7 +1323,7 @@ sealed partial class Launcher
             what.Text = Mine.quiet ? Off : On;
         };
         if (Brand.Locked) Say(list, "Game access", 19, false, 28);
-        if (Brand.Locked) Say(list, "The library checks a random sign-in for this Windows user when you install, repair or play a game. It records invitations and purchases even when play time is off. Card details go to the shop in your browser, never to this launcher." + (itch.pages.Count == 0 ? "" : " When you sign in with itch.io, the library asks itch.io who you are and whether you own these games, and keeps a fingerprint of both your account number and the sign-in. The sign-in itself stays on this PC."), 15, true, 6);
+        if (Brand.Locked) Say(list, "The library checks a random sign-in for this Windows user when you install, repair or play a game. It records invitations and purchases even when play time is off. Card details go to the shop in your browser, never to this launcher." + (itch.pages.Count == 0 ? "" : " When you sign in with itch.io, the library asks itch.io who you are and whether you own these games, and keeps a fingerprint of both your account number and the sign-in. The sign-in itself is kept on this PC only. The library uses it to ask itch.io, and doesn't keep it."), 15, true, 6);
         Say(list, "What is sent", 19, false, 28);
         foreach (string one in new[] {
             "After you play: your name from the settings, a number this launcher made up for itself, the game and its version, when you started, how long you played, alone or on the server, and whether it crashed. The game can add a few words, like the day you got to, what you built and how smoothly it ran.",

@@ -218,9 +218,10 @@ class Library:
             if action == "limit":  # what is off here stays off, whatever that PC buys or types
                 player = self.player(db, ask["person"])
                 old = db.execute("SELECT official, test FROM limits WHERE device=? AND game=?", (player, game)).fetchone() or {one: None for one in RIGHTS}
+                shown = self.allowed(db, player, game, "official")
                 new = [self.chosen(ask, one + "Limit", game, one, old[one]) for one in RIGHTS]
                 db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?,?,?)", (player, game, self.label(ask), *new))
-                self.hold(db, player, ask, game, ways(old["official"]), ways(new[0]))
+                self.hold(db, player, ask, game, shown, ways(old["official"]), ways(new[0]))
             elif action in ("issue", "give", "register", "change"):
                 rights = [ask.get(one, False) for one in RIGHTS]
                 require(all(type(one) is bool for one in rights) and (any(rights) or action == "change"))
@@ -419,18 +420,17 @@ class Library:
         """Games with a page on itch.io that this server doesn't ask about: LIBRARY_ITCH_CLIENT is missing, or another game has the same number."""
         return [one["id"] for one in self.shelf("official").values() if one.get("itch") and one["id"] not in self.numbers()]
 
-    def hold(self, db, device, ask, game, before, now):
+    def hold(self, db, device, ask, game, shown, before, now):
         """What the owner switches off on a PC, for a game from itch.io, belongs to the account that is signed in there too, and goes wherever it goes.
-        Who signed out there before isn't meant by that. They get back what is switched on again, until something is switched off there for somebody else."""
+        Nobody else is meant by that. Only while nobody is signed in there, what is switched on again counts for who signed out there last."""
         shelf, me = self.shelf("official"), self.signed_in(db, device)
-        if game in shelf and not shelf[game].get("itch"):
-            return
-        old = db.execute("SELECT official FROM itch_held WHERE account=? AND game=?", (me, game)).fetchone()
-        if me:
+        old, most = db.execute("SELECT official FROM itch_held WHERE account=? AND game=?", (me, game)).fetchone(), self.supported(game, "official")
+        # Saved without a change, or for a game that has no page there: nothing new for the account. What is off for it already can always be switched on
+        if me and (old or game not in shelf or shelf[game].get("itch")) and ask.get("officialLimit", most) != shown & most:
             db.execute("INSERT OR REPLACE INTO itch_held VALUES(?,?,?,?,'')", (me, game, self.label(ask), self.chosen(ask, "officialLimit", game, "official", old and old[0])))
         for one in db.execute("SELECT * FROM itch_held WHERE device=? AND game=?", (device, game)).fetchall():
-            left = one["official"] if not now & ~before else now & ~before | ways(one["official"])
-            db.execute("UPDATE itch_held SET official=?, device=? WHERE account=? AND game=?", (left, "" if before & ~now else device, one["account"], game))
+            left = one["official"] if me or not now & ~before else now & ~before | ways(one["official"])
+            db.execute("UPDATE itch_held SET official=?, device=? WHERE account=? AND game=?", (left, "" if me or before & ~now else device, one["account"], game))
         db.execute("DELETE FROM itch_held WHERE official=?", (ALL,))
 
     def noes(self, db, another=False):
@@ -499,7 +499,8 @@ class Library:
         link = mine()
         if not link:
             return "denied"
-        fresh = {game for (game,) in db.execute("SELECT game FROM itch_owned WHERE account=? AND owns=1 AND until>?", (link["account"], int(self.clock()) + ITCH_LIFE - ITCH_FRESH))}
+        now = int(self.clock())
+        fresh = {game for (game,) in db.execute("SELECT game FROM itch_owned WHERE account=? AND owns=1 AND until>? AND until<=?", (link["account"], now + ITCH_LIFE - ITCH_FRESH, now + ITCH_LIFE))}
         asked = {game: number for game, number in self.numbers().items() if game not in fresh}
         if not asked:
             return "linked"
