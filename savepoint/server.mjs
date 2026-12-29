@@ -275,7 +275,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  const notes=process.env.SAVEPOINT_NOTES||path.join(dir,'notes');
  const db=openStore(path.join(dir,'savepoint.db'),path.join(dir,'pictures')),file=path.join(dir,'github.token');
  const savePicture=(name,data)=>fs.writeFileSync(path.join(dir,'pictures',name),data);
- const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,gallery:shipped.gallery,savePicture});
+ const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,gallery:shipped.gallery,savePicture,hasPicture:name=>fs.existsSync(path.join(dir,'pictures',name))});
  let generation=0,busy=false,timer;
  async function connect(token){
   if(busy)return 409;busy=true;

@@ -174,6 +174,8 @@ console.log('Passed: read only, limited key, saved copies');
  const got=await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody',savePicture:n=>kept.push(n)},gh),k=got.projects.kit;
  assert(k.ok&&!k.board);assert.deepEqual(k.problems,{});assert.deepEqual(k.todo.map(x=>x.title),['Add a map']);assert.deepEqual(k.drafts.map(x=>x.number),[5]);assert.deepEqual(k.pulls.map(x=>x.number),[6]);assert.equal(k.history[0][0],'First lists');
  assert.equal(k.releases[0].tag,'v1.0');assert.equal(k.about.points.length,3);assert.equal(k.pictures.length,2);assert(k.icon&&kept.includes(k.icon));assert.equal(got.found.find(x=>x.repo==='fresh-idea').line,'A new one');
+ // A second look saves no picture again, unless its file is gone.
+ for(const here of [true,false]){kept.length=0;await readAll([p],got,'t',{zone:'UTC',owner:'Somebody',savePicture:n=>kept.push(n),hasPicture:()=>here},gh);assert.equal(kept.length>=3,!here)}
  // The team's settings in a game, for the Team settings page.
  const team=page=>async(url,o)=>url.endsWith('/.team/manifest.json')?new Response('{"version":"1.12.0"}'):url.endsWith('/.team/my-team.md')?new Response(page||'',{status:page?200:404}):gh(url,o);
  const set=async page=>(await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody'},team(page))).projects.kit.setup;

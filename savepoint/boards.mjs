@@ -204,7 +204,7 @@ export async function sharePicture(home,request=fetch){
 // What a saved copy holds. A copy from before gets read in full once: what identifies a finished change has become stricter since.
 export const MADE=6;
 // One project. What can't be read keeps its last good copy, and says why.
-export async function readProject(p,old={},get,{zone,owner,savePicture,request}){
+export async function readProject(p,old={},get,{zone,owner,savePicture,hasPicture=()=>true,request}){
  const base=`/repos/${p.repo?.includes('/')?p.repo:owner+'/'+p.repo}`,now={...old,problems:{}};
  if(!p.repo)return {...now,ok:false,problems:{repo:'none'}};
  let repo;
@@ -242,7 +242,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,request})
   now.drafts=all.filter(x=>x.draft);return all.filter(x=>!x.draft).map(({draft,...x})=>x)
  }));
  // The rest only changes when something is saved to GitHub.
- if(old.saved!==repo.pushed_at||!old.complete||old.made!==MADE||old.team!==teamed){
+ if(old.saved!==repo.pushed_at||!old.complete||old.made!==MADE||old.team!==teamed||[...(old.pictures||[]),old.icon].some(x=>x&&!hasPicture(x))){
   // All files, only when something needs to be looked for. Also when there are too many for one answer: then it's the first part of them.
   let list;const files=()=>list??=get(`${base}/git/trees/${encodeURIComponent(repo.default_branch||'main')}?recursive=1`).then(x=>(x.tree||[]).filter(f=>f.type==='blob'));
   const text=path=>get(`${base}/contents/${path.split('/').map(encodeURIComponent).join('/')}`,'text'),maybe=x=>x.catch(e=>{if(e.message==='missing')return undefined;throw e});
@@ -291,7 +291,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,request})
   }));
   if(savePicture){
    const keep=async(f,old,icon)=>{
-    const was=(old||[]).find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`));if(was)return was;
+    const was=(old||[]).find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)&&hasPicture(x));if(was)return was;
     const data=await get(`${base}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}`,'file'),kind=kindOf(data,icon);if(!kind)return;
     const name=`${p.id}-${f.sha.slice(0,12)}.${kind}`;savePicture(name,data);return name};
    jobs.push(part('pictures',async()=>{
@@ -335,14 +335,14 @@ export async function works(token,projects,data,request=fetch){
  return reader(token,request)('/user').then(x=>!!x.login,()=>false)
 }
 // Pictures from one place for many projects, like the folder of the owner's website: "kit-list-home.webp" belongs to the project kit-list.
-async function readGallery(gallery,projects,out,feed,get,{owner,savePicture}){
+async function readGallery(gallery,projects,out,feed,get,{owner,savePicture,hasPicture=()=>true}){
  if(!gallery?.repo||!savePicture)return;
  const base=`/repos/${gallery.repo.includes('/')?gallery.repo:owner+'/'+gallery.repo}/contents/${gallery.folder||'images'}`;
  let files;try{files=(await get(base)).filter(x=>x.type==='file'&&x.size<MAX&&/\.(jpe?g|png|webp)$/i.test(x.name))}catch{return}
  for(const p of projects){
   const start=(p.look||p.repo||'').split('/').at(-1).toLowerCase(),was=feed.projects?.[p.id]?.gallery||[],list=[];if(!start||!out[p.id])continue;
   for(const f of files.filter(f=>f.name.toLowerCase().startsWith(start+'-')).sort((a,b)=>nice(b.name)-nice(a.name)||a.name.localeCompare(b.name)).slice(0,6)){
-   const old=was.find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`));if(old){list.push(old);continue}
+   const old=was.find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)&&hasPicture(x));if(old){list.push(old);continue}
    try{const data=await get(`${base}/${encodeURIComponent(f.name)}`,'file'),kind=kindOf(data);if(kind){const name=`${p.id}-${f.sha.slice(0,12)}.${kind}`;savePicture(name,data);list.push(name)}}catch{}
   }
   out[p.id].gallery=list
