@@ -1,10 +1,10 @@
 import {createServer} from 'node:http';
-import {randomUUID,createHash} from 'node:crypto';
+import {randomUUID,createHash,createPublicKey,verify} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readAll,works,key,chat,MARK,MADE} from './boards.mjs';
+import {readAll,works,key,chat,kindOf,MARK,MADE} from './boards.mjs';
 import {locate,readPage,readPicture,frameArt} from './pages.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
@@ -14,9 +14,10 @@ export const shipped={zone:process.env.TZ||Intl.DateTimeFormat().resolvedOptions
 const KINDS=['Games','Apps','Websites and tools'],COLOURS=['#f0a35a','#a98bff','#43c7d9','#6fd08c','#e8d26a','#ff8f8f','#76dfba','#8cbeff'];
 const REPO=/^(?:[A-Za-z0-9-]{1,40}\/)?[A-Za-z0-9._-]{1,100}$/;
 export const link=x=>typeof x==='string'&&x.length<=600&&(/^https:\/\/[^\s"<>]+$/.test(x)||/^(?:drift|obsidian):\/\/(?:open|search)\?[^\s"<>]+$/.test(x));
+const PICTURE=/^(?:\/art\/)?[a-z0-9-]+\.(?:webp|jpg|png)$/;
 const text=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
 
-export function openStore(file){
+export function openStore(file,folder=''){
  const db=new DatabaseSync(file);
  // feed row 1 and the notes belong to the first Savepoint and stay as they are, so going back always works.
  db.exec(`PRAGMA busy_timeout=4000; PRAGMA journal_mode=WAL;
@@ -70,18 +71,43 @@ export function openStore(file){
     if(store.projects().some(p=>p.repo?.toLowerCase()===x.repo.toLowerCase()))return 409;
     const back=shipped.projects.find(p=>p.repo?.toLowerCase()===x.repo.toLowerCase());
     // A new project stays off the stream until the owner turns it on.
-    s.projects[back?.id||'p'+key(x.repo.toLowerCase())]={name:x.name.trim(),kind:x.kind,repo:x.repo,line:text(x.line,140)?x.line.trim():'',board:x.kind==='Games',stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
+    s.skip=(s.skip||[]).filter(n=>n!==x.repo.toLowerCase());
+    s.projects[back?.id||'p'+key(x.repo.toLowerCase())]={name:x.name.trim(),kind:x.kind,repo:x.repo,line:text(x.line,140)?x.line.trim():'',stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
    }else{
     if(!known)return 400;
     const change={};
     if(typeof x.stream==='boolean')change.stream=x.stream;
-    if(x.removed===true)change.removed=true;
+    if(x.removed===true){change.removed=true;if(known.repo)s.skip=[...new Set([...(s.skip||[]),known.repo.toLowerCase()])]}
+    if(x.name!==undefined){if(!text(x.name,60))return 400;change.name=x.name.trim()}
+    if(x.kind!==undefined){if(!KINDS.includes(x.kind))return 400;change.kind=x.kind}
+    if(x.line!==undefined){if(typeof x.line!=='string'||x.line.length>140)return 400;change.line=x.line.trim()}
+    // Pictures: find them by itself or not, which one comes first, and which ones stay off the page.
+    if(typeof x.find==='boolean')change.find=x.find;
+    if(x.first!==undefined||x.off!==undefined){
+     const n=x.first??x.off;if(!PICTURE.test(n||''))return 400;
+     if(x.first)change.first=n;else if((known.mine||[]).includes(n)){change.mine=known.mine.filter(m=>m!==n)}else{const l=new Set(known.off||[]);l.delete(n)||l.add(n);change.off=[...l].slice(-60)}
+    }
     if(x.lead!==undefined){if(x.lead!==''&&!chat(x.lead))return 400;change.lead=x.lead}
     if(x.links!==undefined){if(!Array.isArray(x.links)||x.links.length>12||!x.links.every(l=>text(l?.name,60)&&link(l.url)))return 400;change.links=x.links.map(l=>({name:l.name.trim(),url:l.url}))}
     if(!Object.keys(change).length)return 400;
     s.projects[x.id]={...s.projects[x.id],...change};if(change.removed&&known.added)delete s.projects[x.id];
    }
    store.saveSettings(s);return 200
+  },
+  // A picture the owner gave. The page makes it small first.
+  picture(x){
+   const p=store.projects().find(p=>p.id===x?.id),data=typeof x?.data==='string'&&/^[A-Za-z0-9+/]+=*$/.test(x.data)?Buffer.from(x.data,'base64'):null,kind=data&&kindOf(data);
+   if(!p||!kind||!folder||(p.mine||[]).length>11)return 400;
+   const name=`own-${createHash('sha256').update(p.id).update(data).digest('hex').slice(0,16)}.${kind}`;fs.writeFileSync(path.join(folder,name),data);
+   const s=store.settings();s.projects[p.id]={...s.projects[p.id],mine:[...(p.mine||[]).filter(m=>m!==name),name],first:name};store.saveSettings(s);return 200
+  },
+  // Puts a new GitHub project on the page by itself: only when the owner wants that, only fresh ones, and never one they took off.
+  auto(x){if(typeof x?.on!=='boolean')return 400;const s=store.settings();s.auto=x.on;store.saveSettings(s);if(x.on)store.addNew();return 200},
+  addNew(){
+   const s=store.settings();if(!(s.auto??shipped.auto))return;
+   const have=new Set([...(s.skip||[]),...(shipped.skip||[]).map(x=>x.toLowerCase()),...shipped.projects.map(p=>p.repo?.toLowerCase())]);
+   for(const f of store.feed().found||[])if(!have.has(f.repo.toLowerCase())&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
+    store.project({name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo,line:f.line})
   },
   close:()=>db.close()
  };
@@ -126,7 +152,7 @@ const idOf=(p,title)=>key(p.id,title);
 const questions=db=>{const f=db.feed();return db.projects().flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};
 
 // Everything the page shows. On stream, hidden things are left out here, so they never reach the browser.
-export function view(db,stream,{preview=false,guest=false,pictures=()=>true,page=()=>null}={}){
+export function view(db,stream,{preview=false,guest=false,local=false,build='',pictures=()=>true,page=()=>null}={}){
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
  const clear=x=>!stream||!MARK.test(x||'')&&!words.some(w=>String(x||'').toLowerCase().includes(w));
  const off=(p,kind,n)=>n!==undefined&&hidden.has(key(p.id,kind,String(n)));
@@ -138,40 +164,66 @@ export function view(db,stream,{preview=false,guest=false,pictures=()=>true,page
  const items=(p,list,jobs)=>(list||[]).map(({issue,chat,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||!!jobs&&off(p,'issue',issue)})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
  const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1])).map(x=>stream?x.slice(0,2):x);
  const projects=db.projects().filter(p=>!stream||p.stream!==false&&clear(p.name)).map(p=>{
-  const d=feed.projects[p.id]||{},b=d.board,own=(d.pictures||[]).filter(pictures).map(x=>'/pictures/'+x);
-  const art=(p.pics||[]).map(x=>`/art/${x}.webp`),asks=items(p,b?.asks);
-  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:clear(p.line)?p.line:'',pics:[...own,...art].slice(0,6),saved:d.saved,release:d.release&&clear(d.release.name)?d.release:undefined,days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
+  const d=feed.projects[p.id]||{},b=d.board,asks=items(p,b?.asks);
+  // The owner's own pictures, then what was found. The last word is the owner's: which one is first, and which ones aren't shown.
+  const all=[...new Set([...(p.mine||[]),...(p.find===false?[]:d.pictures||[])].filter(pictures).map(x=>'/pictures/'+x).concat((p.pics||[]).map(x=>`/art/${x}.webp`),p.find===false?[]:(d.gallery||[]).filter(pictures).map(x=>'/pictures/'+x)))],nameOf=x=>x.replace('/pictures/','');
+  const pics=all.filter(x=>!(p.off||[]).includes(nameOf(x))).sort((a,b)=>(nameOf(b)===p.first)-(nameOf(a)===p.first)).slice(0,8),icon=d.icon&&pictures(d.icon)?'/pictures/'+d.icon:'';
+  // Without a board the same bench is filled from GitHub: open work, finished work that waits for a look, and the open list.
+  const asPull=x=>({id:key(p.id,'pull',String(x.number)),title:x.title,hidden:mine(p,x.number,x.refs),secret:MARK.test(x.title),...(stream?{}:{pull:x.number})}),todo=!b&&items(p,(d.todo||[]).map(({busy,...x})=>({...x,state:busy?'open':'hold',secret:MARK.test(x.title)})),true);
+  const bench=!b&&d.ok&&{jobs:[...(d.drafts||[]).map(x=>({...asPull(x),state:'open'})),...(d.pulls||[]).map(x=>({...asPull(x),state:'sent'})),...todo].filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title))};
+  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:[p.line,d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)),about:d.about&&{intro:clear(d.about.intro)?d.about.intro:'',points:pairs(d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
    changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
-   board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2]))),
-   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{}})}
+   board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2])&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
+   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{},home:d.home||'',...(d.setup&&{setup:d.setup}),ownLine:p.line||'',find:p.find!==false,gallery:all.map(x=>({src:x,name:nameOf(x),mine:(p.mine||[]).includes(nameOf(x)),off:(p.off||[]).includes(nameOf(x))}))})}
  });
  const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));
  const answers=Object.fromEntries(Object.entries(db.answers()).filter(([id,a])=>shown.has(id)&&(!stream||options.has(id+a))));
  const known=new Set(shipped.projects.map(p=>p.repo).concat(db.projects().map(p=>p.repo)).filter(Boolean).map(x=>x.toLowerCase()));
  const gone=new Set(shipped.projects.filter(p=>p.repo&&!db.projects().some(x=>x.id===p.id)).map(p=>p.repo.toLowerCase()));
- return {stream,guest,preview,checked:feed.checked,every:EVERY,zone:shipped.zone,projects,answers,
-  ...(stream?{}:{me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,notes:db.notes(),others:(feed.others||[]).filter(x=>!known.has(x.toLowerCase())||gone.has(x.toLowerCase()))})}
+ return {stream,guest,preview,local,build,checked:feed.checked,every:EVERY,zone:shipped.zone,projects,answers,
+  ...(stream?{}:{me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,auto:!!(set.auto??shipped.auto),notes:db.notes(),others:(feed.others||[]).filter(x=>!known.has(x.toLowerCase())||gone.has(x.toLowerCase()))})}
 }
-const TYPES={'.webp':'image/webp','.jpg':'image/jpeg'};
-// local: only this PC, no sign-in. viewers: other sign-ins that get the stream page and can't change anything.
-export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,connect,notes=''}){
- if(!preview&&!local&&(!owner||!url||!/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/.test(url)))throw Error('Configure the private URL and owner first.');
- const page=read('template.html'),app=read('app.js'),show=read('present.js');
+const TYPES={'.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon'};
+// Signed in with Cloudflare Access: every request brings a note signed by Cloudflare. Gives the e-mail address in it, or nothing.
+export function accessCheck({team,aud},request=fetch){
+ const site=`https://${team}.cloudflareaccess.com`;let keys=new Map(),read=0;
+ const part=x=>JSON.parse(Buffer.from(x,'base64url'));
+ return async token=>{
+  try{
+   const [head,body,sign,more]=String(token||'').split('.');if(!sign||more!==undefined)return;
+   const {alg,kid}=part(head),x=part(body),now=Date.now()/1000;if(alg!=='RS256')return;
+   if(!keys.has(kid)&&Date.now()-read>3e4||Date.now()-read>36e5){read=Date.now();const r=await request(site+'/cdn-cgi/access/certs',{signal:AbortSignal.timeout(8000)});if(r.ok)keys=new Map((await r.json()).keys.map(k=>[k.kid,createPublicKey({key:k,format:'jwk'})]))}
+   if(!keys.has(kid)||!verify('RSA-SHA256',Buffer.from(head+'.'+body),keys.get(kid),Buffer.from(sign,'base64url')))return;
+   if(x.iss!==site||![x.aud].flat().includes(aud)||!(x.exp>now)||x.nbf>now+60||typeof x.email!=='string')return;
+   return x.email.toLowerCase()
+  }catch{}
+ }
+}
+const CODE=['server.mjs','boards.mjs','pages.mjs','app.js','present.js','template.html','team-settings.html','cheat-sheet.html'];
+// Changes when the page itself is a newer one, so an open page loads again by itself.
+export const build=()=>createHash('sha256').update(CODE.map(x=>fs.existsSync(path.join(root,x))?read(x):'').join('\n')).digest('hex').slice(0,12);
+// local: only this PC, no sign-in. access: signed in with Cloudflare Access, else with Tailscale. viewers: other sign-ins that get the stream page and can't change anything.
+export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,access,connect,notes=''}){
+ const open=preview||local,signed=!open&&access&&/^[a-z0-9-]+$/.test(access.team||'')&&/^[0-9a-f]{64}$/.test(access.aud||'');
+ if(!open&&(!owner||!(signed?/^https:\/\/[a-z0-9.-]+$/:/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/).test(url||'')))throw Error('Configure the private URL and owner first.');
+ const mail=signed&&(typeof access.check==='function'?access.check:accessCheck(access)),version=build();
+ const page=read('template.html'),app=read('app.js'),show=read('present.js'),icons=Object.fromEntries(['icon-192.png','icon-512.png'].map(x=>['/'+x,read(x)]));
+ const manifest={name:'Save Point',short_name:'Save Point',id:'/',start_url:'/',display:'standalone',background_color:'#101116',theme_color:'#14151b',icons:[192,512].map(n=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose:'any maskable'}))};
  // Pages that also work by a double-click, so their script is inside them.
  const whole=Object.fromEntries(['cheat-sheet','team-settings'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
  const hash=x=>[...x.toString().matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
  const art=new Set(fs.existsSync(path.join(own,'art'))?fs.readdirSync(path.join(own,'art')):[]),folder=path.join(dir,'pictures');
- const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project'};
+ const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project',picture:'picture',auto:'auto'};
  return async(req,res)=>{
   function reply(status=200,data={},type='application/json; charset=utf-8',script="'self'",cache='private, no-store'){
    res.writeHead(status,{'Content-Type':type,'Cache-Control':cache,'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',
-   'Content-Security-Policy':`default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`});
+   'Content-Security-Policy':`default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`});
    res.end(typeof data==='string'||Buffer.isBuffer(data)?data:JSON.stringify(data))
   }
   try{
    if(req.socket.remoteAddress!=='127.0.0.1')return reply(403);
-   const who=req.headers['tailscale-user-login']?.toLowerCase(),alone=preview||local;
+   const alone=open,who=alone?undefined:mail?await mail(req.headers['cf-access-jwt-assertion']):req.headers['tailscale-user-login']?.toLowerCase();
    if(alone&&req.headers.host!=='127.0.0.1:'+PORT)return reply(403);
    const guest=!alone&&who!==owner.toLowerCase();
    if(guest&&(!who||!viewers.some(v=>v.toLowerCase()===who)))return reply(403);
@@ -179,10 +231,12 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,c
    const at=req.url.split('?')[0];
    if(req.method==='GET'){
     if(at==='/')return reply(200,page,'text/html; charset=utf-8');
+    if(at==='/app.webmanifest')return reply(200,manifest,'application/manifest+json');
+    if(Object.hasOwn(icons,at))return reply(200,icons[at],'image/png',undefined,'private, max-age=86400');
     if(at==='/app.js')return reply(200,app,'text/javascript; charset=utf-8');
     if(at==='/present.js')return reply(200,show,'text/javascript; charset=utf-8');
     if(Object.hasOwn(whole,at))return reply(200,whole[at],'text/html; charset=utf-8',hash(whole[at]));
-    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
+    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,local,build:version,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
     // A page from the owner's notes: /api/page/<project>/<which link>, and its pictures below that. Never for a viewer.
     const [,id,n,picture]=at.match(/^\/api\/page\/([\w-]+)\/(\d{1,2})(?:\/([\w-]{1,80}))?$/)||[];
     if(id&&!guest){
@@ -191,9 +245,9 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,c
      const x=readPage(file),art=x.board?[]:links.flatMap((l,i)=>{const f=locate(notes,l.url);return f&&f!==file?frameArt(f).map(([name,pic])=>[name,`/api/page/${id}/${i}/${pic}`]):[]});
      return reply(200,{...x,art})
     }
-    const [,where,name]=at.match(/^\/(art|pictures)\/([a-z0-9-]+\.(?:webp|jpg))$/)||[];
+    const [,where,name]=at.match(/^\/(art|pictures)\/([a-z0-9-]+\.(?:webp|jpg|png|svg|ico))$/)||[];
     // A viewer gets the pictures their own page shows, and the cheat sheet's.
-    if(where&&guest&&!view(db,true,{guest,pictures:x=>fs.existsSync(path.join(folder,x))}).projects.some(p=>p.pics.includes(at))&&!(where==='art'&&/^(style|world|cam)-/.test(name)&&!shipped.projects.some(p=>p.pics?.includes(name.slice(0,-5)))))return reply(404);
+    if(where&&guest&&!view(db,true,{guest,pictures:x=>fs.existsSync(path.join(folder,x))}).projects.some(p=>p.pics.includes(at)||p.icon===at)&&!(where==='art'&&/^(style|world|cam)-/.test(name)&&!shipped.projects.some(p=>p.pics?.includes(name.slice(0,-5)))))return reply(404);
     if(where==='art'&&art.has(name))return reply(200,fs.readFileSync(path.join(own,'art',name)),TYPES[path.extname(name)],undefined,'private, max-age=86400');
     if(where==='pictures'&&fs.existsSync(path.join(folder,name)))return reply(200,fs.readFileSync(path.join(folder,name)),TYPES[path.extname(name)],undefined,'private, max-age=86400');
     return reply(404)
@@ -202,7 +256,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,c
    if(req.method!=='POST'||!at.startsWith('/api/')||!(Object.hasOwn(writes,action)||action==='connect'))return reply(405);
    if(req.headers.origin!==url||req.headers['content-type']!=='application/json'||req.headers['x-savepoint']!==action)return reply(403);
    let body='';req.setEncoding('utf8');
-   for await(const chunk of req){body+=chunk;if(body.length>24576)return reply(413)}
+   for await(const chunk of req){body+=chunk;if(body.length>(action==='picture'?4e6:24576))return reply(413)}
    try{body=JSON.parse(body)}catch{return reply(400)}
    if(action==='connect'){
     if(preview||!connect)return reply(403);
@@ -219,9 +273,9 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  fs.mkdirSync(path.join(dir,'pictures'),{recursive:true,mode:0o700});
  const config=preview||local?{url:'http://127.0.0.1:'+PORT,owner:''}:JSON.parse(fs.readFileSync(path.join(dir,'settings.json'),'utf8').replace(/^\uFEFF/,''));
  const notes=process.env.SAVEPOINT_NOTES||path.join(dir,'notes');
- const db=openStore(path.join(dir,'savepoint.db')),file=path.join(dir,'github.token');
+ const db=openStore(path.join(dir,'savepoint.db'),path.join(dir,'pictures')),file=path.join(dir,'github.token');
  const savePicture=(name,data)=>fs.writeFileSync(path.join(dir,'pictures',name),data);
- const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,savePicture});
+ const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,gallery:shipped.gallery,savePicture});
  let generation=0,busy=false,timer;
  async function connect(token){
   if(busy)return 409;busy=true;
@@ -230,18 +284,20 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
    const data=await fresh(token,old);
    if(!await works(token,db.projects(),data))return 422;
    const tmp=path.join(dir,randomUUID()+'.tmp');fs.writeFileSync(tmp,token,{mode:0o600,flag:'wx'});fs.renameSync(tmp,file);
-   generation++;db.saveFeed(data);return 200
+   generation++;db.saveFeed(data);db.addNew();return 200
   }finally{busy=false}
  }
  async function refresh(){
   clearTimeout(timer);
   try{
    const mine=generation,token=fs.existsSync(file)?fs.readFileSync(file,'utf8').trim():'';
-   if(token&&!preview){const data=await fresh(token,db.feed());if(generation===mine)db.saveFeed(data);
+   if(token&&!preview){const data=await fresh(token,db.feed());if(generation===mine){db.saveFeed(data);db.addNew()}
     console.log(data.checked,Object.entries(data.projects).map(([k,d])=>k+' '+(d.ok?Object.entries(d.problems).map(x=>x.join(':')).join(',')||'ok':d.problems.repo)).join(' | '))}
   }catch(e){console.error('Refresh failed, keeping the saved data:',e.message)}
   timer=setTimeout(refresh,EVERY);timer.unref()
  }
- const server=createServer({requestTimeout:15000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,dir,preview,local,connect,notes}));
+ const server=createServer({requestTimeout:15000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,access:config.access,dir,preview,local,connect,notes}));
  server.listen(PORT,'127.0.0.1',()=>{console.log('Savepoint is listening on loopback. Open '+config.url);refresh()});
+ // Newer files in this folder: stop, and whoever started this starts the new one.
+ if(process.env.SAVEPOINT_RESTART){let first='',was='';const look=()=>[...CODE,'snapshot.json'].map(x=>{try{return fs.statSync(path.join(root,x)).mtimeMs}catch{return 0}}).join();first=was=look();setInterval(()=>{const now=look();if(now!==first&&now===was){console.log('Newer files, starting again');db.close();process.exit(75)}was=now},6000).unref()}
 }

@@ -1,13 +1,14 @@
 // node test.mjs   Uses made-up boards and a throwaway folder. Never talks to GitHub.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import assert from 'node:assert/strict';
 import vm from 'node:vm';import {createServer} from 'node:http';import {DatabaseSync} from 'node:sqlite';
-import {works,chat,parsePcs,parseBoard,parseAsk,parseMilestones,parseNews,plain,readAll} from './boards.mjs';
+import {generateKeyPairSync,sign} from 'node:crypto';import {spawnSync} from 'node:child_process';
+import {works,chat,parsePcs,parseBoard,parseAsk,parseMilestones,parseNews,parseReadme,parseChangelog,parseRoadmap,findPictures,findIcon,sharePicture,plain,reader,readAll} from './boards.mjs';
 // The owner's own files, made up: three games and apps, one of them kept off the stream.
 const own=fs.mkdtempSync(path.join(os.tmpdir(),'sp-own-'));process.env.SAVEPOINT_OWN=own;
 fs.mkdirSync(path.join(own,'art'));for(const x of ['one-1','home-1','style-photo','style-own'])fs.writeFileSync(path.join(own,'art',x+'.webp'),'x');
 const past={ok:true,saved:'2026-12-20T00:00:00Z',board:{focus:'Old goal',paused:false,steps:[],asks:[],jobs:[],done:[],issue:3,updated:'2026-12-20T00:00:00Z'},milestones:[{title:'First',can:'Walk',done:false}],problems:{}};
 fs.writeFileSync(path.join(own,'snapshot.json'),JSON.stringify({owner:'Somebody',zone:'America/Denver',words:[],projects:[{id:'one',name:'Hidden Valley',kind:'Games',repo:'one',board:true,c:'#fff',pics:['one-1']},{id:'two',name:'Second Game',kind:'Games',repo:'two',board:true,c:'#fff'},{id:'app',name:'Kit List',kind:'Apps',repo:'kit',c:'#fff'},{id:'home',name:'Home Budget',kind:'Apps',repo:'home',c:'#fff',stream:false,pics:['home-1','style-own']}],feed:{checked:'2026-12-20T00:00:00Z',projects:{one:past,two:past}}}));
-const {openStore,handler,view,shipped,link}=await import('./server.mjs');
+const {openStore,handler,view,shipped,link,accessCheck}=await import('./server.mjs');
 import {locate,readPage,readPicture,frameArt} from './pages.mjs';
 const board=`Chats: [Game: Lead (9)](https://app.t3.codes/threads/env-1/abc-1) · [Game: Lead (10)](https://app.t3.codes/threads/env-1/abc-2) · [Bad](https://evil.com/threads/a/b)
 ## Goal
@@ -145,6 +146,75 @@ const hub=ok=>async u=>u.endsWith('/user')&&ok?Response.json({login:'Somebody'})
 assert.equal(await works('t',[],nobody,hub(true)),true);assert.equal(await works('t',[],nobody,hub(false)),false);assert.equal(await works('t',[{repo:'x'}],{projects:{x:{ok:false}}},hub(true)),false);assert.equal(await works('t',[{repo:'x'}],{projects:{x:{ok:true}}},hub(false)),true);
 const none=await readAll(shipped.projects,one,'',opts,remote);assert.equal(none.projects.one.problems.repo,'setup');assert.equal(none.projects.one.board.issue,7);
 console.log('Passed: read only, limited key, saved copies');
+
+// A project without a board: what GitHub knows about it fills the same page.
+{
+ const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(20)]),readme='# Kit\n\n![shot](docs/home.png)\n\nLists for a trip. Works offline.\n\n## Features\n- **Lists:** tick what is packed\n- Works without the internet\n- Share it with a friend\n- `src/app.ts` starts it\n\n## Known issues\n- It breaks\n\nWhat is known to be wrong:\n- The map is late\n';
+ const about=parseReadme(readme);assert(about.intro.startsWith('Lists for a trip'));assert.deepEqual(about.points,[['Lists','Tick what is packed'],['Works without the internet',''],['Share it with a friend','']]);assert.deepEqual(about.pictures,['docs/home.png']);
+ const log=parseChangelog('# Changelog\n## 1.2.0\n- **Maps:** draw a route\n- Faster start\n## 1.1.0\n- Old thing');assert.equal(log[0][0],'Maps');assert(log.length>=3);
+ assert.deepEqual(parseRoadmap('- [x] One\n- [ ] Two').map(x=>[x.title,x.done]),[['One',true],['Two',false]]);
+ const F=(path,size=50000)=>({path,size,type:'blob',sha:(path+'0'.repeat(40)).replace(/[^a-f0-9]/g,'0').slice(0,40)}),files=[F('docs/home.png'),F('Content/Textures/screen-rock.png'),F('tests/screen.png'),F('assets/screenshot-2.png'),F('public/icon-512.png',9000),F('src/favicon.ico',4000)];
+ assert.deepEqual(findPictures(files,['docs/home.png']).map(x=>x.path),['docs/home.png','assets/screenshot-2.png'],'never textures or test files');assert.equal(findIcon(files).path,'public/icon-512.png');
+ const site=async(u,o)=>{assert(!o.headers);return u==='https://kit.example.com/'?new Response('<meta property="og:image" content="/og.png">',{headers:{'content-type':'text/html'}}):new Response(u==='https://kit.example.com/og.png'?png:'no')};
+ assert.deepEqual(await sharePicture('https://kit.example.com',site),png);for(const x of ['http://kit.example.com','https://localhost','https://10.0.0.1/','https://box.local/','https://kit.example.com:8443'])assert.equal(await sharePicture(x,async()=>assert.fail('asked '+x)),undefined);
+ // What GitHub already told costs nothing the next time.
+ const known=new Map();let sent=0,free=0;const tagged=async(u,o)=>{sent++;if(o.headers['If-None-Match']==='"a"'){free++;return new Response(null,{status:304})}return Response.json({n:1},{headers:{etag:'"a"'}})},get=reader('t',tagged,known);
+ assert.deepEqual([await get('/repos/a/b'),await get('/repos/a/b'),sent,free],[{n:1},{n:1},2,1]);
+ const p={id:'kit',name:'Kit',kind:'Apps',repo:'kit'},kept=[],ask=[];
+ const gh=async(url,o)=>{
+  const u=url.replace('https://api.github.com',''),x=u.replace('/repos/Somebody/kit',''),J=x=>Response.json(x);ask.push(x);
+  if(u.startsWith('/user/repos'))return J([{name:'kit',pushed_at:'2026-12-27T05:00:00Z'},{name:'fresh-idea',pushed_at:new Date().toISOString(),description:'A new one'}]);
+  if(x==='')return J({pushed_at:'2026-12-27T05:00:00Z',homepage:'https://kit.example.com',description:'',default_branch:'main'});
+  if(x==='/readme')return new Response(readme);if(x.startsWith('/git/trees/'))return J({tree:files});if(x.startsWith('/contents/')&&/\.(png|ico)$/.test(x))return new Response(png);
+  if(x.startsWith('/issues?state=open'))return J([{state:'open',title:'Add a map',number:4,assignees:[],labels:[]}]);
+  if(x.startsWith('/pulls?state=open'))return J([{number:5,title:'Half a map',draft:true,created_at:'2026-12-20T01:00:00Z'},{number:6,title:'Dark look',created_at:'2026-12-20T01:00:00Z'}]);
+  if(x.startsWith('/pulls?state=closed'))return J(x.endsWith('page=1')?[{number:3,title:'First lists',merged_at:'2026-12-19T19:00:00Z'}]:[]);
+  if(x.startsWith('/releases'))return J([{name:'Kit 1.0',tag_name:'v1.0',published_at:'2026-12-21T01:00:00Z',body:'- Packs itself'}]);
+  if(x.startsWith('/contents/'))return new Response('',{status:404});return J([])};
+ const got=await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody',savePicture:n=>kept.push(n)},gh),k=got.projects.kit;
+ assert(k.ok&&!k.board);assert.deepEqual(k.problems,{});assert.deepEqual(k.todo.map(x=>x.title),['Add a map']);assert.deepEqual(k.drafts.map(x=>x.number),[5]);assert.deepEqual(k.pulls.map(x=>x.number),[6]);assert.equal(k.history[0][0],'First lists');
+ assert.equal(k.releases[0].tag,'v1.0');assert.equal(k.about.points.length,3);assert.equal(k.pictures.length,2);assert(k.icon&&kept.includes(k.icon));assert.equal(got.found.find(x=>x.repo==='fresh-idea').line,'A new one');
+ // The team's settings in a game, for the Team settings page.
+ const team=page=>async(url,o)=>url.endsWith('/.team/manifest.json')?new Response('{"version":"1.12.0"}'):url.endsWith('/.team/my-team.md')?new Response(page||'',{status:page?200:404}):gh(url,o);
+ const set=async page=>(await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody'},team(page))).projects.kit.setup;
+ assert.deepEqual(await set(),{version:'1.12.0',old:true});assert.equal((await set('| Setting | Yours | Or |\n|---|---|---|\n| Answers | **teach me** | short |')).team.Answers,'teach me');
+ // On the page, and on stream without the private lines.
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-kit-')),db=openStore(path.join(dir,'a.db'),dir);
+ db.saveFeed(got);assert.equal(db.auto({on:'x'}),400);assert.equal(db.auto({on:true}),200);let all=view(db,false).projects;const fresh=all.find(x=>x.repo==='Somebody/fresh-idea');assert(fresh&&!fresh.stream,'a new project comes by itself, hidden on stream');
+ assert(!JSON.stringify(view(db,true)).includes('fresh'));assert.equal(db.project({id:fresh.id,removed:true}),200);db.addNew();assert(!view(db,false).projects.some(x=>x.repo==='Somebody/fresh-idea'),'and never again after it was taken off');
+ const at=db.projects().find(x=>x.repo==='kit').id,secret=structuredClone(k);secret.todo.push({title:'The twist (private)',issue:44});secret.drafts.push({number:45,title:'Ending (spoiler)',refs:[]});secret.setup={version:'1.0.0',team:{Answers:'short'}};
+ db.saveFeed({...got,projects:{[at]:secret}});assert.equal(db.project({id:at,stream:true}),200);
+ const mine=view(db,false).projects.find(x=>x.id===at),air=JSON.stringify(view(db,true));assert.deepEqual(mine.bench.jobs.map(x=>x.state),['open','open','sent','hold','hold']);assert(air.includes('Add a map'));for(const x of ['twist','Ending','"setup"','"home"','"repo"'])assert(!air.includes(x),'on stream: '+x);
+ // The owner's own pictures and choices.
+ assert.equal(db.picture({id:at,data:Buffer.from('<svg/>').toString('base64')}),400);assert.equal(db.picture({id:'nobody',data:png.toString('base64')}),400);assert.equal(db.picture({id:at,data:png.toString('base64')}),200);
+ for(const n of k.pictures)fs.writeFileSync(path.join(dir,n),png);let one=view(db,false).projects.find(x=>x.id===at);assert(/^\/pictures\/own-/.test(one.pics[0]));assert.equal(one.pics.length,3);
+ assert.equal(db.project({id:at,first:k.pictures[1]}),200);assert.equal(db.project({id:at,off:k.pictures[0]}),200);one=view(db,false).projects.find(x=>x.id===at);assert.equal(one.pics[0],'/pictures/'+k.pictures[1]);assert(!one.pics.includes('/pictures/'+k.pictures[0]));
+ assert.equal(db.project({id:at,find:false}),200);assert.equal(view(db,false).projects.find(x=>x.id===at).pics.length,1);assert.equal(db.project({id:at,off:'../x.png'}),400);
+ db.close();fs.rmSync(dir,{recursive:true})
+}
+console.log('Passed: projects without a board, pictures, new projects by themselves');
+
+// Signed in with Cloudflare Access: only a note with the right signature, address and date counts.
+{
+ const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048}),aud='a'.repeat(64),iss='https://my-team.cloudflareaccess.com',B=x=>Buffer.from(JSON.stringify(x)).toString('base64url'),later=Math.floor(Date.now()/1000)+600;
+ const note=(x={},head={},key=privateKey)=>{const t=B({alg:'RS256',kid:'k',...head})+'.'+B({iss,aud:[aud],exp:later,email:'Owner@example.com',...x});return t+'.'+sign('RSA-SHA256',Buffer.from(t),key).toString('base64url')};
+ const check=accessCheck({team:'my-team',aud},async u=>{assert.equal(u,iss+'/cdn-cgi/access/certs');return Response.json({keys:[{...publicKey.export({format:'jwk'}),kid:'k'}]})});
+ assert.equal(await check(note()),'owner@example.com');
+ for(const x of [undefined,'','a.b.c',note({exp:1}),note({iss:'https://other.cloudflareaccess.com'}),note({aud:['b'.repeat(64)]}),note({email:undefined}),note({},{alg:'none'}),note({},{alg:'HS256'}),note({},{kid:'z'}),note({},{},generateKeyPairSync('rsa',{modulusLength:2048}).privateKey),note()+'.x'])assert.equal(await check(x),undefined);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-access-')),db=openStore(path.join(dir,'a.db'),dir),server=createServer(handler({db,dir,owner:'owner@example.com',url:'https://save.example.com',viewers:['friend@example.com'],access:{team:'my-team',aud,check}}));
+ try{
+  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const get=async(p,h)=>fetch(`http://127.0.0.1:${server.address().port}${p}`,{headers:h});
+  assert.equal((await get('/',{'Cf-Access-Jwt-Assertion':note()})).status,200);assert.equal((await get('/',{'Tailscale-User-Login':'owner@example.com'})).status,403,'the other sign-in no longer counts');assert.equal((await get('/',{'Cf-Access-Authenticated-User-Email':'owner@example.com'})).status,403);
+  assert.equal((await (await get('/api/state',{'Cf-Access-Jwt-Assertion':note({email:'friend@example.com'})})).json()).stream,true);assert.equal((await get('/api/state',{'Cf-Access-Jwt-Assertion':note({email:'who@example.com'})})).status,403);
+  const app=await (await get('/app.webmanifest',{'Cf-Access-Jwt-Assertion':note()})).json();assert.equal(app.display,'standalone');for(const x of app.icons)assert.equal((await get(x.src,{'Cf-Access-Jwt-Assertion':note()})).headers.get('content-type'),'image/png')
+ }finally{server.close();db.close();fs.rmSync(dir,{recursive:true})}
+}
+// The program on your own PC: its icons, made in a throwaway folder on whatever system this runs on.
+{
+ const into=fs.mkdtempSync(path.join(os.tmpdir(),'sp desk ')),run=x=>spawnSync(process.execPath,['--no-warnings',new URL('./desktop.mjs',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1').replaceAll('%20',' '),x,'--into',into],{encoding:'utf8',timeout:60000}),found=()=>fs.readdirSync(into,{recursive:true}).filter(x=>/\.(lnk|desktop|plist)$|run$/.test(x)).length;
+ const made=run('--install');assert.equal(made.status,0,made.stdout+made.stderr);assert.equal(found(),process.platform==='linux'?2:3);const gone=run('--remove');assert.equal(gone.status,0,gone.stderr);assert(found()<3-(process.platform==='linux'));fs.rmSync(into,{recursive:true})
+}
+console.log('Passed: Cloudflare sign-in, and the icons of the program');
 
 const notes=fs.mkdtempSync(path.join(os.tmpdir(),'sp-notes-')),N=(f,x)=>{fs.mkdirSync(path.dirname(path.join(notes,f)),{recursive:true});fs.writeFileSync(path.join(notes,f),x)};
 N('Notes/My Game/Scenes.md','---\ntags: x\n---\n# Scenes\n\n## 01 · The gate');N('Notes/My Game/Board.md','');N('.drift/key.md','no');N('Notes/key.txt','no');fs.writeFileSync(path.join(own,'outside.md'),'no');try{fs.symlinkSync(path.join(own,'outside.md'),path.join(notes,'Notes','way-out.md'))}catch{}

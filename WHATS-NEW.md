@@ -2,6 +2,14 @@
 
 The newest version first. Your games get it when you say "update the game team".
 
+## 1.17
+
+**[Team settings](README.md) for any game:** pick several computers and several AIs, Windows, Mac and Linux each on their own, a launcher or none, and what your game is: kind, look, view, players, controls, size and more. Four ready ways of working, your own numbers for the fine-tuning, and your taps are still there tomorrow. Opened from Save Point, it shows how each game is set now.
+
+**[Save Point](savepoint/README.md) is a program now:** double-click `Install Save Point` once. It has an icon and a window of its own, and starts with the computer. On a home server it can have a normal web address with Cloudflare's sign-in, for your phone and every other PC.
+
+**Every app gets a full page,** also without a team board: versions, what's new, what it does, pictures and finished work come from GitHub. Pictures are found by themselves, and you can add your own. Notes are gone from the page; old ones are still in its `data` folder.
+
 ## 1.16
 
 **[Sell on itch.io](launcher/SERVER.md#selling-on-itchio):** put your launcher on your itch.io page, and players sign in with itch.io inside it. Your server checks that they own the game, then Install appears. No Stripe needed. It is off until you set it up, and games you don't sell there stay as they are.

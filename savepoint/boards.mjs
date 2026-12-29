@@ -96,6 +96,36 @@ export const parseMilestones=raw=>{
  return rows(lines).filter(r=>/^\**\d+/.test(r[0])&&r[1]).map(r=>({title:withMark(plain(r[1]),marked(r)),can:plain(r[2]||''),done:state>0&&/^done\b/i.test(plain(r[state]||''))}))
 };
 export const parseNews=raw=>raw.split('\n').map(x=>x.split('|').map(plain)).filter(x=>x.length>1&&x[0]&&x[1]).slice(0,4).map(x=>[withMark(x[0],marked(x)),x[1]]);
+// For a project without a board: what its README, its changelog and its releases say.
+const cut=(x,n)=>x.length>n?x.slice(0,n).replace(/\s+\S*$/,'')+'…':x,isVersion=x=>/^(?:version |v)?\d+(?:\.\d+)+\b/i.test(x);
+// "**Meetings:** records the call" gives its name and the rest. Without bold words, the first sentence and the rest.
+function point(raw,version=''){
+ const bold=raw.match(/^\*\*(.+?)\*\*[:,.]?\s*(.*)$/),lead=bold&&plain(bold[1]).replace(/[:.,]$/,'');
+ if(bold&&bold[2]&&!isVersion(lead))return [lead,cut(plain(bold[2]),220).replace(/^[a-z]/,c=>c.toUpperCase())];
+ const all=plain(bold&&isVersion(lead)?bold[2]:raw),v=bold&&isVersion(lead)?'Version '+lead.replace(/^(version |v)/i,''):version,end=all.search(/[.:!?]\s+(?=[A-Z"“])/);
+ return end>12&&end<130?[all.slice(0,end+1).replace(/[.:]$/,''),[cut(all.slice(end+1).trim(),220),v].filter(Boolean).join(' ')]:[cut(all,170).replace(/\.$/,''),v]
+}
+// Bullets with the lines that belong to them, outside code.
+const bullets=raw=>{const out=[];let on=false;for(const l of raw.replaceAll('\r','').replace(/```[\s\S]*?(```|$)/g,'').split('\n')){const m=l.match(/^[-*+] (?!\[[ x]\])(.+)/);if(m){out.push(m[1]);on=true}else if(on&&/^ {2,}\S/.test(l)&&!/^\s+[-*+] /.test(l))out[out.length-1]+=' '+l.trim();else on=false}return out};
+export function parseReadme(raw){
+ const body=raw.replaceAll('\r','').replace(/<!--[\s\S]*?-->/g,'').replace(/```[\s\S]*?(```|$)/g,'');
+ // What it does, never how to install it or what is wrong with it.
+ const parts=body.replace(/^.*\b(known to be wrong|known issues|not working|doesn['’]t work)\b.*:\s*\n+(?:[-*+] .*\n(?: +.*\n)*)+/gim,'').split(/^(?=#{1,6} )/m).filter(x=>!/^#{2,6} .*\b(known|issues?|problems?|limits?|missing|wrong|still|next|install|download|get it|start|set ?up|windows|mac|linux|build|run|develop\w*|work(ing)? on|contribut\w*|licen[cs]e|credits|updat\w*|rules|files|folders|where|good to know|for the ai|reports?)\b/i.test(x.split('\n')[0]));
+ const intro=body.split(/\n\s*\n/).map(x=>x.trim()).find(x=>x&&!/^(#|[-*+] |\||<|!\[|\[!\[|>|\d+\. )/.test(x))||'',how=/\b(download|install|npm|run |build|clone|open source|licen[cs]e|open|double-click)\b/i;
+ const lists=parts.map(x=>bullets(x).filter(b=>!/^.{0,50}(\w\.(m?js|ts|py|css|html|cs|rs|json|md)\b|\w\/`)/.test(b))).filter(l=>l.length>2),points=(lists.find(l=>l.filter(x=>how.test(x.slice(0,40))).length<l.length/3)||[]).filter(x=>!/^\*{0,2}(download|install)/i.test(x)).slice(0,8).map(x=>point(x)).filter(x=>x[0]);
+ const pictures=[...body.matchAll(/!\[[^\]]*\]\(<?([^)\s>]+)/g),...body.matchAll(/<img[^>]+src="([^"]+)"/gi)].map(m=>{try{return decodeURIComponent(m[1]).replace(/^\.?\//,'')}catch{return ''}}).filter(x=>x&&!/^[a-z]+:/i.test(x));
+ return {intro:cut(plain(intro.replace(/\n/g,' ')),400),points,pictures}
+}
+const SMALL=/download|windows may show|run anyway|unzip|protected your pc|^full changelog/i;
+export function parseChangelog(raw){
+ const out=[];
+ for(const part of raw.replaceAll('\r','').split(/^#{1,3} /m)){
+  const [head,...rest]=part.split('\n'),name=plain(head).replace(/[[\]]/g,''),version=isVersion(name)?'Version '+name.replace(/^(version |v)/i,''):/^\d{4}-\d\d/.test(name)?name:'';
+  let once=version;for(const b of bullets(rest.length?rest.join('\n'):part))if(!SMALL.test(b)&&out.length<6){out.push(point(b,once));once=''}
+ }
+ return out.filter(x=>x[0])
+}
+export const parseRoadmap=raw=>[...raw.matchAll(/^[-*] \[([ x])\] (.+)/gim)].slice(0,12).map(m=>({title:cut(plain(m[2]),90),can:'',done:m[1]!==' '})).filter(x=>x.title);
 const changeName=x=>plain(x.split('\n')[0]).replace(/^(feat|fix|chore|docs|refactor|style|perf|test|build|ci)(\([^)]*\))?!?:\s*/i,'').replace(/^./,c=>c.toUpperCase());
 export const day=(when,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(when));
 
@@ -128,41 +158,77 @@ async function readPcs(projects,old={},get,owner){
  }catch(e){return {...old,problem:e.message}}
 }
 
-export function reader(token,request=fetch){
+// GitHub doesn't count a question whose answer is still the same, so the last answers stay here.
+export function reader(token,request=fetch,known=new Map()){
  return async(path,kind='json')=>{
   if(!token)throw Error('setup');
-  let r;
+  const old=kind!=='file'&&known.get(kind+path);let r;
   try{r=await request('https://api.github.com'+path,{method:'GET',redirect:kind==='file'||kind==='text'?'error':'follow',signal:AbortSignal.timeout(12000),
-   headers:{Authorization:'Bearer '+token,Accept:kind==='json'||kind==='page'?'application/vnd.github+json':'application/vnd.github.raw','User-Agent':'progress-page'}})}
+   headers:{Authorization:'Bearer '+token,Accept:kind==='json'||kind==='page'?'application/vnd.github+json':'application/vnd.github.raw','User-Agent':'progress-page',...(old&&{'If-None-Match':old.tag})}})}
   catch{throw Error('network')}
+  if(old&&r.status===304){known.delete(kind+path);known.set(kind+path,old);return structuredClone(old.data)}
   if(!r.ok)throw Error(r.status===404?'missing':r.status===429||r.headers?.get('x-ratelimit-remaining')==='0'?'busy':[401,403].includes(r.status)?'access':'network');
-  if(kind==='page')return {list:await r.json(),next:r.headers?.get('link')?.match(/<https:\/\/api\.github\.com([^>]+)>;\s*rel="next"/)?.[1]};
-  return kind==='json'?r.json():kind==='text'?r.text():Buffer.from(await r.arrayBuffer())
+  if(kind==='file')return Buffer.from(await r.arrayBuffer());
+  const data=kind==='page'?{list:await r.json(),next:r.headers?.get('link')?.match(/<https:\/\/api\.github\.com([^>]+)>;\s*rel="next"/)?.[1]}:kind==='json'?await r.json():await r.text(),tag=r.headers?.get('etag');
+  // A question with a time in it never comes back the same, and the list of all files is big.
+  if(tag&&!/[?&]since=|\/git\/trees\//.test(path)){known.set(kind+path,{tag,data});if(known.size>1500)known.delete(known.keys().next().value);return structuredClone(data)}
+  return data
  }
 }
+// What a picture really is, by its first bytes. A drawing in text (SVG) only counts as an icon.
+export const kindOf=(b,icon)=>b[0]===0xff&&b[1]===0xd8?'jpg':b.subarray(0,4).toString('hex')==='89504e47'?'png':b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP'?'webp':icon&&b.subarray(0,4).toString('hex')==='00000100'?'ico':icon&&/<svg[\s>]/.test(b.subarray(0,2000).toString())?'svg':undefined;
+// The best pictures among all files of a project: what its README shows, then screenshots by their name. Never test files or game textures.
+const AWAY=/(^|\/)(\.[^/]+|tests?|__tests__|fixtures?|node_modules|vendor|content|textures?|sprites?|third.?party|starter|dist|build)\//i,MAX=3e6;
+const nice=x=>(/showcase|screen|hero|preview|\bog\b|cover|banner|home|today/i.test(x)?2:0)-(/phone|mobile|before|small|thumb/i.test(x)?1:0);
+export function findPictures(files,readme=[]){
+ const good=files.filter(f=>/\.(png|jpe?g|webp)$/i.test(f.path)&&f.size>12000&&f.size<MAX&&!AWAY.test(f.path)&&!/icon|logo|favicon|badge|tile|square|splash|\bsign\b/i.test(f.path));
+ const value=f=>readme.includes(f.path)?9:/showcase|screen|hero|preview|\bog\b|cover|banner|\bshots?\b|panels|demo|desktop-|phone-/i.test(f.path)?3+nice(f.path):0;
+ return good.map(f=>[value(f),f]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]||a[1].path.localeCompare(b[1].path)).slice(0,6).map(x=>x[1])
+}
+export function findIcon(files){
+ const value=f=>{const x=f.path.toLowerCase(),n=x.split('/').at(-1);if(AWAY.test(f.path)||f.size>6e5||!/\.(png|svg|ico)$/.test(n)||!/icon|logo|favicon|^app\.ico$/.test(n)||/maskable|dark|light|header|menu/.test(n))return 0;
+  return (/icon-?512|512x512/.test(n)?9:/apple-touch|icon-?192|128x128@2x/.test(n)?8:/^icon\.png$/.test(n)&&f.size>2000?8:n==='icon.svg'?7:/\.svg$/.test(n)?6:/\.png$/.test(n)&&f.size>2000?5:/\.ico$/.test(n)?3:0)-x.split('/').length/10};
+ return files.map(f=>[value(f),f]).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0])[0]?.[1]
+}
+// The picture a website shows when somebody shares its link. No key goes along, and only to a normal https address.
+export async function sharePicture(home,request=fetch){
+ const ok=u=>{try{const x=new URL(u);return x.protocol==='https:'&&!x.port&&/\.[a-z]{2,}$/i.test(x.hostname)&&!/\.(local|internal|home|lan)$/i.test(x.hostname)?x.href:null}catch{return null}};
+ const load=async u=>{const at=ok(u),r=at&&await request(at,{redirect:'follow',signal:AbortSignal.timeout(9000)});return r?.ok&&(!r.url||ok(r.url))?r:null};
+ try{
+  const page=await load(home);if(!page||!/html/.test(page.headers.get('content-type')||''))return;
+  const tag=(await page.text()).slice(0,4e5).match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*>/i)?.[0],at=tag?.match(/content=["']([^"']+)/i)?.[1];
+  const r=at&&await load(new URL(at.replaceAll('&amp;','&'),page.url||home).href),data=r&&Buffer.from(await r.arrayBuffer());
+  if(data&&data.length<MAX&&kindOf(data))return data
+ }catch{}
+}
 // What a saved copy holds. A copy from before gets read in full once: what identifies a finished change has become stricter since.
-export const MADE=4;
+export const MADE=6;
 // One project. What can't be read keeps its last good copy, and says why.
-export async function readProject(p,old={},get,{zone,owner,savePicture}){
+export async function readProject(p,old={},get,{zone,owner,savePicture,request}){
  const base=`/repos/${p.repo?.includes('/')?p.repo:owner+'/'+p.repo}`,now={...old,problems:{}};
  if(!p.repo)return {...now,ok:false,problems:{repo:'none'}};
  let repo;
  try{repo=await get(base)}catch(e){return {...now,ok:false,problems:{repo:e.message}}}
- now.ok=true;now.saved=repo.pushed_at;now.read=new Date().toISOString();
+ now.ok=true;now.saved=repo.pushed_at;now.read=new Date().toISOString();now.home=/^https:\/\/[^\s"<>]+$/.test(repo.homepage||'')?repo.homepage:'';
+ // With a board, the board tells what is going on. What is expected to have one and doesn't is read again as a project without.
+ const teamed=!!(old.board||p.board&&!old.todo);now.team=teamed;
  const from=day(Date.now()-40*864e5,zone),people=Object.fromEntries(Object.entries(old.people||{}).map(([k,v])=>[k,new Set(v)])),add=(who,t)=>(people[who]??=new Set()).add(day(t,zone));
  const part=async(name,fn)=>{try{now[name]=await fn()}catch(e){if(e.message==='missing'){delete now[name]}else now.problems[name]=e.message}};
  const jobs=[];
- if(p.board)jobs.push(part('board',async()=>{
-  const isBoard=x=>x&&!x.pull_request&&x.state==='open'&&x.title?.startsWith('BOARD |');let issue;
+ // Every project may have a board. One that had it and lost it says so, one that never had it shows what GitHub knows instead: its open issues.
+ jobs.push(part('board',async()=>{
+  const isBoard=x=>x&&!x.pull_request&&x.state==='open'&&x.title?.startsWith('BOARD |'),open=[];let issue;
   if(Number.isSafeInteger(old.board?.issue))try{const x=await get(`${base}/issues/${old.board.issue}`);if(isBoard(x))issue=x}catch(e){if(e.message!=='missing')throw e}
-  for(let page=1;!issue&&page<=10;page++){const x=await get(`${base}/issues?state=open&per_page=100&page=${page}`);issue=x.find(isBoard);if(x.length<100)break}
-  if(!issue)throw Error('board');
+  for(let page=1;!issue&&page<=10;page++){const x=await get(`${base}/issues?state=open&per_page=100&page=${page}`);issue=x.find(isBoard);open.push(...x);if(x.length<100)break}
+  delete now.todo;
+  if(!issue){if(old.board)throw Error('board');now.todo=open.filter(x=>!x.pull_request&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).slice(0,60).map(x=>({title:changeName(x.title),issue:x.number,busy:!!x.assignees?.length||(x.labels||[]).some(l=>/progress|doing|building/i.test(l.name||l))}));throw Error('missing')}
   return {...parseBoard(issue.body||''),issue:issue.number,updated:issue.updated_at}
  }));
  // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows. Closing one saves nothing to Git, so look every
  // time, at everything since the last look. All the older ones come once, the oldest first, ten pages at a time: "back" is the page to go on with, 0 when
  // it's done. That order never changes, and the last page is read twice, so none is missed when one is opened again meanwhile.
- if(p.board)jobs.push(part('closed',async()=>{
+ // A project without a board gets this look twice an hour.
+ if(teamed||repo.has_issues!==false&&Date.now()-Date.parse(old.looked||0)>18e5)jobs.push(part('closed',async()=>{
   const begun=new Date(Date.now()-3e5).toISOString(),list=[];let back=old.back??1;
   const pages=async(how,from,most)=>{let page=from;for(;page<from+most;page++){const x=await get(`${base}/issues?state=closed&${how}&per_page=100&page=${page}`);list.push(...x);if(x.length<100)return 0}return page-1};
   if(old.looked&&await pages('sort=updated&direction=desc&since='+old.looked,1,20))back=1;
@@ -171,21 +237,48 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
   return list.filter(x=>!x.pull_request&&x.state_reason==='completed'&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>[jobName(x.title.replace(/^\d{3}[A-Z]?\s*[|:]\s*/,'')),day(x.closed_at,zone),x.number])
  }));
  // Finished and waiting for a look. Drafts are still being worked on.
- jobs.push(part('pulls',async()=>(await get(`${base}/pulls?state=open&per_page=50`)).filter(x=>!x.draft).map(x=>({number:x.number,title:changeName(x.title),since:x.created_at,who:x.user?.login,refs:refs(x.title,x.body)}))));
+ jobs.push(part('pulls',async()=>{
+  const all=(await get(`${base}/pulls?state=open&per_page=50`)).map(x=>({number:x.number,title:changeName(x.title),since:x.created_at,who:x.user?.login,refs:refs(x.title,x.body),draft:!!x.draft}));
+  now.drafts=all.filter(x=>x.draft);return all.filter(x=>!x.draft).map(({draft,...x})=>x)
+ }));
  // The rest only changes when something is saved to GitHub.
- if(old.saved!==repo.pushed_at||!old.complete||old.made!==MADE){
-  if(p.board){
-   jobs.push(part('milestones',async()=>parseMilestones(await get(`${base}/contents/docs/milestones.md`,'text'))));
-   jobs.push(part('news',async()=>parseNews(await get(`${base}/contents/Launcher/whats-new.txt`,'text'))));
-  }
+ if(old.saved!==repo.pushed_at||!old.complete||old.made!==MADE||old.team!==teamed){
+  // All files, only when something needs to be looked for. Also when there are too many for one answer: then it's the first part of them.
+  let list;const files=()=>list??=get(`${base}/git/trees/${encodeURIComponent(repo.default_branch||'main')}?recursive=1`).then(x=>(x.tree||[]).filter(f=>f.type==='blob'));
+  const text=path=>get(`${base}/contents/${path.split('/').map(encodeURIComponent).join('/')}`,'text'),maybe=x=>x.catch(e=>{if(e.message==='missing')return undefined;throw e});
+  const named=async re=>(await files()).filter(f=>re.test(f.path)&&!AWAY.test(f.path)&&f.size<4e5).sort((a,b)=>a.path.length-b.path.length)[0]?.path;
+  const readme=maybe(get(`${base}/readme`,'text')).then(x=>x===undefined?undefined:parseReadme(x));readme.catch(()=>{});
+  jobs.push(part('about',async()=>{const x=await readme;return {line:plain(repo.description||'')||x?.intro.match(/^.+?[.!?](?= |$)/)?.[0]||x?.intro||'',intro:x?.intro||'',points:x?.points||[]}}));
+  // How the owner set the team in this game, for the Team settings page.
+  jobs.push(part('setup',async()=>{
+   const about=await maybe(text('.team/manifest.json'));let version='';try{version=JSON.parse(about).version}catch{}if(!/^\d+\.\d+\.\d+$/.test(version||''))return undefined;
+   const page=await maybe(text('.team/my-team.md')),app=/"app_files"/.test(about);if(app)return undefined;
+   return {version,...(page===undefined?{old:true}:{team:Object.fromEntries(rows(page).filter(r=>r[1]&&r.length>2).map(r=>[r[0],r[1].replace(/[*`]/g,'').slice(0,200)]))})}
+  }));
+  // The plan: the team's own page, else GitHub's milestones, else the ticked list of a roadmap.
+  jobs.push(part('milestones',async()=>{
+   const own=await maybe(text('docs/milestones.md'));if(own!==undefined)return parseMilestones(own);
+   const all=await maybe(get(`${base}/milestones?state=all&sort=due_on&direction=asc&per_page=20`))||[];
+   if(all.length)return all.sort((a,b)=>a.number-b.number).map(x=>({title:plain(x.title),can:plain(x.description||''),done:x.state==='closed'}));
+   const road=!teamed&&await named(/^(docs\/)?roadmap\.md$/i);return road?parseRoadmap(await text(road)):[]
+  }));
+  jobs.push(part('news',async()=>{
+   const own=await maybe(text('Launcher/whats-new.txt'));if(own!==undefined)return parseNews(own);if(teamed)return [];
+   const log=await named(/^(docs\/)?(changelog|changes|whats-new)\.(md|txt)$/i),said=log?parseChangelog(await text(log)):[];if(said.length)return said;
+   return (await get(`${base}/releases?per_page=5`)).filter(x=>!x.draft).slice(0,3).flatMap(x=>parseChangelog(`## ${x.tag_name}\n${(x.body||'').replace(/^\*\*what['’]s new:?\*\*:?\s*/gim,'- ')}`)).slice(0,6)
+  }));
   jobs.push(part('changes',async()=>{
    // Newest first, over a few pages when most of them were closed without a merge. A repo without merges shows its commits. A number in
    // a commit's text can be any issue, so it's never taken for the pull request it came from: that one stays unknown.
-   const pulls=[];for(let page=1;page<=5&&pulls.length<12;page++){const x=await get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=50&page=${page}`);pulls.push(...x.filter(x=>x.merged_at).map(x=>[changeName(x.title),x.merged_at,x.number,refs(x.title,x.body)]));if(x.length<50)break}
-   const list=pulls.length?pulls:(await get(`${base}/commits?per_page=6`)).filter(x=>x.parents.length<2).map(x=>{const [head,...rest]=x.commit.message.split('\n');return [changeName(head),x.commit.committer.date,null,refs(head,rest.join('\n'))]});
+   const pulls=[];// A project without a board gets all of them once: they are its finished work.
+   const all=!teamed&&(old.made!==MADE||old.team!==teamed||!old.history?.length);
+   for(let page=1;page<=(all?20:5)&&(all||pulls.length<12);page++){const x=await get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=50&page=${page}`);pulls.push(...x.filter(x=>x.merged_at).map(x=>[changeName(x.title),x.merged_at,x.number,refs(x.title,x.body)]));if(x.length<50)break}
+   const commits=pulls.length&&(teamed||pulls.length>11)?[]:(await get(`${base}/commits?per_page=${teamed?6:100}`)).filter(x=>x.parents.length<2&&!/^Merge /.test(x.commit.message)).map(x=>{const [head,...rest]=x.commit.message.split('\n');return [changeName(head),x.commit.committer.date,null,refs(head,rest.join('\n'))]}).filter(x=>x[0]);
+   const list=pulls.length&&teamed?pulls:[...pulls,...commits.filter(x=>!pulls.some(y=>word(y[0])===word(x[0])))];
+   if(!teamed)now.past=list.map(([t,d,...x])=>[t,day(d,zone),...x]);
    now.made=MADE;return list.sort((a,b)=>b[1].localeCompare(a[1])).slice(0,12)
   }));
-  jobs.push(part('release',async()=>{const x=(await get(`${base}/releases?per_page=5`)).find(x=>!x.draft&&x.published_at);return x?{name:plain(x.name||x.tag_name),when:x.published_at}:undefined}));
+  jobs.push(part('releases',async()=>(await get(`${base}/releases?per_page=5`)).filter(x=>!x.draft&&x.published_at).map(x=>({name:plain(x.name||x.tag_name),tag:plain(x.tag_name),when:x.published_at}))));
   // Who saved something, on which day, on any branch. Only what came after the last reading.
   jobs.push(part('activity',async()=>{
    const stop=old.activity||new Date(Date.now()-15*864e5).toISOString();let next=`${base}/activity?time_period=month&per_page=100`,newest=stop;
@@ -196,12 +289,21 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
    }
    return newest
   }));
-  if(savePicture)jobs.push(part('pictures',async()=>{
-   const files=(await get(`${base}/contents/docs/showcase`)).filter(x=>x.type==='file'&&/^[1-3]\.jpg$/.test(x.name)&&x.size<1500000).sort((a,b)=>a.name.localeCompare(b.name));
-   const out=[];
-   for(const f of files){const name=`${p.id}-${f.sha.slice(0,12)}.jpg`;if(!(old.pictures||[]).includes(name)){const data=await get(`${base}/contents/docs/showcase/${f.name}`,'file');if(data[0]!==0xff||data[1]!==0xd8)continue;savePicture(name,data)}out.push(name)}
-   return out
-  }));
+  if(savePicture){
+   const keep=async(f,old,icon)=>{
+    const was=(old||[]).find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`));if(was)return was;
+    const data=await get(`${base}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}`,'file'),kind=kindOf(data,icon);if(!kind)return;
+    const name=`${p.id}-${f.sha.slice(0,12)}.${kind}`;savePicture(name,data);return name};
+   jobs.push(part('pictures',async()=>{
+    // The project's own showcase, else what looks like a screenshot, else what its website shows.
+    let list=(await maybe(get(`${base}/contents/docs/showcase`))||[]).filter(x=>x.type==='file'&&/^\d\.(jpe?g|png|webp)$/.test(x.name)&&x.size<MAX).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,6).map(x=>({...x,path:'docs/showcase/'+x.name}));
+    if(!list.length&&!teamed)list=findPictures(await files(),(await readme.catch(()=>{}))?.pictures);
+    const out=[];for(const f of list){const x=await keep(f,old.pictures);if(x)out.push(x)}
+    if(!out.length&&now.home){const data=await sharePicture(now.home,request);if(data){const name=`${p.id}-${createHash('sha256').update(data).digest('hex').slice(0,12)}.${kindOf(data)}`;savePicture(name,data);out.push(name)}else out.push(...(old.pictures||[]).slice(0,1))}
+    return out
+   }));
+   if(!teamed)jobs.push(part('icon',async()=>{const f=findIcon(await files());return f&&keep(f,[old.icon].filter(Boolean),true)}));
+  }
  }
  await Promise.all(jobs);
  if(now.problems.activity&&repo.pushed_at)add(owner,repo.pushed_at);
@@ -213,10 +315,12 @@ export async function readProject(p,old={},get,{zone,owner,savePicture}){
  now.quiet=[...new Set([...(old.quiet||[]),...[old.board,now.board].flatMap(b=>[...(b?.quiet||[]),...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.issue),...(b?.done||[]).filter(x=>MARK.test(x[0])).map(x=>x[2])]),...[...(now.closed||[]),...(old.history||[]),...(now.changes||[]),...(now.pulls||[]).map(x=>[x.title,'',x.number])].filter(x=>MARK.test(x[0])).map(x=>x[2])].filter(Boolean))].slice(-2000);
  // Without a number it's known by its name, with or without the mark.
  const bare=t=>word(String(t).replace(MARK,'')),names=new Set([...[old.board,now.board].flatMap(b=>[...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.title),...(b?.done||[]).map(x=>x[0]).filter(t=>MARK.test(t))]),...[...(now.closed||[]),...(old.history||[])].map(x=>x[0]).filter(t=>MARK.test(t))].map(bare).filter(Boolean));
- const quiet=new Set(now.quiet),mark=([t,d,n])=>[withMark(t,quiet.has(n)||names.has(bare(t))),d,...(n?[n]:[])];
- now.history=[...(now.board?.done||[]).map(([t,d,n])=>[t,iso(d),...(n?[n]:[])]),...(now.closed||[]),...(old.history||[])].map(mark).filter(([t,d])=>t&&!past.has(bare(t))&&past.add(bare(t))).sort((a,b)=>String(b[1]).localeCompare(String(a[1]))).slice(0,5000);delete now.closed;
+ const quiet=new Set(now.quiet),mark=([t,d,n,r])=>[withMark(t,[n,...(r||[])].some(x=>quiet.has(x))||names.has(bare(t))),d,...(r?[n,r]:n?[n]:[])];
+ now.history=[...(now.board?.done||[]).map(([t,d,n])=>[t,iso(d),...(n?[n]:[])]),...(now.closed||[]),...(now.past||[]),...(old.history||[])].map(mark).filter(([t,d])=>t&&!past.has(bare(t))&&past.add(bare(t))).sort((a,b)=>String(b[1]).localeCompare(String(a[1]))).slice(0,5000);delete now.closed;delete now.past;
  const about=(t,all)=>withMark(t,all.some(n=>quiet.has(n))||names.has(bare(t)));
  if(now.pulls)now.pulls=now.pulls.map(x=>({...x,title:about(x.title,[x.number,...(x.refs||[])])}));
+ if(now.drafts)now.drafts=now.drafts.map(x=>({...x,title:about(x.title,[x.number,...x.refs])}));
+ if(now.todo)now.todo=now.todo.map(x=>({...x,title:about(x.title,[x.issue])}));
  if(now.changes)now.changes=now.changes.map(([t,d,n,r])=>[about(t,[n,...(r||[])]),d,n,r||[]]);
  // How long a question waits: the day this page first saw it.
  const was=new Map((old.board?.asks||[]).map(a=>[a.title,a.since]));now.board?.asks.forEach(a=>{a.since??=was.get(a.title)||new Date().toISOString()});
@@ -230,13 +334,30 @@ export async function works(token,projects,data,request=fetch){
  if(projects.some(p=>p.repo))return Object.values(data.projects).some(x=>x.ok);
  return reader(token,request)('/user').then(x=>!!x.login,()=>false)
 }
+// Pictures from one place for many projects, like the folder of the owner's website: "kit-list-home.webp" belongs to the project kit-list.
+async function readGallery(gallery,projects,out,feed,get,{owner,savePicture}){
+ if(!gallery?.repo||!savePicture)return;
+ const base=`/repos/${gallery.repo.includes('/')?gallery.repo:owner+'/'+gallery.repo}/contents/${gallery.folder||'images'}`;
+ let files;try{files=(await get(base)).filter(x=>x.type==='file'&&x.size<MAX&&/\.(jpe?g|png|webp)$/i.test(x.name))}catch{return}
+ for(const p of projects){
+  const start=(p.look||p.repo||'').split('/').at(-1).toLowerCase(),was=feed.projects?.[p.id]?.gallery||[],list=[];if(!start||!out[p.id])continue;
+  for(const f of files.filter(f=>f.name.toLowerCase().startsWith(start+'-')).sort((a,b)=>nice(b.name)-nice(a.name)||a.name.localeCompare(b.name)).slice(0,6)){
+   const old=was.find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`));if(old){list.push(old);continue}
+   try{const data=await get(`${base}/${encodeURIComponent(f.name)}`,'file'),kind=kindOf(data);if(kind){const name=`${p.id}-${f.sha.slice(0,12)}.${kind}`;savePicture(name,data);list.push(name)}}catch{}
+  }
+  out[p.id].gallery=list
+ }
+}
+const known=new Map();
 export async function readAll(projects,feed,token,options,request=fetch){
- const get=reader(token,request),out={};let owner=options.owner||feed.owner;
+ const get=reader(token,request,options.known||known),out={};let owner=options.owner||feed.owner;
  if(!owner)try{owner=(await get('/user')).login}catch{}
- options={...options,owner};
+ options={...options,owner,request};
  await Promise.all(projects.map(async p=>{out[p.id]=await readProject(p,feed.projects?.[p.id],get,options)}));
+ await readGallery(options.gallery,projects,out,feed,get,options);
  const pcs=await readPcs(projects,feed.pcs,get,owner);
- let others=feed.others||[];
- try{others=(await get('/user/repos?affiliation=owner&sort=pushed&per_page=100')).filter(x=>!x.archived&&!x.fork).map(x=>x.name).slice(0,100)}catch{}
- return {checked:new Date().toISOString(),owner,projects:out,others,pcs}
+ let others=feed.others||[],found=[];
+ try{const all=(await get('/user/repos?affiliation=owner&sort=pushed&per_page=100')).filter(x=>!x.archived&&!x.fork);others=all.map(x=>x.name);
+  found=all.map(x=>({repo:x.name,line:cut(plain(x.description||''),140),saved:x.pushed_at,game:/^(GDScript|ShaderLab|HLSL)$/.test(x.language||'')||(x.topics||[]).some(t=>/game/.test(t))}))}catch{}
+ return {checked:new Date().toISOString(),owner,projects:out,others,found,pcs}
 }

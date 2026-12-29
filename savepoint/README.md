@@ -4,36 +4,45 @@ One page over all your games, apps and websites. It looks like a game's load scr
 
 - **Waiting on you:** every open question from every board, with answers to tap. One button copies them and opens that Lead's chat.
 - **Two ways in, on every question, job and pull request:** T3 Code opens the chat that is on it, GitHub opens its page.
-- **Each game:** milestones, what's new to try, pictures, and the workbench: being built, to check, parked, and everything done so far.
+- **Every game, app and website gets the same full page:** milestones or versions, what's new, what it does, pictures, and the workbench: being built, to check, on the list, and everything done so far. With a team board it comes from there, without one from the README, changelog, releases, issues and pull requests on GitHub.
+- **It fills itself:** pictures come from the project (README, `docs/showcase`, screenshots), then from its website. New GitHub projects can show up by themselves. "Edit this page" lets you pick, add or hide pictures, and a page with gaps has a message for its own AI that fills them.
+- **Team settings:** tap how your AI team works in each game, and see how it's set now.
 - **Presenting view:** your storyboard, scene list or any other page from your notes, one slide at a time or as a whole. It's off on stream.
 - **Finished in the last 7 days**, and **days built**, by project or by person.
 - **Go on stream:** the same page, safe to show. Hidden projects, lines and words never reach that browser, and neither do your notes, links and typed answers.
 - **Cheat sheet:** game words with moving examples, GitHub in plain language, and what to say to the team.
 
-## On this PC
-Needs Node 24 or newer, nothing else. Works on Windows, Mac and Linux.
+## On your PC, like any other program
+Needs [Node](https://nodejs.org) 22.13 or newer, nothing else. Works on Windows, Mac and Linux.
 
-1. `node savepoint/server.mjs --local` starts it. Keep that window open.
-2. Open http://127.0.0.1:48172, then Settings.
-3. Connect a GitHub key there. The page lists the clicks. The key can only read, and stays in `savepoint/data`.
-4. Add your projects.
+1. Windows: double-click `Install Save Point`. Mac and Linux: `node savepoint/desktop.mjs --install`. It's on your desktop or among your programs now, opens in a window of its own, and starts with the computer without a window.
+2. Open Settings there and connect a GitHub key. The page lists the clicks. The key can only read, and stays in `savepoint/data`.
+3. Add your projects, or switch on "New GitHub projects".
 
-Only want the cheat sheet? Open `savepoint/cheat-sheet.html`. It works without anything else.
+Rather start it by hand? `node savepoint/server.mjs --local`, then open http://127.0.0.1:48172. `node savepoint/desktop.mjs --remove` takes the icons away again. Only want the cheat sheet? Open `savepoint/cheat-sheet.html`. It works without anything else.
 
-## On a home server, for your phone and other PCs
-Copy this folder to the server and use [Tailscale](https://tailscale.com/docs/features/tailscale-serve), a private network for your own devices.
+## On your phone and every other PC
+Then it runs once, on a computer that is always on, like a home server. Copy this folder there. Two ways to reach it, both free for a few people:
 
-1. Make `data/settings.json`: `{"owner": "your Tailscale login", "url": "https://your-server.your-net.ts.net:8443", "viewers": []}`
-2. `SP_UID=$(id -u) SP_GID=$(id -g) docker compose up -d` starts it and brings it back after a restart.
-3. `sudo tailscale serve --bg --https=8443 http://127.0.0.1:48172` gives it a private address. Check first that nothing else uses 8443. Never use Funnel: that puts it on the public internet.
+**A normal web address with a sign-in (Cloudflare).** Nothing to install on the phone or the other PCs. You need a domain that Cloudflare looks after.
+1. In Cloudflare, open Zero Trust. Make a tunnel on the server that leads `save.your-domain.com` to `http://127.0.0.1:48172`. Before that address goes live, make an Access application for it that lets in only your e-mail address.
+2. Make `data/settings.json`: `{"owner": "you@example.com", "url": "https://save.your-domain.com", "access": {"team": "your-team", "aud": "the application's AUD tag"}, "viewers": []}`. `team` is the part before `.cloudflareaccess.com`.
+3. `SP_UID=$(id -u) SP_GID=$(id -g) docker compose up -d` starts it and brings it back after a restart.
+4. Open the address on the phone, sign in, and pick "Add to Home screen". On a PC, press "Get the app".
 
-**Somebody you build with:** put their Tailscale login in `viewers` and restart. They see the stream page with days built by person, and can't change anything.
+Save Point checks Cloudflare's signature on every request itself, so a mistake in the tunnel alone doesn't open it.
+
+**A private network ([Tailscale](https://tailscale.com/docs/features/tailscale-serve)).** Every device needs its app, switched on. No domain needed.
+1. Make `data/settings.json`: `{"owner": "your Tailscale login", "url": "https://your-server.your-net.ts.net:8443", "viewers": []}` and start it as in step 3 above.
+2. `sudo tailscale serve --bg --https=8443 http://127.0.0.1:48172` gives it a private address. Check first that nothing else uses 8443. Never use Funnel: that puts it on the public internet.
+
+**Somebody you build with:** put their sign-in in `viewers` (and in the Access application) and restart. They see the stream page with days built by person, and can't change anything.
 
 ## Show your storyboard and notes
 Works with a folder of Markdown pages and Excalidraw boards, like Drift or Obsidian keep.
 
 1. Tell it where the folder is: put `SAVEPOINT_NOTES=/path/to/notes` before the start command (on Windows, `set SAVEPOINT_NOTES=C:\path\to\notes` on a line of its own first), or `SP_NOTES=/path/to/notes` with Docker. It only reads there, and only the pages you link.
-2. In Settings, press Links next to a project and add the page: `Storyboard | drift://open?page=Notes/My Game/Storyboard.md`. In Drift, right-click the page and pick Copy link. In Obsidian, use Copy Obsidian URL.
+2. Open the project, press Edit this page and add the page under Links: `Storyboard | drift://open?page=Notes/My Game/Storyboard.md`. In Drift, right-click the page and pick Copy link. In Obsidian, use Copy Obsidian URL.
 
 A frame on a board is one slide. A page is cut at `---` lines, or else at its headings. Without the folder the same button opens the notes app.
 
@@ -41,7 +50,7 @@ A frame on a board is one slide. A page is cut at `---` lines, or else at its he
 Settings starts with every PC on your list: working, ready, yours or offline, what it's doing and what it can do. The list comes from the team (`team/shared/pcs.md`): say "add this PC to my list" in a chat on each one. The buttons copy the right words and open the right chat, because this page can only read. Viewers never see it.
 
 ## Good to know
-- Your own things live in `data/`, `art/` and `snapshot.json`. Git ignores them. Never put them in a public repo.
+- Your own things live in `data/`, `art/` and `snapshot.json`. Git ignores them. Never put them in a public repo. In `snapshot.json` you can also set `"gallery": {"repo": "your-website", "folder": "images"}` for pictures that live in one place (`<project>-1.webp`), and `"skip": ["repo"]` for GitHub projects that should never show up.
 - A line shows on stream unless you hid it, used one of your secret words, or it says `(spoiler)` or `(private)` on the board. Look at Settings once before the first stream. A project with a secret word in its name stays off too. What's in a picture isn't checked, but viewers only get pictures of projects that are on stream.
-- Update: stop it, copy `data/` somewhere safe, replace the other files, start it.
+- Update: copy `data/` somewhere safe and replace the other files. A copy started as a program or with Docker notices and starts again by itself.
 - `node savepoint/test.mjs` checks it with made-up boards.

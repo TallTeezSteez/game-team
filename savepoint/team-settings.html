@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#14151b">
 <title>Team settings</title>
-<!-- Works by itself: double-click it. Nothing is saved or sent. It only writes the message you paste to your AI. The choices are the ones in team/shared/my-team.md, a test compares them. -->
+<!-- Works by itself: double-click it. Nothing is sent. It only writes the message you paste to your AI. The choices are the ones in team/shared/my-team.md, a test compares them. -->
 <style>
 :root{color-scheme:dark;--bg:#101116;--sheet:#191b22;--up:#22242e;--line:#30323d;--ink:#fafaff;--dim:#b7bac9;--accent:#bca5ff;--good:#76dfba;--warm:#ffcf8e;font:16px/1.5 "Segoe UI Variable","Segoe UI",Inter,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);padding-bottom:150px}[hidden]{display:none!important}
@@ -17,32 +17,55 @@ section{margin-top:46px}section>p{color:var(--dim);margin-top:4px;max-width:66ch
 .q{border-top:1px solid var(--line);padding:22px 0;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:12px 34px}.q:first-of-type{margin-top:16px}
 .q h3{font-size:18px;line-height:1.3;font-weight:640;margin:0}.q h3+p{color:var(--dim);font-size:15px;margin-top:4px}
 .pick button{display:flex;flex-direction:column;justify-content:flex-start}.pick.four{grid-template-columns:1fr 1fr!important}.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-content:start}
+.pick button:after{content:"";position:absolute;top:14px;inset-inline-end:14px;width:20px;height:20px;border-radius:50%;border:2px solid #565a6a}.pick.many button:after{border-radius:6px}.pick [aria-pressed=true]:after{border-color:var(--accent);background:var(--accent);box-shadow:inset 0 0 0 4px #2b2640}.pick button{position:relative;padding-inline-end:44px}
+.pick+input{margin-top:10px}.pick i{font-style:normal;color:var(--warm);font-weight:600;font-size:13.5px;margin-inline-start:7px;white-space:nowrap}
+.hint{color:var(--warm)!important;font-size:15px;margin-top:10px!important}.side{display:grid;gap:8px;align-content:start}
+nav{position:sticky;top:0;z-index:4;background:#101116f2;margin-top:26px;border-bottom:1px solid var(--line)}nav div{max-width:1120px;margin:0 auto;padding:8px clamp(16px,4vw,40px);display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}nav a{flex:none;white-space:nowrap;text-decoration:none;color:var(--dim);padding:8px 14px;border-radius:9px;font-weight:600;font-size:15px}nav a:hover{background:var(--up);color:var(--ink)}section{scroll-margin-top:70px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.chips button{border:1.5px solid var(--line);background:var(--sheet);border-radius:11px;padding:9px 16px;font-weight:600}.chips button:hover{background:var(--up)}
+details>summary{cursor:pointer;font-size:24px;letter-spacing:-.02em;font-weight:680;padding:8px 0}
+.num{display:flex;gap:10px;align-items:center;margin-top:10px;color:var(--dim);font-size:15px}.num input{width:96px}
 .pick em{font-style:normal;color:var(--good);font-weight:600;font-size:13.5px;margin-inline-start:7px;white-space:nowrap}
 input{align-self:start}input,textarea{width:100%;min-height:48px;border-radius:10px;border:1px solid #4a4d5b;background:#121319;padding:10px 12px;font-size:16px}
 table{border-collapse:collapse;width:100%;margin-top:14px}td,th{border-top:1px solid var(--line);padding:11px 14px 11px 0;text-align:start;vertical-align:top;font-weight:400}th{font-weight:640;width:30%}td:last-child{color:var(--dim);width:26%}
 .bar{position:fixed;inset:auto 0 0;background:#1c1a29;border-top:1px solid #6f5bb0;padding:14px max(16px,calc((100vw - 1040px)/2)) max(14px,env(safe-area-inset-bottom));display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
 .bar p{flex:1 1 300px}.bar button{min-height:50px;border-radius:12px;padding:4px 22px;font-weight:660;border:1px solid #3a3d49;background:var(--up)}.bar .main{background:var(--accent);border-color:var(--accent);color:#1b1230}
 #text{margin-top:16px;min-height:330px;line-height:1.5;font-size:15px;resize:vertical}
-@media(max-width:760px){.q{grid-template-columns:minmax(0,1fr)}.which{grid-template-columns:1fr}.pick,.pick.four{grid-template-columns:1fr!important}.bar button{flex:1 1 auto}th,td{display:block;width:auto!important;border:0;padding:0 0 4px}tr{display:block;border-top:1px solid var(--line);padding:11px 0}}
+@media(max-width:760px){.q{grid-template-columns:minmax(0,1fr)}.which{grid-template-columns:1fr}.pick,.pick.four{grid-template-columns:1fr!important}.pick.short{grid-template-columns:1fr 1fr!important}.pick.short button{padding:12px 40px 12px 12px}.pick.short b{font-size:15px}.bar button{flex:1 1 auto}th,td{display:block;width:auto!important;border:0;padding:0 0 4px}tr{display:block;border-top:1px solid var(--line);padding:11px 0}}
 </style></head><body>
 <header><h1>How should your AI team work?</h1>
 <p class="lead">Tap what you want. Then copy the message at the bottom and paste it to your AI. It does the rest.</p>
 <div class="which" id="which" role="group" aria-label="What do you want to do?">
 <button data-mode="new"><b>Set me up</b><span>I'm new here, or this is a new PC.</span></button>
 <button data-mode="change"><b>Change my settings</b><span>The team is in my game already. Only what you tap changes.</span></button></div></header>
+<nav aria-label="Parts of this page"><div id="jump"></div></nav>
 <main id="main"></main>
 <div class="bar"><p id="said" role="status"></p><button id="undo">Start over</button><button class="main" id="copy">Copy the message</button></div>
 <script>
 "use strict";
 const REPO="https://github.com/TallTeezSteez/game-team";
-// [key, question, why, [[value, name, what it means]...], text?]  The first choice is the normal one.
+// [key, question, why, [[value, name, what it means]...], more]  Single choice unless more.many. The first choice is the normal one.
+// more: many (pick as many as you like), alone (a choice that rules out the others), other (a line for something else), range (any number in it).
 const START=[
- ["pc","Which computer will you build on?","",[["Windows","Windows"],["Mac","Mac"],["Linux","Linux"]]],
+ ["pc","Which computers will you build on?","Pick every one you want to use. One is enough, and you can add more later.",[["Windows","Windows PC"],["Mac","Mac"],["Linux","Linux PC"]],{many:1}],
+ ["ai","Which AIs do you have?","Pick all of them. One is enough. With two, one checks the other's work.",[["Claude","Claude","In Claude Code. Runs the whole team."],["Codex","Codex","From ChatGPT. Runs the whole team."],["Gemini","Gemini","In Google's Antigravity or Gemini CLI."],["Cursor","Cursor"],["GitHub Copilot","GitHub Copilot"],["Grok","Grok"],["a local model","A model on my own PC","Free. For first drafts and lists."]],{many:1,other:"Another one? Type its name"}],
  ["game","Do you have a game already?","",[["No, a new one","A new game"],["Yes, it is in a folder on this PC","I have one","Nothing in it changes until you say yes."]]],
- ["engine","What will it be made with?","The engine is the program that runs your game.",[["Unreal","Unreal","Big, realistic 3D worlds. A very large download."],["Godot","Godot","Small and quick. Good for 2D and simple 3D."],["Unity","Unity","Phones, 2D and 3D."],["You pick after I told you my idea","You pick","I'll tell my AI the idea first."]]],
- ["ai","Which AI do you have?","One is enough. With two, one checks the other's work.",[["Claude","Claude"],["Codex","Codex"],["Claude and Codex","Both"]]],
- ["play","Who should be able to play it?","",[["Windows","Windows"],["Windows, Mac and Linux","All three","A Mac version needs a Mac to make it."],["Not sure yet","Not sure"]]],
- ["launcher","Want your own game launcher?","One program with all your games in it. A new game shows up by itself.",[["yes","Yes","Built on a Windows PC, for Windows."],["later","Later"]]],
+ ["engine","What will it be made with?","The engine is the program that runs your game.",[["You pick after I told you my idea","You pick","I'll tell my AI the idea first."],["Unreal","Unreal","Big, realistic 3D worlds. A very large download. The team knows this one best."],["Godot","Godot","Small and quick. Good for 2D and simple 3D."],["Unity","Unity","Phones, 2D and 3D."]],{other:"Something else? Type its name"}],
+ ["launcher","Want your own game launcher?","One program with all your games in it. A new game shows up by itself.",[["no","No","My games start on their own."],["yes","Yes","Built on a Windows PC, for Windows."],["later","Maybe later"]]],
+];
+const GAME=[
+ ["name","What's it called?","A working name is fine.",null],
+ ["idea","What do you do in it?","One or two sentences, in your own words.",null,{long:1}],
+ ["play","Which systems should it run on?","Pick as many as you want. Each one you add needs its own testing for every update.",[["Windows","Windows"],["Mac","Mac","Needs a Mac to make it."],["Linux","Linux"],["Steam Deck","Steam Deck"],["phones and tablets","Phones and tablets","Touch controls and a much lighter game."],["the web browser","Web browser","Small games only."],["not sure yet","Not sure yet"]],{many:1,alone:"not sure yet",other:"Something else, like a console?"}],
+ ["kind","What kind of game is it?","Mix as many as you like.",[["adventure","Adventure"],["survival and crafting","Survival, crafting"],["role-playing","Role-playing"],["shooter","Shooter"],["strategy or management","Strategy, management"],["simulation","Simulation"],["platformer","Platformer"],["puzzle","Puzzle"],["racing or driving","Racing, driving"],["horror","Horror"],["party game","Party game"],["story","Story"]],{many:1,other:"Something else, or a game it's like"}],
+ ["players","Who plays together?","Hard to add later, so think about it now.",[["you pick","You pick"],["alone","Alone"],["alone or with a few friends","Alone or with friends"],["only with others","Only with others"],["many people on one server","Many on one server","The most work by far. Servers can cost money."]]],
+ ["view","How do you see the world?","",[["you pick","You pick"],["through the character's eyes","Through their eyes"],["over the shoulder","Over the shoulder"],["from above","From above"],["from the side","From the side"]]],
+ ["look","What should it look like?","The cheat sheet has a picture of each style.",[["realistic","Realistic"],["cartoon","Cartoon"],["hand-painted","Hand-painted"],["low poly","Simple shapes (low poly)"],["pixel art","Pixel art"],["dark film look","Dark, like a film"]],{many:1,other:"Something else, or a game or film it should feel like"}],
+ ["mood","How should it feel?","",[["calm","Calm"],["cozy","Cozy"],["funny","Funny"],["tense","Tense"],["scary","Scary"],["epic","Epic"]],{many:1,other:"Your own word"}],
+ ["controls","How do people play it?","",[["keyboard and mouse","Keyboard and mouse"],["controller","Controller"],["touch","Touch"],["VR headset","VR headset"]],{many:1}],
+ ["age","Who is it for?","",[["you pick","You pick"],["everyone, children too","Everyone, kids too"],["teenagers and up","Teens and up"],["adults only","Adults only"]]],
+ ["size","How big is the first version?","Small gets finished. You can always add to it.",[["a small one that is fun already","Small, and fun already"],["a few hours of play","A few hours of play"],["a big one","Big","Takes many months, also with AI."]]],
+ ["where","Where do people get it?","Nothing goes public until you say so.",[["just my friends, for now","Just friends, for now"],["itch.io","itch.io","Free to put a game on."],["Steam","Steam","Costs $100 per game."],["Epic Games Store","Epic Games Store"],["my own launcher","My own launcher"]],{many:1,other:"Somewhere else"}],
+ ["money","Will it cost money?","",[["decide later","Decide later"],["free","Free"],["one price, once","One price, once"]]],
 ];
 const TEAM=[
  ["How it talks and decides","",[
@@ -61,47 +84,97 @@ const TEAM=[
   ["Saves in old builds","What about saves inside old builds?","",[["keep","Keep them"],["clear","They can go too"]]],
   ["Second copy","A second copy of what GitHub doesn't have?","Name a folder on another disk or your home server.",null]]],
  ["Fine tuning","Most people never touch these.",[
-  ["Builds kept","How many old builds stay?","",[["2","Two"],["5","Five"],["10","Ten"]]],
-  ["Test runs kept, days","How long do test pictures stay?","",[["3","3 days"],["14","2 weeks"]]],
-  ["Unreal logs kept, days","How long do Unreal's logs stay?","",[["7","A week"],["30","A month"]]],
-  ["Building log kept, days","How long does the building log stay?","The team learns from it.",[["30","A month"],["90","3 months"]]],
+  ["Builds kept","How many old builds stay?","",[["2","Two"],["5","Five"],["10","Ten"]],{"range":[2,20]}],
+  ["Test runs kept, days","How long do test pictures stay?","",[["3","3 days"],["14","2 weeks"]],{"range":[1,60]}],
+  ["Unreal logs kept, days","How long do Unreal's logs stay?","",[["7","A week"],["30","A month"]],{"range":[1,90]}],
+  ["Building log kept, days","How long does the building log stay?","The team learns from it.",[["30","A month"],["90","3 months"]],{"range":[7,365]}],
   ["Also copy","More to put in the second copy?","Folders outside the game, with commas.",null],
   ["Build folders","Where does this game keep its builds?","Leave it alone if you aren't sure.",null]]]];
-const NEEDS=a=>{const win=a.pc==="Windows",ue=a.engine==="Unreal";return[
+const NEEDS=a=>{const has=x=>(a.pc||[]).includes(x),win=has("Windows"),ue=a.engine==="Unreal";return[
  ["Git and Git LFS","Saves every version of your game, big files too","Small"],
  ["The GitHub tool","Keeps a copy online. You sign in once","Small"],
  ["Python","Runs the team's small helpers","Small"],
  ue&&["Unreal Engine","You sign in to Epic and press Install, your AI tells you where. The longest download, so it starts first","Very big, keep 100 GB free"],
- ue&&["The C++ tools"+(win?" (Visual Studio)":a.pc==="Mac"?" (Xcode)":""),"Unreal needs them to build games with their own code","Several GB"],
+ ue&&["The C++ tools"+([win&&"Visual Studio",has("Mac")&&"Xcode"].filter(Boolean).join(", ").replace(/.+/," ($&)")),"Unreal needs them to build games with their own code","Several GB"],
  a.engine==="Godot"&&["Godot","The engine","Small"],a.engine==="Unity"&&["Unity Hub and Unity","The engine. You sign in to Unity","Several GB"],
- a.engine!=="You pick after I told you my idea"&&["Blender","For your own 3D models. Free. A 2D game doesn't need it","About 1 GB"],
- picked["Progress page"]&&picked["Progress page"]!=="none"&&["Node","Runs Save Point","Small"],
+ !/^You pick/.test(a.engine)&&["Blender","For your own 3D models. Free. A 2D game doesn't need it","About 1 GB"],
+ (a.ai||[]).includes("a local model")&&["Ollama","Runs the AI model on your own PC","Several GB for a model"],
+ value(find("Progress page"))!=="none"&&["Node","Runs Save Point","Small"],
  a.launcher==="yes"&&win&&["Your launcher","Made from this repo in about a minute","Tiny"]].filter(Boolean)};
-let mode=location.hash==="#change"?"change":"new",picked={},game="";
-const $=(tag,more={},...kids)=>{const one=document.createElement(tag);for(const[k,v]of Object.entries(more))k==="on"?one.addEventListener("click",v):k in one&&k!=="list"?one[k]=v:one.setAttribute(k,v);one.append(...kids.filter(k=>k!==null));return one};
-const value=q=>picked[q[0]]??(mode==="new"&&q[3]?q[3][0][0]:undefined);
-const line=q=>{const box=$("div",{className:"q"},$("div",{},$("h3",{textContent:q[1]}),$("p",{textContent:q[2]})));
- if(!q[3]){box.append($("input",{value:picked[q[0]]||"",maxLength:200,ariaLabel:q[1],oninput:e=>{const v=e.target.value.replace(/[|\r\n]/g," ").trim();v?picked[q[0]]=v:delete picked[q[0]];write()}}));return box}
- const now=value(q);box.append($("div",{className:q[3].length===4?"pick four":"pick",role:"group",ariaLabel:q[1]},...q[3].map(([v,name,what],at)=>$("button",{ariaPressed:String(now===v),on:()=>{mode==="change"&&picked[q[0]]===v?delete picked[q[0]]:picked[q[0]]=v;draw([q[0],at])}},$("b",{textContent:name},at===0&&TEAM.some(g=>g[2].includes(q))?$("em",{textContent:"normal"}):null),what?$("span",{textContent:what}):null))));return box};
+// One tap for a whole way of working. Only what differs from the normal choices.
+const WAYS=[["Normal",{}],["Teach me as we go",{Answers:"teach me","Decide for me":"small things","Jobs at once":"1"}],["Leave me alone and build",{Answers:"short","Decide for me":"most things","Jobs at once":"3","Clean up by itself":"yes"}],["Ask me everything",{"Decide for me":"ask me everything","Look across games":"ask me","Jobs at once":"1"}]];
+const KEEP="team-settings",served=location.protocol!=="file:"&&!/\.html$/.test(location.pathname);
+// Your taps stay in this browser, so closing the page loses nothing.
+const kept=(()=>{try{return JSON.parse(localStorage.getItem(KEEP))||{}}catch{return {}}})();
+let mode=location.hash==="#change"?"change":"new",game="",games=[],picked={...kept[mode]};
+const team=TEAM.flatMap(g=>g[2]),find=k=>team.find(q=>q[0]===k),more=q=>q[4]||{};
+const $=(tag,more={},...kids)=>{const one=document.createElement(tag);for(const[k,v]of Object.entries(more))k==="on"?one.addEventListener("click",v):k in one&&k!=="list"?one[k]=v:one.setAttribute(k,v);one.append(...kids.filter(k=>k!==null&&k!==undefined));return one};
+const now=()=>games.find(g=>g.id===game)?.team||{};// what this game has today, when Save Point could read it
+// Questions about the game itself have no answer until somebody taps one: what's left open, the AI picks.
+const isGame=q=>GAME.includes(q),first=q=>q[3]&&!more(q).many&&!isGame(q)?q[3][0][0]:undefined;
+const value=q=>picked[q[0]]??(mode==="new"?first(q):now()[q[0]]);
+const words=v=>Array.isArray(v)?v.join(", "):v,other=q=>{const v=value(q),l=[v].flat().filter(Boolean).find(x=>!q[3].some(c=>c[0]===x));return l||""};
+function set(q,v){
+ const base=mode==="change"?now()[q[0]]:undefined;
+ if(v===undefined||v===""||Array.isArray(v)&&!v.length||v===base)delete picked[q[0]];else picked[q[0]]=v;save()}
+function save(){try{kept[mode]=picked;localStorage.setItem(KEEP,JSON.stringify(kept))}catch{}}
+function tap(q,v){
+ const m=more(q),old=value(q);
+ if(!m.many)return set(q,old===v&&(mode==="change"||isGame(q))?undefined:v);
+ let l=[old||[]].flat();l=l.includes(v)?l.filter(x=>x!==v):v===m.alone?[v]:[...l.filter(x=>x!==m.alone),v];
+ const order=q[3].map(c=>c[0]);set(q,l.sort((a,b)=>(order.indexOf(a)+99)%99-(order.indexOf(b)+99)%99))}
+const clean=v=>v.replace(/[|\r\n]+/g," ").replace(/\s+/g," ").trim();
+const HINT={pc:v=>!v?"Pick at least one.":v.length>1?"The team keeps a list of them, and says which one does what.":"",
+ ai:v=>!v?"Pick at least one.":!v.includes("Claude")&&!v.includes("Codex")?"The team itself runs in Claude Code or Codex. The others can do single jobs and check work, so you need one of those two as well.":v.some(x=>!["Claude","Codex","a local model"].includes(x))?"Claude and Codex run the team. The others do single jobs, or check the work in their own app.":"",
+ launcher:v=>v==="yes"&&!(value(START[0])||[]).includes("Windows")?"Making it needs a Windows PC, so pick that above too.":""};
+const line=q=>{const m=more(q),head=$("div",{},$("h3",{textContent:q[1]}),q[2]?$("p",{textContent:q[2]}):null),box=$("div",{className:"q"},head);box.dataset.key=q[0];
+ if(!q[3]){box.append($(m.long?"textarea":"input",{value:value(q)||"",maxLength:m.long?600:200,rows:3,ariaLabel:q[1],oninput:e=>{set(q,clean(e.target.value));write()}}));return box}
+ const v=value(q),on=x=>Array.isArray(v)?v.includes(x):v===x,today=mode==="change"&&now()[q[0]];
+ const side=$("div",{className:"side"},$("div",{className:(q[3].length===4?"pick four":"pick")+(m.many?" many":"")+(q[3].some(c=>c[2])?"":" short"),role:"group",ariaLabel:q[1]},...q[3].map(([x,name,what],at)=>$("button",{ariaPressed:String(on(x)),on:()=>{tap(q,x);draw([q[0],at])}},$("b",{textContent:name},at===0&&team.includes(q)?$("em",{textContent:"normal"}):null,today===x&&!on(x)?$("i",{textContent:"now"}):null),what?$("span",{textContent:what}):null))));
+ if(m.other)side.append($("input",{value:other(q),placeholder:m.other,maxLength:120,ariaLabel:q[1]+" Something else",oninput:e=>{const t=clean(e.target.value),old=other(q);
+  if(m.many){const l=[value(q)||[]].flat().filter(x=>x!==old&&x!==m.alone);set(q,t?[...l,t]:l)}else set(q,t||undefined);
+  for(const[i,c]of[...side.firstChild.children].entries())c.setAttribute("aria-pressed",String([value(q)].flat().includes(q[3][i][0])));write()}}));
+ if(m.range)side.append($("label",{className:"num"},"Or another number",$("input",{type:"number",min:m.range[0],max:m.range[1],value:other(q),ariaLabel:q[1]+" Another number",onchange:e=>{const n=Math.round(+e.target.value);set(q,e.target.value&&n?String(Math.min(m.range[1],Math.max(m.range[0],n))):undefined);draw()}}),`${m.range[0]} to ${m.range[1]}`));
+ const hint=HINT[q[0]]?.(v);if(hint)side.append($("p",{className:"hint",textContent:hint}));
+ box.append(side);return box};
+const LABEL={name:"Name",idea:"What you do in it",play:"Runs on",kind:"Kind",players:"Players",view:"View",look:"Look",mood:"Feels",controls:"Controls",age:"For",size:"First version",where:"People get it from",money:"Price"};
+const about=()=>GAME.filter(q=>picked[q[0]]).map(q=>`- ${LABEL[q[0]]}: ${words(picked[q[0]])}`);
 function message(){
- const team=TEAM.flatMap(g=>g[2]),of=q=>q[0]+": "+value(q);
- if(mode==="change"){const own=team.filter(q=>picked[q[0]]);return own.length?`Change my team settings${game?" for "+game:""}. Put these in .team/my-team.md, leave every other line as it is, and tell me in one line what is different now:\n\n${own.map(q=>"- "+of(q)).join("\n")}`:""}
+ const of=q=>q[0]+": "+value(q),mine=about(),at=games.find(g=>g.id===game);
+ if(mode==="change"){
+  const own=team.filter(q=>picked[q[0]]!==undefined),parts=[];if(!own.length&&!mine.length)return "";
+  if(at?.old)parts.push(`First update the game team in this project from ${at.version} to the newest version from ${REPO}. It adds .team/my-team.md, where these settings live. Show me what changes before you merge it.`);
+  if(own.length)parts.push(`Put these in .team/my-team.md, leave every other line as it is:\n\n${own.map(q=>"- "+of(q)).join("\n")}`);
+  if(mine.length)parts.push(`And this is new about the game itself. Write it where the game keeps it (AGENTS.md, docs/), and tell me what it touches before you build anything for it:\n\n${mine.join("\n")}`);
+  return `Change my team settings${game?" for "+(at?.name||game):""}. ${parts.join("\n\n")}\n\nThen tell me in one line what is different now.`}
  const a=Object.fromEntries(START.map(q=>[q[0],value(q)]));
- return `Set me up with this team of AI helpers for making games:\n${REPO}\n\nRead SETUP.md and team/skills/team-setup/SKILL.md there, and do as much as you can for me. I'm not a developer: plain words, and tell me what I should see when something worked.\n\n1. Look at what this PC has already. Install nothing yet.\n2. Show me ONE list of everything that's missing: what it's for, how big it is and whether it costs money.\n3. After my one yes, download and install all of it now, at the start, the biggest first. Don't stop to ask for each one.\n4. Then take me through what only I can do, one thing at a time: signing in, Windows asking for permission, buttons in another program. I type passwords and codes myself, never in this chat.\n5. Check that everything works, and fix what doesn't.\n6. Then ask me about my first idea.\n\nMy answers, so you don't have to ask again:\n- I build on: ${a.pc}\n- A game already: ${a.game}\n- Engine: ${a.engine}\n- My AI: ${a.ai}\n- Players have: ${a.play}\n- My own launcher: ${a.launcher}\n\nMy team settings, for .team/my-team.md:\n${team.filter(q=>value(q)).map(q=>"- "+of(q)).join("\n")}`}
+ return `Set me up with this team of AI helpers for making games:\n${REPO}\n\nRead SETUP.md and team/skills/team-setup/SKILL.md there, and do as much as you can for me. I'm not a developer: plain words, and tell me what I should see when something worked.\n\n1. Look at what this PC has already. Install nothing yet.\n2. Show me ONE list of everything that's missing: what it's for, how big it is and whether it costs money.\n3. After my one yes, download and install all of it now, at the start, the biggest first. Don't stop to ask for each one.\n4. Then take me through what only I can do, one thing at a time: signing in, Windows asking for permission, buttons in another program. I type passwords and codes myself, never in this chat.\n5. Check that everything works, and fix what doesn't.\n6. Then ask me about ${picked.idea?"what is still open in my idea":"my first idea"}.\n\nMy answers, so you don't have to ask again:\n- I build on: ${words(a.pc)||"ask me"}${a.pc?.length>1?" (set up this one first, then tell me how to add the others)":""}\n- My AIs: ${words(a.ai)||"ask me"}\n- A game already: ${a.game}\n- Engine: ${a.engine}\n- Players have: ${words(picked.play)||"you pick, Windows first"}\n- My own launcher: ${a.launcher}\n\nAbout the game. What I left out: you pick, and tell me.\n${mine.filter(x=>!x.startsWith("- Runs on")).join("\n")||"- Nothing yet, ask me"}\n\nMy team settings, for .team/my-team.md:\n${team.filter(q=>value(q)).map(q=>"- "+of(q)).join("\n")}`}
 function write(){const text=message(),box=document.getElementById("text");if(box)box.value=text||"Tap something above, and the message shows up here.";document.getElementById("copy").disabled=!text;
- const many=Object.keys(picked).filter(k=>TEAM.some(g=>g[2].some(q=>q[0]===k))).length;document.getElementById("said").textContent=mode==="new"?"Ready. You can change any of this later.":many?many+(many===1?" change":" changes")+", ready to copy.":"Tap what should be different."}
+ const many=Object.keys(picked).length;document.getElementById("said").textContent=mode==="new"?!value(START[0])||!value(START[1])?"Pick your computer and your AI first.":"Ready. You can change any of this later.":many?many+(many===1?" change":" changes")+", ready to copy.":"Tap what should be different."}
 function draw(focus){
  for(const one of document.querySelectorAll("#which button"))one.setAttribute("aria-pressed",one.dataset.mode===mode);
- const main=document.getElementById("main"),groups=mode==="new"?TEAM.slice(0,4):TEAM;main.replaceChildren();
- if(mode==="new"){main.append($("section",{},$("h2",{textContent:"First, about you"}),...START.map(line)));
-  const a=Object.fromEntries(START.map(q=>[q[0],value(q)]));
-  main.append($("section",{},$("h2",{textContent:"What your AI will get for you"}),$("p",{textContent:"It checks what you have first, shows you one list, and gets everything at the start after one yes. All of it is free to download. Your AI plan costs money, and some engines ask for a share once a game earns a lot."}),$("table",{},$("tbody",{},...NEEDS(a).map(r=>$("tr",{},$("th",{textContent:r[0],scope:"row"}),$("td",{textContent:r[1]}),$("td",{textContent:r[2]})))))))}
- else main.append($("section",{},$("h2",{textContent:"Which game?"}),$("div",{className:"q"},$("div",{},$("h3",{textContent:"Its name"}),$("p",{textContent:"Leave it empty if you paste this in that game's own chat."})),$("input",{value:game,maxLength:60,ariaLabel:"The game's name",oninput:e=>{game=e.target.value.trim();write()}}))));
- for(const[name,why,list]of groups)main.append($("section",{},$("h2",{textContent:name}),why?$("p",{textContent:why}):null,...list.filter(q=>q[0]!=="House style page"||mode==="change"||value(list[0])==="house style").map(line)));
- main.append($("section",{},$("h2",{textContent:"The message for your AI"}),$("p",{textContent:"Open Claude Code or Codex in an empty folder, or in your game's folder. A chat website can't do it, it can't reach your PC."}),$("textarea",{id:"text",readOnly:true,ariaLabel:"The message for your AI"})));write();
- if(focus){const all=[...document.querySelectorAll(".pick")],qs=(mode==="new"?START:[]).concat(groups.flatMap(g=>g[2])).filter(q=>q[3]);all[qs.findIndex(q=>q[0]===focus[0])]?.children[focus[1]]?.focus({preventScroll:true})}}
-for(const one of document.querySelectorAll("#which button"))one.onclick=()=>{mode=one.dataset.mode;picked={};draw()};
-document.getElementById("undo").onclick=()=>{picked={};game="";draw();scrollTo(0,0)};
+ const main=document.getElementById("main"),y=scrollY,parts=[],isOpen=document.querySelector("details")?.open,part=(name,short,...kids)=>{const id="p"+parts.length;parts.push([id,short]);const one=$("section",{id},$("h2",{textContent:name}),...kids);main.append(one);return one};main.replaceChildren();
+ if(mode==="new")part("First, about you","You",...START.map(line));
+ else{
+  const chips=games.length?$("div",{className:"chips"},...games.map(g=>$("button",{ariaPressed:String(game===g.id),textContent:g.name,on:()=>{game=game===g.id?"":g.id;picked={};save();draw()}}))):$("div",{className:"q"},$("div",{},$("h3",{textContent:"Its name"})),$("input",{value:game,maxLength:60,ariaLabel:"The game's name",oninput:e=>{game=clean(e.target.value);write()}}));
+  const at=games.find(g=>g.id===game);
+  part("Which game?","Which game",$("p",{textContent:games.length?"Pick one, and you see how it's set today. Or pick none, and paste the message in the chat of any game.":"Leave it empty if you paste this in that game's own chat."}),chips,at?$("p",{className:"hint",textContent:at.old?`${at.name} has team ${at.version}, from before these settings. The message asks its AI to update that first.`:at.team?`This is how ${at.name} is set now.`:""}):null)}
+ const theGame=()=>part(mode==="new"?"Your game":"The game itself","The game",$("p",{textContent:mode==="new"?"Skip what you don't know yet. Your AI picks, and tells you.":"Only what should be different from now on."}),...GAME.map(line));
+ if(mode==="new")theGame();
+ for(const[at,[name,why,list]]of TEAM.entries()){
+  const lines=list.filter(q=>q[0]!=="House style page"||mode==="change"||value(find("Look across games"))==="house style").map(line);
+  if(at===TEAM.length-1){const id="p"+parts.length;parts.push([id,name]);main.append($("section",{id},$("details",{open:!!isOpen},$("summary",{textContent:name}),$("p",{textContent:why}),...lines)))}
+  else part(name,["The team","All your games","Folders","Clean-up"][at]||name,why?$("p",{textContent:why}):null,at===0&&mode==="new"?$("div",{className:"chips",role:"group",ariaLabel:"Start from"},...WAYS.map(([n,w])=>$("button",{textContent:n,on:()=>{for(const q of team)delete picked[q[0]];Object.assign(picked,w);save();draw()}}))):null,...lines)}
+ if(mode==="change")theGame();
+ if(mode==="new")part("What your AI will get for you","Downloads",$("p",{textContent:"It checks what you have first, shows you one list, and gets everything at the start after one yes. All of it is free to download. Your AI plan costs money, and some engines ask for a share once a game earns a lot."}),$("table",{},$("tbody",{},...NEEDS(Object.fromEntries(START.map(q=>[q[0],value(q)]))).map(r=>$("tr",{},$("th",{textContent:r[0],scope:"row"}),$("td",{textContent:r[1]}),$("td",{textContent:r[2]}))))));
+ part("The message for your AI","The message",$("p",{textContent:mode==="new"?"Open Claude Code or Codex in an empty folder, or in your game's folder. A chat website can't do it, it can't reach your PC.":"Paste it in that game's chat."}),$("textarea",{id:"text",readOnly:true,ariaLabel:"The message for your AI"}));
+ document.getElementById("jump").replaceChildren(...parts.map(([id,name])=>$("a",{href:"#"+id,textContent:name,on:e=>{e.preventDefault();const one=document.getElementById(id),d=one.querySelector("details");if(d)d.open=true;one.scrollIntoView()}})));
+ write();scrollTo(0,y);
+ if(focus)document.querySelector(`[data-key="${CSS.escape(focus[0])}"] .pick`)?.children[focus[1]]?.focus({preventScroll:true})}
+for(const one of document.querySelectorAll("#which button"))one.onclick=()=>{mode=one.dataset.mode;picked={...kept[mode]};draw()};
+document.getElementById("undo").onclick=()=>{picked={};game="";save();draw();scrollTo(0,0)};
 document.getElementById("copy").onclick=async()=>{const text=message(),said=document.getElementById("said"),box=document.getElementById("text");let ok=false;try{await navigator.clipboard.writeText(text);ok=true}catch{box.focus();box.select();ok=document.execCommand("copy")}said.textContent=ok?"Copied. Now paste it to your AI.":"Mark the text above and copy it by hand."};
+// Opened from Save Point, it knows your games and how each one is set.
+if(served)fetch("/api/state").then(r=>r.ok?r.json():null).then(s=>{games=(s?.projects||[]).filter(p=>p.setup).map(p=>({id:p.id,name:p.name,...p.setup}));if(games.length&&mode==="change")draw()}).catch(()=>{});
 draw();
 </script></body></html>
