@@ -10,6 +10,7 @@ sealed partial class Launcher
 {
     readonly HashSet<string> forSale = new HashSet<string>();
     readonly HashSet<string> paidGames = new HashSet<string>();
+    readonly Dictionary<string, Library.Cost> prices = new Dictionary<string, Library.Cost>(); // as the server that sells them says it
     long libraryRequest;
     static bool IsLibraryCode(string code) { return code.Trim().StartsWith(Brand.Code + "-", StringComparison.OrdinalIgnoreCase); }
     bool unavailable, sandbox;
@@ -37,15 +38,19 @@ sealed partial class Launcher
         sandbox = !unavailable && answer.sandbox;
         forSale.Clear();
         paidGames.Clear();
+        prices.Clear();
         Library previews = owner == null ? null : tests;
         if (!unavailable)
         {
             foreach (string game in answer.paid ?? new List<string>()) paidGames.Add(game);
+            foreach (var one in answer.prices ?? new Dictionary<string, Library.Cost>()) prices[one.Key] = one.Value;
             foreach (string game in answer.buy ?? new List<string>()) forSale.Add(game);
             Library invited = GameAccess.Merge(fresh, answer);
             if (owner == null) previews = invited;
         }
         AddHomeOfficial(fresh);
+        library = fresh;
+        forSale.RemoveWhere(game => Price(game) == null || Price(game).amount == 0); // nothing is for sale at a price nobody knows
         Take(fresh, previews);
         return !unavailable;
     }

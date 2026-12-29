@@ -55,6 +55,7 @@ static class GameAccess
         public Dictionary<string, Dictionary<string, int>> supported; // game, then official or test: the ways to play that version has
         public List<Library.Entry> games, tests;
         public List<string> buy, paid;
+        public Dictionary<string, Library.Cost> prices; // what each Official game costs today
     }
 
     internal static void Identify(Action<string, string> set, Library.Keys owner)

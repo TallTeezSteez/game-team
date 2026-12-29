@@ -16,6 +16,16 @@ from definition import Brand  # noqa: E402
 
 BUILD, NEXT = "20260101-120000-0123abc", "20260102-120000-0123abc"
 
+PACKER = """import hashlib, json, sys
+from pathlib import Path
+stage, game, build, base, out = map(Path, sys.argv[1:6])
+data = b"".join(one.read_bytes() for one in sorted(stage.rglob("*")) if one.is_file())
+out.mkdir()
+(out / "pack-1.bin").write_bytes(data)
+(out / "files.txt").write_text("end\\n")
+print(json.dumps({"sha256": hashlib.sha256((out / "files.txt").read_bytes()).hexdigest(), "size": len(data), "download": len(data), "fresh": len(data)}))
+"""
+
 
 def main(folder):
     folder.mkdir(parents=True, exist_ok=True)
@@ -76,7 +86,7 @@ def main(folder):
             file = next((folder / "shared").rglob("owner.json"))
             file.write_text(json.dumps({**json.loads(file.read_text()), "libraryPin": pin}))
             run("gate", "official", "--build", BUILD)
-            assert "localhost" not in (game / "Source/Town/LauncherEdition.h").read_text(), "the private address never goes into a game"
+            assert pin in (game / "Source/Town/LauncherEdition.h").read_text() and "localhost" not in (game / "Source/Town/LauncherEdition.h").read_text(), "the private address never goes into a game"
             near = built("near")
             one = ticket("host")
             assert starts(near, one, "-HostPrivate", door=door) and heard == [one], "a friend in the private network"
@@ -84,6 +94,12 @@ def main(folder):
             assert not starts(near, ticket(), door=f"localhost:{stranger.server_port}") and len(heard) == 2, "another server is never told the ticket"
             for wrong in (f"localhost:{small.server_port}", "localhost", ":443", "a b:443", "localhost:99999", "localhost:1", "x" * 300 + ":1"):
                 assert not starts(near, ticket(), door=wrong), wrong
+            done = folder / "done/Town/Binaries/Win64"  # and it can come out like that: the fingerprint in it is no key of the owner
+            done.mkdir(parents=True)
+            (done / "Town-Win64-Shipping.exe").write_bytes(near.read_bytes())
+            (folder / "packer.py").write_text(PACKER)
+            words = ["official", str(folder / "done"), "--number", "1.0", "--build", BUILD]
+            subprocess.run([sys.executable, "-c", f"import launcher, sys; launcher.Mine.packer = lambda self: [sys.executable, {str(folder / 'packer.py')!r}]; sys.argv[1:] = {words!r}; launcher.main()"], cwd=game, env={**env, "PYTHONPATH": str(KIT)}, check=True)
             assert starts(near, ticket()), "and without a private one it asks the public server, as before"
             assert starts(exe, ticket(), door=f"localhost:{stranger.server_port}"), "a build that knows no fingerprint never listens to an address"
             friends.shutdown()

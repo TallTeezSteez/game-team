@@ -1,4 +1,5 @@
 """The launcher's own command, the server behind it and playing together. No internet, no money, nothing of this PC's own launcher."""
+import contextlib
 import hashlib
 import importlib.util
 import io
@@ -351,6 +352,81 @@ class Command(unittest.TestCase):
         told = json.loads((self.home / "servers/river-town/server.json").read_text())
         self.assertEqual((str(self.home / "server/index.json"), ["--saves={saves}", "--port={port}", "--asking={asking}"]), (told["list"], told["words"]))
         self.assertFalse((self.home / "servers/river-town/key.txt").exists())
+
+    def test_a_test_server_can_move_out_of_the_game_and_keeps_its_files(self):
+        """First it comes inside the game, then the game goes on alone, then the server gets a finished build of its own."""
+        self.setup_()
+        folder = self.game("River Town", multiplayer={"server": True, "most": 8, "reach": ["internet"]}, server={"exe": "Server.exe", "name": "Long Pond", "port": 7777, "asking": 7778, "test": {"port": 7779, "asking": 7780}})
+        send = lambda day, *more: self.run_("test", "done", "--build", f"202601{day:02}-120000-0123abc", *more, game=folder)
+        (folder / "done/Server.exe").write_bytes(b"server")
+        send(1)
+        (folder / "done/Server.exe").unlink()
+        for day in range(2, 8):
+            send(day)
+
+        def offered():
+            """What a new server would fetch now, looked at the way keeper.py does."""
+            index = self.home / "server-test/index.json"
+            one = json.loads(index.read_text())["games"][0]
+            at = keeper.Server({"id": "river-town", "test": True, "word": "River", "name": "Pond", "exe": "Server.exe", "words": [], "port": 1, "asking": 2, "list": str(index), "service": ""}, self.root / "server").at_home
+            text = Path(at(one["files"])).read_text()
+            self.assertEqual(one["sha256"], hashlib.sha256(text.encode()).hexdigest())
+            self.assertTrue(all(Path(at(line[5:])).is_file() for line in text.splitlines() if line.startswith("pack ")))
+            self.assertIn("Server.exe", text)
+            return one["build"][6:8]
+        self.assertEqual("01", offered(), "six versions of the game later it is still there")
+        self.assertFalse((self.home / "river-town/20260102-120000-0123abc").exists(), "and what nobody needs is gone")
+        (folder / "server").mkdir()
+        (folder / "server/Server.exe").write_bytes(b"server")
+        send(8, "--server", "server")
+        self.assertEqual("08", offered())
+        send(9)
+        self.assertEqual("08", offered())
+        self.assertFalse((self.home / "river-town/20260101-120000-0123abc").exists())
+
+    def test_the_official_server_can_move_out_of_the_game_too(self):
+        for more in ((), ("--service", "https://games.example.com", "--access", "locked")):
+            with self.subTest(more=more):
+                for old in ("shared", "mine", "River Town"):
+                    shutil.rmtree(self.root / old, ignore_errors=True)
+                (self.root / "shared").mkdir()
+                self.setup_(*more)
+                folder = self.game("River Town", multiplayer={"server": True, "most": 8, "reach": ["internet"]}, server={"exe": "Server.exe", "name": "Long Pond", "port": 7777, "asking": 7778})
+                listed = lambda: json.loads((self.home / "servers/river-town/server.json").read_text())["list"]
+                with contextlib.suppress(AssertionError):  # with a server to ask it wants an answer first, and server.json is there by then
+                    self.run_("keeper", game=folder)
+                self.assertEqual(str(self.home / ("server" if more else "official") / "index.json"), listed())
+                (folder / "done/Server.exe").write_bytes(b"server")
+                self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder)
+                at = lambda: keeper.Server({"id": "river-town", "word": "River", "name": "Pond", "exe": "Server.exe", "words": [], "port": 1, "asking": 2, "list": listed(), "service": ""}, self.root / "server").at_home
+                offered = lambda: Path(at()(json.loads(Path(listed()).read_text())["games"][0]["files"])).read_text()
+                self.assertIn("Server.exe", offered())
+                (folder / "done/Server.exe").unlink()
+                (folder / "server").mkdir()
+                (folder / "server/Server.exe").write_bytes(b"newer server")
+                self.assertEqual(not more, "Run launcher.py keeper once more" in self.run_("official", "done", "--number", "1.1", "--build", NEXT, "--server", "server", game=folder))
+                with contextlib.suppress(AssertionError):
+                    self.run_("keeper", game=folder)
+                self.assertEqual(str(self.home / "server/index.json"), listed())
+                self.assertIn("build " + NEXT, offered())
+
+    def test_a_build_for_a_private_network_can_come_out(self):
+        """gate builds the private server's fingerprint into it. That is no key, and everything else in the owner's file still stops it."""
+        self.setup_("--service", "https://games.example.com", "--access", "locked")
+        folder, exe = self.game("River Town"), "RiverTown/Binaries/Win64/RiverTown-Win64-Shipping.exe"
+        (folder / "launcher.json").write_text(json.dumps({"format": 1, "id": "river-town", "name": "River Town", "module": "RiverTown"}))
+        (folder / "done" / exe).parent.mkdir(parents=True)
+        (folder / "done/RiverTown.exe").unlink()
+        self.run_("fingerprint")
+        file, pin = self.home / "owner.json", "5" * 64
+        held = {**json.loads(file.read_text()), "libraryPin": pin, "privateLibrary": "https://server.example.ts.net:8443/library/"}
+        file.write_text(json.dumps(held))
+        built = lambda build, *more: (folder / "done" / exe).write_bytes(b"MZ" + b"\0\0".join(one.encode("utf-16-le") for one in (Brand(BRAND).start_path("river-town", "official", build), pin, *more, "")))
+        for key in (held["key"], held["privateLibrary"]):
+            built(BUILD, key)
+            self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder, wrong="own key or a code of the owner")
+        built(BUILD)
+        self.assertIn("is out", self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder))
 
     def test_a_locked_library_lies_apart(self):
         self.setup_("--service", "https://games.example.com", "--access", "locked")

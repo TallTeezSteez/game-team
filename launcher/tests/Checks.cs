@@ -225,6 +225,14 @@ static class Checks
             var tested = new Install("game-test", Path.Combine(root, "test saves")); sent = 0; tested.Get(test);
             Is("it comes from there and not from the internet", sent == 0 && Same(second, tested.Folder) && Same(second, game.Folder));
 
+            // the list named another folder for its saves meanwhile: the program itself has to hear of that one
+            string say = Path.Combine(tested.Folder, "say.exe"), heard = Path.Combine(tested.Folder, "heard.txt"), fresh0 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Launcher-check");
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), say);
+            using (var ran = tested.Start(new Library.Entry { id = "game", Tests = true, saves = "Launcher-check", exe = "say.exe", play = "/c echo {saves}>heard.txt" }, Install.Way.Play)) ran.WaitForExit(10000);
+            string told0 = File.ReadAllText(heard).Trim();
+            Is("the game gets the save folder the list names now: " + told0, told0 == fresh0.Replace('\\', '/') && !tested.Follow(new Library.Entry { id = "game", Tests = true, saves = "Launcher-check" }));
+            File.Delete(say); File.Delete(heard); Directory.Delete(fresh0);
+
             // names that would leave the folder
             foreach (string name in new[] { "../out.txt", "a/../../out.txt", "/out.txt", "C:/out.txt", "a\\b", "a//b", "a/.", "", "aux /x " })
                 Is("not a safe name: " + name, !Manifest.Safe(name));
@@ -319,9 +327,10 @@ static class Checks
 
             // what the games are told
             var town = new Library.Entry { id = "river-town", play = "-UserDir=\"{saves}/\"", join = "-UserDir=\"{saves}/\" -JoinServer -Who={who}", open = " -Open=\"{slot}\"", server = new Library.Server { name = "Long Pond", address = "x:1", asking = "x:2" } };
-            Is("a server hears who comes, and only then", Install.How(town, Install.Way.Join, "", @"C:\a b", "abc") == "-UserDir=\"C:/a b/\" -JoinServer -Who=abc" && Install.How(town, Install.Way.Play, "one", @"C:\a b", "abc") == "-UserDir=\"C:/a b/\" -Open=\"one\"");
+            string kept = town.Saves.Replace('\\', '/');
+            Is("a server hears who comes, and only then", Install.How(town, Install.Way.Join, "", "abc") == "-UserDir=\"" + kept + "/\" -JoinServer -Who=abc" && Install.How(town, Install.Way.Play, "one", "abc") == "-UserDir=\"" + kept + "/\" -Open=\"one\"");
             town.host = "-UserDir=\"{saves}/\" -HostPrivate"; bool half = town.Private; town.invite = "-UserDir=\"{saves}/\" -JoinInvite -Who={who}";
-            Is("a private game, hosted or joined", !half && town.Private && Install.How(town, Install.Way.Host, "", @"C:\a b", "abc") == "-UserDir=\"C:/a b/\" -HostPrivate" && Install.How(town, Install.Way.Invite, "", @"C:\a b", "abc") == "-UserDir=\"C:/a b/\" -JoinInvite -Who=abc");
+            Is("a private game, hosted or joined", !half && town.Private && Install.How(town, Install.Way.Host, "", "abc") == "-UserDir=\"" + kept + "/\" -HostPrivate" && Install.How(town, Install.Way.Invite, "", "abc") == "-UserDir=\"" + kept + "/\" -JoinInvite -Who=abc");
             string slip = Path.Combine(Library.Root, @"servers\river-town-invite.txt"); Invite.Hand("river-town", " accwdm xbwcy8 2c3gmw gv4 "); string onIt = File.ReadAllText(slip); Invite.Forget("river-town"); Invite.Forget("river-town");
             Is("the invite goes in a file, as TOGETHER.md says, and is gone afterwards", onIt == "code = ACC-WDM-XBW-CY8-2C3-GMW-GV4\r\n" && !File.Exists(slip));
             var list = new Library(); list.games.Add(town); mine.Tell(list); string told1 = File.ReadAllText(Path.Combine(Library.Root, @"servers\river-town.txt"));

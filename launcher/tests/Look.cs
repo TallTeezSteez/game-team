@@ -131,11 +131,14 @@ static class Look
         made.games[0].Granted = true;
         shell.owner = new Library.Keys { key = "sample" }; shell.Take(made, tests); shell.Pick(shell.shelves[0]); shell.Switch(true);
         var selected = shell.shelves[0];
-        File.WriteAllText(Path.Combine(share, "index.json"), File.ReadAllText(index).Replace(selected.Entry.build, next).Replace("\"files\": \"x\"", "\"files\": \"{home}/next/files.txt\""));
+        File.WriteAllText(Path.Combine(share, "index.json"), File.ReadAllText(index).Replace(selected.Entry.build, next).Replace("\"files\": \"x\"", "\"files\": \"{home}/next/files.txt\", \"saves\": \"Launcher-moved\""));
+        selected.CheckingUpdate = true; // as Play does it
         var check = shell.CheckBeforePlay(selected);
         Until(shell, () => check.IsCompleted, "The check before Play never ended");
         if (check.IsFaulted) throw check.Exception;
         Must(selected == shell.shelves[0] && selected.Entry.build == next && selected.Tests && selected.Other.Entry.build != next, "Play did not pick up the new Test version independently of Official");
+        Must(selected.Entry.Saves.EndsWith("Launcher-moved") && !selected.Install.Follow(selected.Entry), "The window and the game use different save folders");
+        selected.CheckingUpdate = false;
         Environment.SetEnvironmentVariable("LAUNCHER_SHARE", null);
     }
 
@@ -210,6 +213,15 @@ static class Look
         shell.Unlock(); Draw(shell, to, "x-buy-from-test");
         Must(Controls<Button>(page).Any(b => Equals(b.Content, "Buy Official  ·  $5 USD")) && Controls<TextBlock>(page).Any(t => t.Text.Contains("$5 USD")) && !Controls<Button>(page).Any(b => (b.Content + "").Contains("free")), "A tester sees the wrong price"); shell.Shut();
 
+        // the public list is empty or older, and the server that sells the game says its price
+        foreach (var known in new[] { new Library { format = 1 }, Games(index) })
+        {
+            foreach (var one in known.games) one.price = new Library.Cost();
+            shell.ApplyCatalog(known, Library.Json.Deserialize<GameAccess.Reply>("{\"games\":[],\"tests\":[{\"id\":\"river-town\",\"name\":\"River Town\",\"build\":\"20260315-181500-0123abc\",\"files\":\"x\",\"price\":{\"amount\":0,\"currency\":\"usd\"}}],\"buy\":[\"river-town\",\"bell-game\"],\"prices\":{\"river-town\":{\"amount\":500,\"currency\":\"usd\"}}}"));
+            shell.Pick(shell.shelves[0]); shell.Switch(true); shell.Unlock();
+            Must(Controls<Button>(page).Any(b => Equals(b.Content, "Buy Official  ·  $5 USD")) && shell.Cost(shell.shelves[0].Entry) == "$5 USD", "A paid game looks free"); shell.Shut();
+        }
+
         // nothing on the list yet, and somebody was invited: the place for the code is there all the same
         shell.ApplyCatalog(new Library { format = 1 }, new GameAccess.Reply { games = new List<Library.Entry>(), tests = new List<Library.Entry>() });
         Draw(shell, to, "x-nothing-yet"); shell.Options(); Draw(shell, to, "x-nothing-yet-settings");
@@ -238,7 +250,7 @@ static class Look
         shell.Pick(shell.shelves[0]); shell.Switch(true); Draw(shell, to, "x-owner");
         var test = shell.shelves[0]; var official = test.Other;
         official.Entry.HomeOfficial = true; official.Entry.files = "{home}/sample"; official.Entry.number = "0.9.1";
-        Must(test.Tests && test.Entry.Saves != official.Entry.Saves && !Install.How(official.Entry, Install.Way.Join, "", official.Entry.Saves, "").Contains("river-town-test.txt"), "Mixed editions");
+        Must(test.Tests && test.Entry.Saves != official.Entry.Saves && !Install.How(official.Entry, Install.Way.Join, "", "").Contains("river-town-test.txt"), "Mixed editions");
         official.Server = new Server.State { Asked = true, Open = true, Version = official.Entry.build, Ping = 42 }; shell.Show();
         test.Entry.notes[0].lines.Add(new[] { "[fix] Doors", "They close again behind you." });
         shell.News(); Draw(shell, to, "x-news");
@@ -250,7 +262,7 @@ static class Look
         shell.owner.code = "sample-code-for-everybody";
         shell.owner.testServers["river-town"] = new Library.TestServer { name = "Long Pond Test", address = "somewhere.example:7779", asking = "somewhere.example:7780", code = "sample-test-only-code" };
         shell.Take(new Library { games = shell.shelves.Select(one => one.Tests ? one.Other.Entry : one.Entry).ToList() }, home);
-        Must(Install.How(test.Entry, Install.Way.Play, "", test.Entry.Saves, "").Contains("river-town-test.txt"), "The Test version doesn't hear of its own server");
+        Must(Install.How(test.Entry, Install.Way.Play, "", "").Contains("river-town-test.txt"), "The Test version doesn't hear of its own server");
         string servers = Path.Combine(Library.Root, "servers"), inside = File.ReadAllText(Path.Combine(servers, "river-town-test.txt")), outside = File.ReadAllText(Path.Combine(servers, "river-town.txt"));
         Must(inside.Contains("sample-test-only-code") && !inside.Contains("sample-code-for") && outside.Contains("sample-code-for") && !outside.Contains("sample-test-only"), "Shared a server invitation between worlds");
         test.Entry.number = ""; test.Server = new Server.State { Open = true, Asked = true, Version = test.Entry.build, Players = 3, Most = 12, Ping = 118 };

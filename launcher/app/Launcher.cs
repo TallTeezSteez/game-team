@@ -217,7 +217,7 @@ sealed partial class Launcher
                 shelf.Asked = shelf.Opened = DateTime.MinValue;
                 shelf.Had = "";
             }
-            if (shelf.Entry != null && shelf.Entry.Saves != entry.Saves && !shelf.Busy && !shelf.Working) { shelf.Install = new Install(entry); shelf.Forget(); }
+            if (shelf.Running == null && !shelf.Working && shelf.Install.Follow(entry)) shelf.Forget();
             shelf.Entry = entry;
             shelf.Other = null;
             if (entry.exe != "") Install.Programs[entry.Place] = entry.exe;
@@ -330,11 +330,15 @@ sealed partial class Launcher
     /// Taken out of this game by the person who makes it, or never let in. It never closes a door to the owner.
     bool Out(Shelf one) { return Brand.Locked ? !one.Entry.Granted && !AtHome(one.Entry) : owner == null && Access.Refused(Mine, one.Entry.id); }
 
-    /// What Official costs, also while Test is chosen: a Test version may name another price, and nobody buys that one.
-    internal string Cost(Library.Entry game)
+    /// What Official costs, also while Test is chosen: a Test version may name another price, and nobody buys that one. The server that sells it knows best.
+    internal string Cost(Library.Entry game) { Library.Cost cost = Price(game.id); return cost == null || cost.amount == 0 ? "free" : cost.Words; }
+
+    Library.Cost Price(string game)
     {
-        Library.Entry sold = library == null ? null : library.games.FirstOrDefault(one => one.id == game.id);
-        return sold == null || sold.price == null || sold.price.amount == 0 ? "free" : sold.price.Words;
+        Library.Cost cost;
+        if (prices.TryGetValue(game, out cost) && cost != null) return cost;
+        Library.Entry sold = library == null ? null : library.games.FirstOrDefault(one => one.id == game);
+        return sold == null ? null : sold.price;
     }
 
     bool TestAvailable(Shelf one)
@@ -753,7 +757,7 @@ sealed partial class Launcher
             Saves.Spot into = way == Install.Way.Play ? Into(shelf) : null;
             shelf.Joined = way == Install.Way.Join;
             string ticket = AtHome(game) || !Brand.Locked ? null : await GameAccess.Ticket(game, owner, way);
-            if (shelf.Entry.build != game.build || Out(shelf) ||
+            if (shelf.Entry.build != game.build || shelf.Entry.Saves != game.Saves || Out(shelf) ||
                 (way == Install.Way.Join && (!shelf.Entry.Dedicated || (shelf.Entry.accessMask & 8) == 0 ||
                     shelf.Entry.server.address != game.server.address || !Stands(shelf).In))) throw new System.IO.IOException("This game changed. Choose it again.");
             if (invite != "" && game.pipe == "") Invite.Hand(game.id, invite); else Invite.Forget(game.id);
@@ -1119,6 +1123,7 @@ sealed partial class Launcher
     {
         Shelf shelf = now;
         StackPanel list = Open("Uninstall " + shelf.Entry.name);
+        if (shelf.Running == null && !shelf.Working) shelf.Install.Follow(shelf.Entry);
         bool two = shelf.Other != null && shelf.Other.There;
         TextBlock said = Say(list, "This takes the game and all of its files off this PC." + (!two ? "" : shelf.Tests ? " It is the test version. The official one stays." : " It is the official version. The test version stays."), 15, true);
         bool any = shelf.Install.Saved;
