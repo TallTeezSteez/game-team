@@ -220,17 +220,15 @@ class Home:
         except OSError as wrong:
             raise Wrong(f"Can't change {self.folder / 'index.json'}: {wrong.strerror}. When that works again, run the same command once more")
 
-    def tidy(self, game):
-        """Older versions go, except for what a list still offers and the packs a newer one still takes pieces from."""
-        place = self.folder / game
-        if not place.is_dir():
-            return
-        builds = sorted((one for one in place.iterdir() if one.is_dir() and BUILD.fullmatch(one.name)), key=lambda one: one.name)
-        needed = self.wanted(game)
-        for one in builds[-KEEP:]:
+    def tidy(self, game, before=()):
+        """Older versions go, except for what a list still offers, what it offered until now (before: somebody may be in the middle of it), and
+        the packs the last versions still take pieces from. A server's build takes some from the game's, so all of the folders count."""
+        versions = lambda folder: sorted((one for one in folder.iterdir() if one.is_dir() and BUILD.fullmatch(one.name)), key=lambda one: one.name) if folder.is_dir() else []
+        needed = self.wanted(game) | set(before)
+        for one in (one for folder in (".", "official", "server", "server-test") for one in versions(self.root / folder / game)[-KEEP:]):
             if (one / "files.txt").is_file():
                 needed |= {self.path(pack) for pack in packs((one / "files.txt").read_text(encoding="utf-8")) if pack.startswith("{home}/")}
-        for one in builds[:-KEEP]:
+        for one in versions(self.folder / game)[:-KEEP]:
             for file in one.iterdir():
                 if file not in needed:
                     try:
@@ -273,7 +271,7 @@ class Locked(Home):
             raise SystemExit("That version is there already. Give this one another build name")
         super().bring(made, game, build, title, notes)
 
-    def tidy(self, game):
+    def tidy(self, game, before=()):
         pass  # somebody may be playing or downloading any of them
 
 
@@ -362,7 +360,7 @@ class Releases:
             if self.gh("api", "-X", "PUT", f"repos/{self.repo}/contents/README.md", "--input", "-", ok=True, input=json.dumps(body)).returncode:
                 say("The games are out. Only the download page at GitHub wasn't brought up to date, the next version does it")
 
-    def tidy(self, game):
+    def tidy(self, game, before=()):
         pass  # old releases cost nothing, and newer versions take pieces from them
 
 
@@ -838,15 +836,13 @@ def bring(mine, options):
     shelf, inside = Servers(mine, test), bool(ours) and (folder / ours["exe"]).is_file()
     same = {key: fresh[key] for key in ("id", "build", "files", "sha256")}
     servers = for_servers(mine, game, build, apart_server, test) if apart_server else for_servers(mine, game, build, folder, test) if inside and apart else same if inside else None
-    if ours and not servers and (folder / ours["exe"]).is_file() and source(mine, game, test) == str(Servers(mine, test).folder / "index.json"):  # it came along inside the game, so the server takes the same files. Out of a locked library it can't
-        servers = for_servers(mine, game, build, folder, test) if apart else {key: fresh[key] for key in ("id", "build", "files", "sha256")}
     with mine.alone():
         keys(mine)  # the owner's PCs know by it that they are the owner's
         index = place.read()  # another game may have come out meanwhile, or this one's price or server changed
         now = next((one for one in index["games"] if one["id"] == game.id), {})
         need(now.get("build", "") <= build, f"{now.get('build')} came out meanwhile and is newer. This one wasn't offered")
         fresh.update({key: now[key] for key in ("server", "price") if key in now})
-        kept = next((one for one in shelf.read()["games"] if one["id"] == game.id), {})
+        kept, before = next((one for one in shelf.read()["games"] if one["id"] == game.id), {}), shelf.wanted(game.id)
         if ours and not apart:  # the game's own list always says which version its server takes, so a version without the server in it changes nothing for that one
             usable = servers if servers and (isinstance(place, Home) or not servers["files"].startswith("{home}/")) else same if inside else last_server(place, now, ours["exe"], kept)
             fresh.update({"servers": usable} if usable else {})
@@ -855,13 +851,17 @@ def bring(mine, options):
         with together(game, build, servers if apart or kept or not isinstance(place, Home) and apart_server else None, place, shelf):
             place.offer(index, title)
         costs = next((one for one in index["games"] if one["id"] == game.id), {}).get("price", game.price)  # what the list says now, not what was meant
-    place.tidy(game.id)
+    place.tidy(game.id, before)
     if ours:
-        shelf.tidy(game.id)
-    if servers:
-        say(f"{game.server['name']}{' Test' if test else ''} gets it by itself")
-    if (servers or kept or fresh.get("servers")) and lost(mine, game, test):
-        say(f"{game.server['name']}{' Test' if test else ''} still looks for its versions in another place. Run launcher.py keeper{' --test' if test else ''} once more and copy the new server.json to it")
+        shelf.tidy(game.id, before)
+        name, again = game.server["name"] + (" Test" if test else ""), f"Run launcher.py keeper{' --test' if test else ''} once more, copy"
+        to = home_folder(mine.brand) / "servers" / (game.id + ("-test" if test else ""))
+        if (servers or kept or fresh.get("servers")) and lost(mine, game, test):
+            say(f"{name} still looks for its versions in another place. {again} keeper.py and server.json from {to} to the server and start it again")
+        elif fresh.get("servers", same) != same and outdated(to):
+            say(f"{name} doesn't find its version yet, because its keeper.py is older than this list. {again} keeper.py from {to} to the server and start it again")
+        elif servers:
+            say(f"{name} gets it by itself")
     say(f"{title} is out: {place.name}. {time.monotonic() - begun:.0f} s")
     if not test and (costs["amount"] or game.price["amount"]):
         say(f"It costs {money(costs)}" + (f", as before. {GAME_FILE} says {money(game.price)}: python launcher.py price changes it" if costs != game.price else ""))
@@ -1159,6 +1159,12 @@ def lost(mine, game, test):
         return True
     now = [next((one.get("servers") or one for one in (read(Path(each))["games"] if Path(each).is_file() else []) if one["id"] == game.id), {}) for each in (told, right)]
     return [now[0].get(key) for key in ("build", "files")] != [now[1].get(key) for key in ("build", "files")]
+
+
+def outdated(folder):
+    """Whether the server's folder still has a keeper.py from before 1.15. That one only knows versions with the server inside the game, or the list for servers."""
+    file = folder / "keeper.py"
+    return (folder / "server.json").is_file() and re.split(r"[\\/]", read(folder / "server.json").get("list", ""))[-2:-1] != ["server"] and not (file.is_file() and 'get("servers")' in file.read_text(encoding="utf-8"))
 
 
 def keeper(mine, options):

@@ -49,7 +49,8 @@ files = sorted(one for one in Path(stage).rglob("*") if one.is_file())
 Path(out).mkdir()
 data = b"".join(one.read_bytes() for one in files)
 (Path(out) / "pack-1.bin").write_bytes(data)
-text = f"river 1\\ngame {game}\\nbuild {build}\\npack {base}/pack-1.bin\\n" + "".join(f"file {one.stat().st_size} - {one.relative_to(stage).as_posix()}\\n" for one in files) + "end\\n"
+packs = [f"{base}/pack-1.bin"] + ([line[5:] for line in open(sys.argv[6]).read().splitlines() if line.startswith("pack ")][:1] if len(sys.argv) > 6 and Path(stage, "again.txt").exists() else [])
+text = f"river 1\\ngame {game}\\nbuild {build}\\n" + "".join(f"pack {one}\\n" for one in packs) + "".join(f"file {one.stat().st_size} - {one.relative_to(stage).as_posix()}\\n" for one in files) + "end\\n"
 (Path(out) / "files.txt").write_bytes(text.encode())
 print(json.dumps({"sha256": hashlib.sha256(text.encode()).hexdigest(), "size": len(data), "download": len(data), "fresh": len(data)}))
 '''
@@ -93,6 +94,20 @@ int main(int, char** In)
     if (Do == "answer") std::cout << Answer("town", In[2], "20260101-120000-0123abc", 7777, 2, 8, true, "Long|Pond");
 }
 '''
+
+
+class OldKeeper(keeper.Server):
+    """How the keeper.py of 1.14.1 finds a version. Servers that were set up with it go on running it until somebody copies a newer one there."""
+    def newer(self):
+        now = next((one for one in json.loads(keeper.fetch(self.index))["games"] if one["id"] == self.id and one.get("files")), None)
+        old = self.current()
+        return now if now and not (old and old.build == now["build"] and (self.root / "game" / self.game["exe"]).is_file()) else None
+
+    def at_home(self, address):
+        if not address.startswith("{home}/"):
+            return address
+        near = Path(self.index).parent
+        return next((str(there / address[7:]) for there in (near, near.parent) if (there / address[7:]).is_file()), str(near / address[7:]))
 
 
 class Command(unittest.TestCase):
@@ -405,8 +420,9 @@ class Command(unittest.TestCase):
     def told(self, folder, test=False):
         return self.home / "servers" / (folder.name.lower().replace(" ", "-") + ("-test" if test else "")) / "server.json"
 
-    def installs(self, folder, test=False, far=False):
-        """The day of the version a brand-new server really installs, with keeper.py itself. far: a server that can't see the owner's folder."""
+    def installs(self, folder, test=False, far=False, kind=keeper.Server, between=lambda: None):
+        """The day of the version a brand-new server really installs, with keeper.py itself. far: a server that can't see the owner's folder.
+        between: what happens after it read the list and before it gets the files."""
         told = json.loads(self.told(folder, test).read_text(encoding="utf-8"))
         def fetch(address, first=0, count=0):
             if address.startswith("https://"):
@@ -414,10 +430,11 @@ class Command(unittest.TestCase):
             self.assertFalse(far, address)
             return Path(address).read_bytes()
         with tempfile.TemporaryDirectory() as temp, unittest.mock.patch.object(keeper, "fetch", fetch), unittest.mock.patch.object(keeper, "say", lambda _: None):
-            one = keeper.Server(told, Path(temp))
+            one = kind(told, Path(temp))
             one.prepare(one.newer())
             self.assertTrue((Path(temp) / "next" / told["exe"]).is_file())
             made = keeper.Version((Path(temp) / "next.txt").read_text(encoding="utf-8"))
+            between()
             for pack in made.packs:
                 fetch(one.at_home(pack))
             return int(made.build[6:8])
@@ -463,6 +480,63 @@ class Command(unittest.TestCase):
                 self.assertEqual((9, first), (day(far=kind == "public"), json.loads(self.told(folder, test).read_text())["list"]), "back at the address it began with")
                 if kind == "public":
                     self.assertNotIn("{home}", (self.web / "index.json").read_text(encoding="utf-8"))
+
+    def test_a_server_from_before_1_15_is_told_apart(self):
+        """The keeper.py of 1.14.1 doesn't know the word "servers" in a list. As long as the owner's copy is that one, publishing says what to do."""
+        for kind in ("home", "public"):
+            with self.subTest(kind=kind):
+                self.world(kind)
+                folder = self.town("River Town", "Server.exe", 7700)
+                (folder / "server").mkdir()
+                for one in ("done", "server"):
+                    (folder / one / "Server.exe").write_bytes(b"server")
+                self.keep(folder)
+                file = self.told(folder).with_name("keeper.py")
+                file.write_text("# as 1.14.1 made it\n", encoding="utf-8")
+                self.assertIn("gets it by itself", self.send(folder, 1))
+                self.assertEqual(1, self.installs(folder, kind=OldKeeper), "the server inside the game is no trouble")
+                (folder / "done/Server.exe").unlink()
+                told = self.told(folder).read_text(encoding="utf-8")
+                for day, more in ((2, ()), (3, ("--server", "server"))):
+                    said = self.send(folder, day, *more)
+                    self.assertIn("once more, copy keeper.py", said)
+                    self.assertNotIn("gets it by itself", said)
+                    with self.assertRaisesRegex(ValueError, "no server in it"):
+                        self.installs(folder, kind=OldKeeper)
+                    if kind == "home":
+                        self.told(folder).write_text(json.dumps({**json.loads(told), "list": "/mnt/games/official/index.json"}))  # the server sees the folder under a name of its own
+                        self.assertIn("copy keeper.py from", self.send(folder, day, *more))
+                        self.told(folder).write_text(told, encoding="utf-8")
+                self.keep(folder)
+                self.assertEqual(3, self.installs(folder))
+                self.assertIn("gets it by itself", self.send(folder, 4, "--server", "server"))
+                self.assertEqual(4, self.installs(folder))
+
+    def test_a_server_in_the_middle_of_a_download_gets_all_of_it(self):
+        """The next release comes while it is still downloading. Later on the files go."""
+        for test in (True, False):
+            with self.subTest(test=test):
+                self.world("home")
+                folder = self.town("River Town", "Server.exe", 7700)
+                self.keep(folder, test)
+                first = self.home / ("" if test else "official") / "river-town/20260101-120000-0123abc"
+                (folder / "server").mkdir()
+                inside, beside, again = folder / "done/Server.exe", folder / "server/Server.exe", folder / "server/again.txt"
+                inside.write_bytes(b"server")
+                beside.write_bytes(b"server")
+                self.send(folder, 1, test=test)
+                inside.unlink()
+                for day in (2, 3, 4):
+                    self.send(folder, day, test=test)
+                again.write_text("takes pieces from the version before it")
+                self.assertEqual(1, self.installs(folder, test, between=lambda: self.send(folder, 5, "--server", "server", test=test)))
+                again.unlink()
+                self.assertEqual(5, self.installs(folder, test, between=lambda: self.send(folder, 6, "--server", "server", test=test)), "it takes pieces from the first version of the game")
+                self.assertTrue(first.exists())
+                for day in (7, 8):
+                    self.send(folder, day, "--server", "server", test=test)
+                self.assertFalse(first.exists(), "nobody needs it any more")
+                self.assertEqual(8, self.installs(folder, test))
 
     def test_a_list_from_before_1_15_still_finds_its_server(self):
         """Such a list doesn't say which version has the server in it, and one with a build of its own stood only in the list for servers."""
