@@ -787,7 +787,6 @@ def bring(mine, options):
     apart_server, beside = getattr(options, "server", None), not test or not apart  # invited testers have no server
     ours = (game.test_server if test else game.server) if "server" in game.modes and beside else {}
     need(not apart_server or ours, f"{game.name} has no {'Test ' if test else ''}server in its {GAME_FILE}" if beside else "Invited testers play without a server")
-    alone = bool(ours) and ours["exe"] != program  # a program of its own, not the game started in another way
     for part in (folder, apart_server):
         if part and part.is_dir():
             clean(mine, options, part, not test or apart)
@@ -815,7 +814,7 @@ def bring(mine, options):
     fresh = {"id": game.id, "build": build, "number": number, "date": day(build), "files": place.address(game.id, build) + "/files.txt",
              "sha256": facts["sha256"], "size": facts["size"], "download": facts["download"], "notes": notes, "has": has(exe, game, game.entry())}
     servers = for_servers(mine, game, build, apart_server, test) if apart_server else None
-    if alone and not servers and (folder / ours["exe"]).is_file():  # it came along inside the game, so the server takes the same files. Out of a locked library it can't
+    if ours and not servers and (folder / ours["exe"]).is_file() and source(mine, game, test) == str(Servers(mine, test).folder / "index.json"):  # it came along inside the game, so the server takes the same files. Out of a locked library it can't
         servers = for_servers(mine, game, build, folder, test) if apart else {key: fresh[key] for key in ("id", "build", "files", "sha256")}
     with mine.alone():
         keys(mine)  # the owner's PCs know by it that they are the owner's
@@ -832,9 +831,9 @@ def bring(mine, options):
     if servers:
         Servers(mine, test).tidy(game.id)
         say(f"{game.server['name']}{' Test' if test else ''} gets it by itself")
-        kept, own_list = home_folder(mine.brand) / "servers" / (game.id + ("-test" if test else "")) / "server.json", str(Servers(mine, test).folder / "index.json")
-        if apart_server and kept.is_file() and read(kept)["list"] in listings(mine) - {own_list}:
-            say(f"Until now it looked for its program inside the game. Run launcher.py keeper{' --test' if test else ''} once more and copy the new server.json to it")
+    kept = home_folder(mine.brand) / "servers" / (game.id + ("-test" if test else "")) / "server.json"
+    if ours and kept.is_file() and read(kept).get("list") in listings(mine) - {source(mine, game, test)}:
+        say(f"{game.server['name']}{' Test' if test else ''} still looks for its versions in another place. Run launcher.py keeper{' --test' if test else ''} once more and copy the new server.json to it")
     say(f"{title} is out: {place.name}. {time.monotonic() - begun:.0f} s")
     if not test and (costs["amount"] or game.price["amount"]):
         say(f"It costs {money(costs)}" + (f", as before. {GAME_FILE} says {money(game.price)}: python launcher.py price changes it" if costs != game.price else ""))
@@ -1109,6 +1108,16 @@ def listings(mine):
     return {*(str(folder / one / "index.json") for one in (".", "official", "server", "server-test")), f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json"}
 
 
+def source(mine, game, test=False):
+    """The list this game's server takes its versions from: the one for servers only if this game is in it or has to be. What other games do doesn't matter."""
+    servers, folder = Servers(mine, test), home_folder(mine.brand)
+    if any(one["id"] == game.id for one in servers.read()["games"]) or (game.test_server["exe"] != game.test_exe if test else mine.brand.locked):
+        return str(servers.folder / "index.json")
+    if test:
+        return str(folder / "index.json")
+    return f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json" if mine.brand.releases else str(folder / "official" / "index.json")
+
+
 def keeper(mine, options):
     """The folder a dedicated server runs from: keeper.py, its settings and its own key. The service only keeps the key's fingerprint.
     With it the owner gets a code of their own, like every player. Safe to run again."""
@@ -1120,8 +1129,7 @@ def keeper(mine, options):
     to.mkdir(parents=True, exist_ok=True)
     told = {"id": game.id, "word": mine.brand.word, "service": mine.brand.service, "name": game.server["name"], "exe": game.server["exe"], "words": game.server_words(), "port": game.server["port"], "asking": game.server["asking"]}
     old = read(to / "server.json") if (to / "server.json").is_file() else {}
-    apart = folder / "server" / "index.json"
-    told["list"] = old["list"] if old.get("list") and old["list"] not in listings(mine) else (str(apart) if apart.is_file() or mine.brand.locked else f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json" if mine.brand.releases else str(folder / "official" / "index.json"))
+    told["list"] = old["list"] if old.get("list") and old["list"] not in listings(mine) else source(mine, game)
     write(to / "server.json", told)
     shutil.copyfile(HERE / "game" / "keeper.py", to / "keeper.py")
     if mine.brand.service:
@@ -1154,14 +1162,14 @@ def test_keeper(mine, options, game, folder):
         keep(folder, have)
     old = read(to / "server.json") if (to / "server.json").is_file() else {}
     alone = game.test_server["exe"] != game.test_exe  # a program of its own has a list of its own, launcher.py test --server fills it
-    source = old["list"] if old.get("list") and old["list"] not in listings(mine) else str((folder / "server-test" if alone else folder) / "index.json")
-    write(to / "server.json", {"id": game.id, "test": True, "word": mine.brand.word, "service": "", "name": name, "words": game.server_words(), **game.test_server, "list": source})
+    offers = old["list"] if old.get("list") and old["list"] not in listings(mine) else source(mine, game, True)
+    write(to / "server.json", {"id": game.id, "test": True, "word": mine.brand.word, "service": "", "name": name, "words": game.server_words(), **game.test_server, "list": offers})
     rules.write_text(f"# The Test server's own code. Only the owner's launchers have it.\npassword = {found['code']}\n# Players read this name in the game.\nname = {name}\n", encoding="utf-8")
     shutil.copyfile(HERE / "game" / "keeper.py", to / "keeper.py")
     say(f"Copy this folder to the server, beside the Official one and never into it, and start keeper.py there: {to}")
     if alone:
         say(f"Its program is one of its own, so each Test version brings it along: launcher.py test <finished build> --server <finished build of the server>")
-    say(f"It takes its versions from {source}. If the server sees that folder under another name, change \"list\" in server.json")
+    say(f"It takes its versions from {offers}. If the server sees that folder under another name, change \"list\" in server.json")
     if not found.get("address"):
         say('Then tell your launchers where it is: launcher.py server --test --name "' + name + f'" --address <name or number>:{game.test_server["port"]} --asking <name or number>:{game.test_server["asking"]}')
 

@@ -410,6 +410,65 @@ class Command(unittest.TestCase):
                 self.assertEqual(str(self.home / "server/index.json"), listed())
                 self.assertIn("build " + NEXT, offered())
 
+    def test_one_games_server_never_depends_on_another_game(self):
+        """River Town's server is the game itself, Hill Town's a program of its own. Whatever happens to one, the other finds its versions."""
+        ways = {"multiplayer": {"server": True, "most": 8, "reach": ["internet"]}}
+        for more in ((), ("--service", "https://games.example.com", "--access", "locked")):
+            for test in (False, True):
+                with self.subTest(more=more, test=test):
+                    for old in ("shared", "mine", "River Town", "Hill Town"):
+                        shutil.rmtree(self.root / old, ignore_errors=True)
+                    (self.root / "shared").mkdir()
+                    self.setup_(*more)
+                    at = lambda one, port: {"exe": one, "name": "Pond", "port": port, "asking": port + 1, "test": {"port": port + 2, "asking": port + 3}}
+                    river, hill = self.game("River Town", server=at("RiverTown.exe", 7700), **ways), self.game("Hill Town", server=at("Server.exe", 7800), **ways)
+                    (hill / "done/Server.exe").write_bytes(b"server")
+
+                    def send(folder, day, *beside):
+                        return self.run_("test" if test else "official", "done", "--build", f"202601{day:02}-120000-0123abc", *(() if test else ("--number", f"1.{day}")), *beside, game=folder)
+
+                    def keep(folder):
+                        with contextlib.suppress(AssertionError):  # with a server to ask it wants an answer first, and server.json is there by then
+                            self.run_("keeper", *(["--test"] if test else []), game=folder)
+
+                    def day(folder):
+                        """The version a new server would really fetch."""
+                        told = json.loads((self.home / "servers" / (folder.name.lower().replace(" ", "-") + ("-test" if test else "")) / "server.json").read_text())
+                        one = next(one for one in json.loads(Path(told["list"]).read_text())["games"] if one["id"] == told["id"])
+                        text = Path(keeper.Server(told, self.root / "server").at_home(one["files"])).read_text()
+                        self.assertIn(told["exe"], text)
+                        return int(one["build"][6:8])
+                    send(river, 1)
+                    keep(river)
+                    self.assertEqual(1, day(river))
+                    send(hill, 1)
+                    keep(hill)
+                    keep(river)
+                    self.assertEqual((1, 1), (day(river), day(hill)))
+                    self.assertNotIn("once more", send(river, 2))
+                    self.assertEqual((2, 1), (day(river), day(hill)))
+                    (hill / "server").mkdir()
+                    (hill / "server/Server.exe").write_bytes(b"newer server")
+                    said = send(hill, 2, "--server", "server")
+                    keep(hill)
+                    keep(river)
+                    self.assertEqual((2, 2), (day(river), day(hill)))
+                    self.assertEqual(not more and not test, "once more" in said)
+                    # a server.json that already points at the wrong place: publishing says so, and keeper puts it right
+                    file = self.home / "servers" / ("river-town-test" if test else "river-town") / "server.json"
+                    file.write_text(json.dumps({**json.loads(file.read_text()), "list": str(self.home / "server-test" / "index.json" if test else self.home / "server" / "index.json")}))
+                    self.assertEqual(not more or test, "once more" in send(river, 3))
+                    keep(river)
+                    self.assertEqual((3, 2), (day(river), day(hill)))
+                    # and this one may get a build of its own too, and go back to the game's
+                    (river / "server").mkdir()
+                    (river / "server/RiverTown.exe").write_bytes(b"MZ server")
+                    send(river, 4, "--server", "server")
+                    keep(river)
+                    self.assertEqual((4, 2), (day(river), day(hill)))
+                    send(river, 5)
+                    self.assertEqual((5, 2), (day(river), day(hill)))
+
     def test_a_build_for_a_private_network_can_come_out(self):
         """gate builds the private server's fingerprint into it. That is no key, and everything else in the owner's file still stops it."""
         self.setup_("--service", "https://games.example.com", "--access", "locked")
