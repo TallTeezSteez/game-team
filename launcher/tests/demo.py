@@ -283,4 +283,6 @@ def main(folder, build):
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     main(Path(sys.argv[1]).resolve(), "--build" in sys.argv[2:])

@@ -32,7 +32,7 @@ jobs:
           python launcher\launcher.py setup --name "River Games Launcher" --company "River Games" --folder $env:OUT\mine --builds $env:OUT\shared
       - name: Put two games in it
         run: |
-          foreach($name in 'River Town','Bell Game'){
+          foreach($name in '0-own-look','b-make-it-yours','c-many-games','9-new-game','5-story','7-uninstall','7-welcome','8-server-full','8-server-closed','0-no-games-yet','locked\x-redeem','locked\x-settings','locked\x-owner-settings','locked\y-offline','locked\y-solo'){
             mkdir "$env:OUT\$name\done" | Out-Null
             Copy-Item $env:SystemRoot\System32\where.exe "$env:OUT\$name\done\$($name -replace ' ').exe"
             python launcher\launcher.py test --game "$env:OUT\$name" "$env:OUT\$name\done"; if($LASTEXITCODE){exit 1}
