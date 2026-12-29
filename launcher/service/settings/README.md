@@ -15,4 +15,4 @@ Samples for your own server. Every name in here is made up, and **nothing is on 
 | `library.env.example`, `paths.env.example` | What you fill in, in your private folder |
 | `stripe-webhook.example.json` | What Stripe has to tell your server, for the day you sell |
 
-**Not tried on a real server yet:** the service itself is tested on every change, these samples were only read and checked for mistakes. Try them with a made-up game first.
+**Not tried on a real server yet.** The service is tested on every change, and `Caddyfile` ran in front of it once on a test PC: players come through, the owner's key is refused. Docker, the tunnel and a real address are untried. Go through it with a made-up game first.

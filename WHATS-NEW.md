@@ -2,6 +2,22 @@
 
 The newest version first. Your games get it when you say "update the game team".
 
+## 1.15
+
+**[A new game in one go](launcher/README.md#a-new-game):** a few questions, and the launcher entry, saves, invite codes, ports, price, start check and a checklist for exactly that game are there. "What is still open for the launcher?" lists it at any time. `launcher/tests/demo.py` shows the whole way with a made-up game.
+
+**Your launcher and the players' launcher are two programs now.** Yours has Manage and Test versions. The other one doesn't even have the code for that.
+
+**[Manage](launcher/SERVER.md#players-and-keys):** players, keys, servers, activity and feedback, game by game. A key needs a name and Official or Test. Block somebody, switch off single ways to play, or make a key while your server is off.
+
+**Multiplayer page:** servers in a list with players, version and ping, Official and Test side by side. Test servers are a world of their own.
+
+**Saves:** pick one above Play, and delete one after a question. A copy is kept. **What's new** shows new things and repaired bugs apart. Each game can have a logo and a short About.
+
+**[Your own server](launcher/SERVER.md):** two doors, one for players and a private one for you, samples for Docker, and your refund promise beside the price. Payments stay off until you switch them on.
+
+**If you have the launcher from 1.14:** build it once more (`launcher.py build`) and open `<name> (Owner).exe` on your own PCs. Do you have your own server? Then set up its private door first, because the public one no longer listens to your key.
+
 ## 1.14
 
 **[A front page and a setup for everybody](README.md):** what this is in plain words, with pictures. One message to paste, one list of what's missing, one yes, and everything downloads at the start.

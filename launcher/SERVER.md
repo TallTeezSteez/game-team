@@ -17,7 +17,23 @@ Only needed when a game costs money, when you want to choose who may play, or to
 
 Keys go into the server's own settings or a password manager. Never into a file here, a repo, a chat, or the launcher.
 
+## Two doors
+| | For players | For you |
+|---|---|---|
+| Runs | `service:application`, behind HTTPS on the internet | `python service.py private`, in your Tailscale or home network only |
+| Answers | the list, buying, keys, downloads, the start check | Manage, new keys, who plays, `launcher.py keeper` and `heard` |
+| Your owner key | **refused, always**, so a stolen one is worth nothing out there | needed for everything |
+
+The private one needs `LIBRARY_PRIVATE_BIND` (the server's address in that network) and `LIBRARY_PRIVATE_NAME` (its name there, like `server.your-net.ts.net`), and listens on `LIBRARY_OWNER_PORT` (8443). It refuses to start on an address the internet can reach. It makes its own certificate and shows a fingerprint. Read that on the server itself, then tell your PCs once:
+```
+python launcher/launcher.py private --address https://server.your-net.ts.net:8443/library/ --fingerprint <64 letters and digits>
+```
+From then on your launcher talks to exactly this server and no other. The certificate is good for five years. A new one means a new fingerprint.
+
+**Friends without a public server:** set `LIBRARY_FRIENDS_PORT` too, and only that port opens for them in your network. Build their launcher with `launcher.py build --invited` and put a file `invitation.json` into `%LOCALAPPDATA%\<Word>` on their PC: `{"privateLibrary": "https://server.your-net.ts.net:<that port>/library/", "libraryPin": "<fingerprint>"}`. There is no key in it, they still need one from you.
+
 ## Setting it up
+**In Docker** there are samples ready to fill in: [settings](service/settings/README.md). By hand:
 1. **Try it on one PC:** the settings above with `LIBRARY_PAYMENTS=practice`, then `python service.py check` and `python service.py serve`.
 2. **On the server:** the folders `service/` and `definition.py`, a folder for the lists that only this program can write, the folder with your `brand.json`, and a WSGI server. Waitress is free: `pip install waitress`, then inside the folder `service`: `waitress-serve --listen=127.0.0.1:8174 --call service:application`. With `--call`, because `application` makes the service. `practice` only runs with `serve`, so set `off` or `stripe-test` here.
 3. **In front of it** an HTTPS proxy, like Caddy, that passes on only `/library/` and `/api/`. It must not write headers or addresses with codes into its log.
@@ -25,10 +41,18 @@ Keys go into the server's own settings or a password manager. Never into a file 
 5. **Then** `setup --service ... --access locked`, build the launcher again, and give it to one friend first.
 6. **Each night** `python service.py backup`, and the folder `backups` onto another disk.
 
+## Players and keys
+In **Manage**, choose a game, then **Create key**: a name, Official or Test or both. That is all. Every way to play that the game has is in it. A key works once, on one PC, and ends after seven days if nobody used it.
+
+- **Without the server** you can still make one. It waits on your PC as a fingerprint, and you activate it under Keys when the server is back.
+- **Advanced limits** switch off single ways to play for one PC: alone, hosting, joining a friend, the server. What is off stays off, whatever that PC buys or types later.
+- **Block** shuts a game on one PC. The purchase and the saves stay, and Restore opens it again.
+- **Server invitations** are a page of their own. A key for the game never lets anybody onto your server by itself.
+
 ## A locked game
 - Before each Official build: `launcher.py gate official --build <build name>`. It writes the start check into the game (`game/LauncherGate.h` says where it goes). `launcher.py` refuses a build without it.
-- A start gets a ticket that counts once, for two minutes, for this game and this version. It never stands on a command line.
-- Another engine than Unreal: read the variable `<WORD>_LAUNCH` at the start, delete it, and send an empty POST to `https://<your server>/library/start/<id>/<official or test>/<build name>` with the header `X-<Word>-Launch`. 204 means yes, anything else means no.
+- A start gets a ticket that counts once, for two minutes, for this game, this version and this way to play. It never stands on a command line.
+- Another engine than Unreal: read the variable `<WORD>_LAUNCH` at the start, delete it, and send an empty POST to `https://<your server>/library/start/<id>/<official or test>/<build name>` with the headers `X-<Word>-Launch` and `X-<Word>-Mode` (`solo`, `host`, `invite` or `server`, by its own start words). 204 means yes, anything else means no.
 - Without internet a locked game doesn't start. Players should know that before they pay.
 
 ## Money, in this order
@@ -36,7 +60,9 @@ Keys go into the server's own settings or a password manager. Never into a file 
 2. `stripe-test`: Stripe's sandbox and its test cards, with lists of its own that never count as real. Webhook address: `https://games.example.com/library/payment`, events `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created`.
 3. `stripe-live`: **the owner's own decision, on their own Stripe account.** Buy a game yourself, get the money back, and see the game lock again. Taxes, refunds and your country's rules for selling are yours to settle first.
 
-The price comes from the server's list, never from the launcher. Only `launcher.py price` changes the price of a game that is out: no new version, Test build or new look ever does. Whoever asks for the checkout after that gets one at the new price, and the older one is closed. One that is open in a browser and never asked for again keeps the price it shows for up to a day. A payment counts only after the server asked Stripe itself.
+The price comes from the server's list, never from the launcher. Only `launcher.py price` changes the price of a game that is out: no new version, Test build or new look ever does. Whoever asks for the checkout after that gets one at the new price, and the older one is closed. One that is open in a browser and never asked for again keeps the price it shows for up to a day. A payment counts only after the server asked Stripe itself: the right checkout, the right amount, really taken, and real or practice as this server is.
+
+**Giving money back:** you do it at Stripe, and the game locks again by itself. What you promise buyers stands in `brand.json`, and the launcher shows it before they pay: `"refund": {"days": 14, "hours": 2}`. Nothing is paid back by itself. `launcher.py heard` shows how long somebody played. Whoever switched that off in Settings isn't in it.
 
 ## Five rights that never grant each other
 | Right | Who gives it | Where |

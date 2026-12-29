@@ -58,7 +58,7 @@ Your AI checks your computer, gets what's missing (like Unreal and Blender) and 
 One program on your PC with all your games in it, like Steam but only yours. You press Play. It downloads updates by itself and keeps your saves safe.
 
 **How does my game get into it?**
-By itself. The team builds a version to test, and the first one puts the game in your launcher. The second game does the same, and the third. You never look for files.
+By itself. For a new game the team asks a few questions and prepares everything the launcher needs. The first version to test puts it in your launcher. The second game does the same, and the third. You never look for files.
 
 **How do I make the launcher look like mine?**
 In the launcher, open **Settings > Make it yours**. Pick a background picture, a color, a line of news and your own buttons, and watch it change. "Save for me" keeps it on your PCs. "Give it to everybody" sends it to all who have your launcher.

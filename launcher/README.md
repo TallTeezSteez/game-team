@@ -4,12 +4,12 @@ One Windows program with all your games in it. You build a game, it shows up in 
 
 | It has | |
 |---|---|
-| Library | Every game with its picture, story, what's new, size, Play, uninstall, and back to your saves |
+| Library | Every game with its logo, picture, About, story, what's new, Play, and uninstall in Settings |
 | Updates | Only what changed is downloaded. A broken download goes on, damaged files are repaired, and the last version stays until the new one is ready |
 | Test and Official | Test versions reach your own PCs by themselves. Official ones go out only when you say so |
-| Saves | Outside the game, copied before each update, and a button to go back to an older copy |
-| Play together | Join your server, host a private game, join a friend with a code. No addresses, no ports, no passwords |
-| For you only | Who plays, who may play what, a code for each person, what they wrote, free copies, Test for a friend |
+| Saves | Outside the game, copied before each update. Pick one above Play, or delete one after a question. A deleted one is kept in `Deleted saves` |
+| Multiplayer | A list of servers with players, version and ping, host a private game, join a friend with a code. No addresses, no ports, no passwords |
+| Manage, for you only | Players, keys, servers, activity and feedback for each game. Official, Test or both, single ways to play, block and restore |
 | Buying | One price for each game, paid with Stripe, or free. Off until you switch it on |
 
 ## Make it yours, once
@@ -18,7 +18,15 @@ On a Windows PC, with this repo and Python:
 ```
 python launcher/launcher.py setup --name "River Games Launcher"
 ```
-It makes a folder `my-launcher` beside this repo and builds the program. Open it once, it installs itself. The folder is **yours**: `brand.json` (name, colour, addresses) and an `icon.png` if you put one in. Keep it in a **private** repo of your own. This repo never knows about it, and an update of this repo never changes it.
+It makes a folder `my-launcher` beside this repo and builds two programs that look the same:
+
+| | `<name> (Owner).exe` | `Launcher.exe` |
+|---|---|---|
+| For | Your own PCs. Never send it to anybody | Everybody else. `launcher.py release` sends this one, and refuses the other |
+| Has | Manage, Test versions, your shared folder | The library. What only you may do isn't hidden in it, it isn't in it |
+| Updates itself from | Your own folder | Wherever your Official versions lie |
+
+Open yours once, it installs itself. The folder is **yours**: `brand.json` (name, colour, addresses) and an `icon.png` if you put one in. Keep it in a **private** repo of your own. This repo never knows about it, and an update of this repo never changes it.
 
 More PCs? Give setup a folder that all of them can open: `--builds "\\server\share\builds"`. On every other PC the same line without a name: it finds your launcher there. All of them can build and send, and a Test version shows up on each within seconds.
 
@@ -36,21 +44,37 @@ The program's own name and icon are in `brand.json` and `icon.png`. Those need a
 
 ## A new game
 
-There is nothing to set up for it. Its first Test version adds it:
+One command asks a few questions: its name, one line, how it is played, what it costs.
+```
+.team/run.cmd launcher.py new
+```
+It puts the game in your launcher and makes what the game needs, only what fits that game, and never over a file that is there already:
+
+| It makes | What for |
+|---|---|
+| `launcher.json` | The one place that describes the game. Launcher, server, keys, price and packing all read it |
+| `launcher/CHECKLIST.md` | What is left to do for exactly this game |
+| `whats-new.txt` | What players read after an update |
+| `Source/<Module>/LauncherLink.h` | Invite codes, for a game played together (Unreal) |
+| `Source/<Module>/LauncherGate.h`, `.cpp` | The start check, for a locked game (Unreal) |
+| Ports and the code letter | The next free ones, so no two games get in each other's way |
+
+Put the pictures in `launcher/background.jpg` and `launcher/logo.png`, they are found by themselves. `launcher.py new --check` only shows what it would make. `launcher.py check` says at any time what is done and what is still open. The first Test version makes the game show up:
 ```
 .team/run.cmd launcher.py test <folder with the finished build>
 ```
-That makes `launcher.json` in the game and puts it in the list. Fill in the line, the story and the picture there. The next version brings them along. The checklist for the team is in [the launcher page](../team/shared/launcher.md).
+
+**See it once with a made-up game:** `python launcher/tests/demo.py <an empty place>` prepares one, packs it, installs it, updates it with the save kept, sells it for practice money, starts it, and takes it away again. Ten seconds, nothing leaves the PC, your own launcher isn't touched.
 
 `launcher.json`, everything that can be in it:
 ```json
 {
-  "format": 1, "id": "river-town", "name": "River Town", "line": "A small town and a long winter.",
-  "accent": "#D9A441", "face": "Georgia", "story": ["One paragraph.", "Another one."], "picture": "docs/launcher.jpg",
+  "format": 1, "id": "river-town", "name": "River Town", "line": "A small town and a long winter.", "about": "Two sentences about what one does.",
+  "accent": "#D9A441", "face": "Georgia", "story": ["One paragraph.", "Another one."], "picture": "launcher/background.jpg", "logo": "launcher/logo.png",
   "engine": "unreal", "module": "RiverTown",
   "price": {"amount": 500, "currency": "usd"},
   "multiplayer": {"server": true, "host": true, "invite": true, "most": 8, "reach": ["home", "tailscale", "internet"]},
-  "server": {"exe": "RiverTownServer.exe", "words": ["-nosound"], "port": 7777, "asking": 7778, "name": "Long Pond"}
+  "server": {"exe": "RiverTownServer.exe", "words": ["-nosound"], "port": 7777, "asking": 7778, "name": "Long Pond", "test": {"port": 7779, "asking": 7780}}
 }
 ```
 `id` and `module` or `exe` never change. Everything else can, and players get it with the next Official version. **The price is the exception:** a game that is out keeps its price until you say `launcher.py price`. A solo game leaves out `multiplayer` and `server`. Another engine than Unreal: `"engine": "other"` and `"exe"`. What the game itself has to do is in [TOGETHER.md](TOGETHER.md).
@@ -75,6 +99,15 @@ Pick one with `setup`. You can go down this list later without losing anything.
 
 ## The commands
 `python launcher/launcher.py --help` lists all of them. In a game it is `.team/run.cmd launcher.py ...`.
+
+## What works, what is pretended, what you have to set up
+| | |
+|---|---|
+| **Works, tested on Windows for each change** | Building both programs, adding and packing a game, download, update, repair, saves, Test and Official apart, keys and permissions, start tickets, the server list, Manage, the keeper for dedicated servers and Test servers |
+| **Works, tested with practice money only** | Buying, a payment that comes twice or never, refunds, disputes, moving a purchase to another PC |
+| **Pretended in those tests** | The games (small programs), Stripe, and the players |
+| **You have to set it up** | A server with a name and HTTPS, your own Stripe account, open ports for dedicated servers, the pictures. Until then everything stays free or on your own PCs |
+| **Has to be tried in each real game** | The start check and the invite codes inside it, two PCs playing together, the real server |
 
 ## What this doesn't do
 - **Windows only.** Games for Mac or Linux need another way out ([platforms](../team/shared/platforms.md)).

@@ -7,4 +7,4 @@ COPY service/library.py service/payments.py service/people.py service/service.py
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
 # One worker: it counts how often somebody guesses a code, and two would each count for themselves
-CMD ["gunicorn", "--bind", "0.0.0.0:8174", "--workers", "1", "--threads", "12", "--worker-tmp-dir", "/tmp", "service:application()"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8174", "--workers", "1", "--threads", "12", "--no-control-socket", "--worker-tmp-dir", "/tmp", "service:application()"]

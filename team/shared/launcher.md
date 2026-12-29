@@ -23,17 +23,22 @@ The owner has one launcher that holds all their games. A new game goes into it. 
 The launcher's program can be public while its source stays private. Friends need the download, never the source. Changing who can see a repo is the owner's own click.
 
 ## Add a new game
-The first Test version adds it by itself, so the owner's PCs have the game from day one:
-1. **Build it,** then `.team/run.cmd launcher.py test <folder of the finished build>`. That makes `launcher.json` in the game, puts the game in the list and sends the version. It shows up in the open launcher within seconds.
-2. **Look at it on the play PC:** it installs, starts, and after a second version the saves are still there. Until the owner has seen it in the launcher, it isn't done.
-3. **Fill in `launcher.json`:** the line, two short paragraphs without spoilers, a picture (16:9 JPG), the colour. Commit it. `launcher.py add --check` says what's wrong with it.
+Do this at the very start, before there is much of a game. Then the launcher, saves, updates and playing together are planned from day one, and the team only builds the game.
+1. **Prepare it:** `.team/run.cmd launcher.py new`. Ask the owner only what you can't know: the name, one line about it, alone or together, what it costs. Put the answers in a file and use `--from <file>`, `--check` shows what it would make. It writes `launcher.json`, the code files the game needs and **`launcher/CHECKLIST.md`, the list for exactly this game**. Work that list off, and commit all of it. A game that is older than this command: leave its `launcher.json`, go on with `launcher.py check`.
+2. **Build it,** then `.team/run.cmd launcher.py test <folder of the finished build>`. It shows up in the open launcher within seconds. Look at it on the play PC: it installs, starts, and after a second version the saves are still there. Until the owner has seen it there, it isn't done.
+3. **See what's open:** `.team/run.cmd launcher.py check`. ✓ is done, ○ is open, ? only a person can tell. Pictures go in `launcher/background.jpg` (16:9) and `launcher/logo.png` (square), the story in `launcher.json`, two short paragraphs without spoilers.
 4. **Make it part of the quick build:** the game's own build command ends with the line from step 1. Then nobody has to think of it again. Write both commands in the game's `AGENTS.md`.
 5. **Playing together?** Fill in `multiplayer` only for what was tried with two PCs. `launcher/TOGETHER.md` in the game-team repo has the words, the codes and the list to try.
 6. **Official** only when the owner says so: `.team/run.cmd launcher.py official <folder> --number 1.0`. Players hear of the game with that first one.
 
 **It says "Nothing was sent"?** A file in the build looks private. Take it out of the build. `--fine <file>` only after the owner saw what's in it and said yes. **Another price** is a step of its own, on the owner's word: change it in `launcher.json`, then `.team/run.cmd launcher.py price`. No version and no new look changes it.
 
-What's new comes from `whats-new.txt` in the game: a line `== <build name>`, then `- Short name | what it is and how to see it`.
+What's new comes from `whats-new.txt` in the game: a line `== <build name>`, then `Short name | what it is and how to see it`. A repaired bug starts with `[fix]`, and the launcher lists those apart.
+
+**Money** is off until the owner has a server and says so. A price in `launcher.json` sells nothing by itself. Never set up Stripe, a server or an open port on your own, and never type a key for them.
+
+## Test servers
+A game with a dedicated server can have a second one for Test versions, with its own world, ports and code. `launcher.py keeper --test` makes its folder, `launcher.py server --test --name ... --address ... --asking ...` tells the owner's PCs. Never point a Test version at the Official server, and never copy a world between them.
 
 ## Make it theirs
 Background, color, a line of news and website buttons: the owner does it in the launcher, Settings > Make it yours, or tells you and you use `.team/run.cmd launcher.py look --help`. Without `--everybody` only their own PCs see it. `--everybody` goes to every friend: only on the owner's word, each time.
