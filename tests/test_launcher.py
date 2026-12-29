@@ -535,7 +535,6 @@ class Command(unittest.TestCase):
         # the game's own list, in a folder called server
         for name in ("server", "official"):
             alias(self.root / "mnt" / name, self.home / "official")
-        alias(self.root / "mnt/server-files", self.home / "server")
         reads(self.root / "mnt/server/index.json")
         said = self.send(folder, 2, "--server", "server")
         self.assertIn("doesn't find its version yet", said)
