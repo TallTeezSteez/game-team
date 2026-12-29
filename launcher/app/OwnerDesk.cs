@@ -275,7 +275,7 @@ sealed partial class Launcher
                 int tm = keys ? r.testMask : r.testMask & r.testLimit;
                 var edit = Act(null, pending ? "Review" : keys ? "Edit key" : "Edit access", () => EditKey(r, !keys));
                 string state = pending ? "Pending" : keys ? (r.status == "Waiting for code" ? "Unclaimed" : r.status) :
-                    (r.officialLimit | r.testLimit) == 0 ? "Blocked" : (om | tm) == 0 ? "No access" : r.paid ? "Purchased" : "Granted";
+                    (r.officialLimit | r.testLimit) == 0 ? "Blocked" : (om | tm) == 0 ? "No access" : r.paid ? "Purchased" : r.itch ? "itch.io" : "Granted";
                 var line = Cells(widths, who, Cell(Called(r.game)), Cell(state, pending ? Lamp(Server.Amber) : Soft),
                     Cell(Editions(r.game,om,tm)), edit);
                 line.Margin = new Thickness(0,10,0,10);
@@ -338,6 +338,7 @@ sealed partial class Launcher
         Head(list, "Can play now", 20);
         Say(list, Editions(p.game,p.officialMask & p.officialLimit,p.testMask & p.testLimit),18).Foreground = (Brush)window.Resources["Accent"];
         if (p.paid) Say(list, "Purchased Official", 15, true, 4);
+        if (p.itch) Say(list, "Owns Official on itch.io", 15, true, 4);
         bool limited = p.officialLimit != Possible(p.game,false) || p.testLimit != Possible(p.game,true);
         if (limited) Say(list, "This PC has restrictions. Use Advanced limits to change them.", 15, true, 6);
         Big(list, "Give access without a key", () => Give(p,p.game));

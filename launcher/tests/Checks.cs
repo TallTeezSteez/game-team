@@ -76,6 +76,44 @@ static class Checks
         finally { timer.Join(); hold = () => false; }
     }
 
+    /// itch.io with a pretend browser that brings back "answer", or nothing at all. Strangers: others knock on the same door first.
+    static string SignedIn(string answer, bool strangers)
+    {
+        string sent = null; Thread browser = null;
+        Action<string> open = address =>
+        {
+            var asked = System.Web.HttpUtility.ParseQueryString(new Uri(address).Query);
+            int door = new Uri(asked["redirect_uri"]).Port;
+            if (!address.StartsWith("https://itch.io/user/oauth?") || asked["code_challenge_method"] != "S256" || asked["scope"] != "profile:me game:view:ownership" || asked["client_id"] != "river") return;
+            Func<string, string, string> knock = (path, host) =>
+            {
+                using (var line = new System.Net.Sockets.TcpClient("127.0.0.1", door))
+                {
+                    byte[] words = Encoding.ASCII.GetBytes("GET " + path + " HTTP/1.1\r\nHost: " + host + "\r\n\r\n");
+                    line.GetStream().Write(words, 0, words.Length);
+                    try { return new StreamReader(line.GetStream()).ReadToEnd(); } catch (IOException) { return ""; }
+                }
+            };
+            browser = new Thread(() =>
+            {
+                string mine = "127.0.0.1:" + door;
+                if (strangers && (knock("/callback?state=wrong&code=stolen", mine) + knock("/callback?state=" + asked["state"] + "&code=stolen", "evil.example.com") + knock("/favicon.ico", mine)) != "") sent = "a stranger was heard";
+                if (answer != null) knock("/callback?" + answer + "&state=" + asked["state"], mine);
+            }); browser.Start();
+        };
+        try
+        {
+            var found = Itch.SignIn("river", false, open, ask =>
+            {
+                sent = sent ?? Library.Json.Serialize(ask);
+                return System.Threading.Tasks.Task.FromResult(new GameAccess.Reply { itch = new GameAccess.Shop { status = "linked", token = "kept" } });
+            }, answer == null ? 1 : 30).Result;
+            browser.Join();
+            return found.status + " " + sent;
+        }
+        catch (AggregateException problem) { return problem.InnerException.GetType().Name; }
+    }
+
     static string Saves { get { return new Library.Entry { id = "game" }.Saves; } }
     static byte[] Made(int seed, int size) { var bytes = new byte[size]; new Random(seed).NextBytes(bytes); return bytes; }
     static void Put(string folder, string path, byte[] bytes) { string to = Path.Combine(folder, path); Directory.CreateDirectory(Path.GetDirectoryName(to)); File.WriteAllBytes(to, bytes); }
@@ -403,6 +441,14 @@ static class Checks
                 all2 &= read.Wrong == "" && read.Address == string.Join(".", where) && read.Port == port && read.Secret.SequenceEqual(secret);
             }
             Is("two thousand made at random come back as they were", all2);
+
+            // signing in with itch.io
+            string whole = SignedIn("code=once%2B1", true);
+            Is("itch.io: the code goes to the owner's server, and nobody else is heard", whole.StartsWith("linked ") && whole.Contains("\"code\":\"once+1\"") && whole.Contains("\"action\":\"itch-login\"") && whole.Contains("\"move\":false"));
+            Is("itch.io: a no asks nobody, and silence ends by itself", SignedIn("error=access_denied", false) == "cancelled " && SignedIn(null, false) == "TimeoutException");
+            Is("itch.io: only its own pages open", Itch.Page("https://river.itch.io/river-town") && !new[] { "http://river.itch.io/x", "https://itch.io.example.com/x", "https://river.itch.io.example.com/", "https://a@river.itch.io/x", "file:///c:/x", "", null }.Any(Itch.Page));
+            Itch.Save("first"); Itch.Save("second"); string held = Itch.Load(); bool plain = File.ReadAllText(Path.Combine(Library.Root, "itch.dat")).Contains("second"); Itch.Save(null);
+            Is("itch.io: the sign-in is kept for this user only, and gone after a sign-out", held == "second" && !plain && Itch.Load() == null);
 
             // how a server stands
             const string Old = "20261226-000000-aaaaaaa", New = "20261227-000000-aaaaaaa";

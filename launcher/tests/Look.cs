@@ -205,6 +205,18 @@ static class Look
         access.tests.Clear(); shell.ApplyCatalog(Games(index), access); controls(false, false);
         Must(!shell.shelves[0].Tests, "Test stayed visible after it was taken away");
 
+        // sold on itch.io: the page there and the sign-in instead of a checkout, and only for the game that has a page
+        var shop = "{\"games\":[],\"tests\":[],\"prices\":{\"river-town\":{\"amount\":500,\"currency\":\"usd\"}},\"itch\":{\"client\":\"x\",\"status\":\"\",\"buy\":[\"river-town\",\"bell-game\"],\"pages\":{\"river-town\":\"https://river.itch.io/river-town\",\"bell-game\":\"https://itch.io.example.com/bell-game\"}}}";
+        Func<string, bool> button = name => Controls<Button>(page).Any(b => (b.Content + "").StartsWith(name));
+        shell.ApplyCatalog(Games(index), Library.Json.Deserialize<GameAccess.Reply>(shop)); shell.Pick(shell.shelves[0]);
+        Must(Equals(shell.Find<Button>("Play").Content, "Buy or sign in"), "No way to itch.io"); Draw(shell, to, "x-itch-buyer");
+        shell.Unlock(); Draw(shell, to, "x-itch"); Must(button("Buy on itch.io  ·  $5 USD") && button("Sign in with itch.io") && !button("Buy Official") && !button("Restore a purchase"), "Wrong buttons for a game on itch.io"); shell.Shut();
+        shell.Pick(shell.shelves[1]); shell.Unlock(); Must(!button("Buy on") && !button("Sign in"), "A page that isn't on itch.io was offered"); shell.Shut();
+        shell.ApplyCatalog(Games(index), Library.Json.Deserialize<GameAccess.Reply>(shop.Replace("\"buy\":[\"river-town\",\"bell-game\"]", "\"buy\":[]"))); shell.Pick(shell.shelves[0]);
+        shell.Unlock(); Must(!button("Buy on") && button("Sign in with itch.io"), "Paused sales still sell, or lock out who owns it"); Must(!button("Disconnect"), "Nothing to disconnect here"); shell.Shut();
+        shell.ApplyCatalog(Games(index), Library.Json.Deserialize<GameAccess.Reply>(shop.Replace("\"status\":\"\"", "\"status\":\"\",\"linked\":true"))); shell.Pick(shell.shelves[0]);
+        shell.Unlock(); Must(button("Sign in with itch.io") && button("Disconnect itch.io"), "A sign-in whose answer got lost can't be undone"); shell.Shut();
+
         // a tester sees what Official costs, also when the Test version names another price
         var selling = Games(index); selling.games[0].price = new Library.Cost { amount = 500 };
         var trial = Games(index).games[0]; trial.price = new Library.Cost();

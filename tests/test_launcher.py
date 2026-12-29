@@ -15,6 +15,7 @@ import threading
 import unittest
 import unittest.mock
 import urllib.error
+import urllib.parse
 import urllib.request
 import wsgiref.simple_server
 from pathlib import Path
@@ -22,6 +23,7 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parents[1] / "launcher"
 sys.path[:0] = [str(KIT), str(KIT / "service"), str(KIT / "game")]
 
+import itch  # noqa: E402
 import keeper  # noqa: E402
 import library  # noqa: E402
 import people  # noqa: E402
@@ -709,6 +711,37 @@ class Command(unittest.TestCase):
         self.assertIn("before it was 5.00 USD", self.run_("price", game=folder))
         self.assertEqual((0, NEXT), (there()[0]["price"]["amount"], there()[0]["build"]))
 
+    def test_where_a_game_is_sold_changes_only_when_somebody_says_so(self):
+        self.setup_("--service", "https://games.example.com", "--access", "locked")
+        there = lambda: json.loads((self.home / "library/official/index.json").read_text(encoding="utf-8"))["games"][0]
+        page, five = {"page": "https://river.itch.io/river-town", "id": 7}, {"amount": 500, "currency": "usd"}
+        folder = self.game("River Town", price=five)
+        tell = lambda **more: (folder / "launcher.json").write_text(json.dumps({**{key: value for key, value in json.loads((folder / "launcher.json").read_text()).items() if key != "itch"}, **more}))
+        self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=folder)
+        tell(itch=page)
+        self.run_("official", "done", "--number", "1.1", "--build", NEXT, game=folder)
+        self.assertNotIn("itch", there())
+        self.assertIn("sold on https://river.itch.io/river-town", self.run_("price", game=folder))
+        self.assertEqual((page, five, NEXT), (there()["itch"], there()["price"], there()["build"]))
+        tell()
+        self.run_("official", "done", "--number", "1.2", "--build", "20260401-181500-0123abc", game=folder)
+        self.assertEqual(page, there()["itch"])
+        self.assertIn("Careful", self.run_("price", game=folder))
+        self.assertNotIn("itch", there())
+        first = self.game("Sky Farm", price=five, itch=page)
+        self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=first)
+        self.assertEqual(page, next(one for one in json.loads((self.home / "library/official/index.json").read_text(encoding="utf-8"))["games"] if one["id"] == "sky-farm")["itch"])
+        third = self.game("Third Game", price=five)
+        plain = json.loads((third / "launcher.json").read_text())
+        for same in (page, {**page, "id": 8}, {**page, "page": "https://river.itch.io/other"}):  # copied from the other game
+            tell(itch=same)
+            self.run_("price", game=folder, wrong="one purchase would open both")
+            (third / "launcher.json").write_text(json.dumps({**plain, "itch": same}))
+            self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=third, wrong="one purchase would open both")
+        self.assertNotIn("itch", there())
+        tell(itch={"page": "https://river.itch.io/river-town-2", "id": 8})
+        self.run_("price", game=folder)
+
     def test_a_game_with_a_price_is_never_given_away(self):
         """While the games are open to everybody nobody could pay, so it doesn't go out at all."""
         self.setup_()
@@ -1350,6 +1383,440 @@ class Served(unittest.TestCase):
         self.assertTrue(self.access("check")["play"])
         self.assertEqual(("expired", {}), (self.shop.sessions[session]["status"], self.access("buy")))
 
+    # ---- sold on itch.io
+
+    def on_itch(self, **owns):
+        """Both games have a page on itch.io, and a pretend itch.io says who owns what. {account: games}"""
+        file, shop = self.root / "official/index.json", self
+        found = json.loads(file.read_text())
+        for number, one in enumerate(found["games"], 1):
+            one.update(itch={"page": f"https://river.itch.io/{one['id']}", "id": number}, price={"amount": 500, "currency": "usd"})
+        file.write_text(json.dumps(found))
+
+        class Pretend(service.Itch):
+            def ask(self, path, token=None, form=None):
+                shop.asked.append(path)
+                if shop.away or path in shop.silent:
+                    raise (shop.away or itch.Unavailable)()
+                if form:
+                    if form["code"] not in owns:
+                        raise itch.Rejected()
+                    return {"access_token": form["code"] + "-token", "token_type": "bearer", "scope": "profile:me game:view:ownership"}
+                who = token.split("-")[0]
+                if path == "profile":
+                    return {"user": {"id": sorted(owns).index(who) + 1}}
+                number = int(path.split("/")[1])
+                return {"game_id": number, "owns": ("town", "farm")[number - 1] in owns[who]}
+        self.asked, self.away, self.silent, self.library.itch = [], None, [], Pretend("river")
+        return owns
+
+    def signs_in(self, account, who=None, **more):
+        return self.access("itch-login", who, code=account, verifier="v" * 43, port=40000, **more)["itch"]
+
+    def has(self, who=None, token=""):
+        """What this PC may install. It tells the server the sign-in it kept, as the launcher does."""
+        return [one["id"] for one in self.access("catalog", who, itchToken=token)["games"]]
+
+    def test_who_owns_it_on_itch_plays_it(self):
+        owns = self.on_itch(anna=["town"], ben=[])
+        shown = self.access("catalog")
+        self.assertEqual(([], [], ["town", "farm"], "river", ""), (shown["games"], shown["buy"], shown["itch"]["buy"], shown["itch"]["client"], shown["itch"]["status"]))
+        self.assertEqual("https://river.itch.io/town", shown["itch"]["pages"]["town"])
+        self.access("buy", expected=403)  # it is sold there, not here
+        self.assertEqual("denied", self.signs_in("nobody")["status"])
+        self.assertEqual({"status": "missing"}, self.signs_in("ben", self.ben))
+        got = self.signs_in("anna")
+        self.assertEqual(("linked", "anna-token"), (got["status"], got["token"]))
+        self.assertEqual((["town"], [], []), (self.has(), self.has(self.ben), self.has(self.ben, "anna-token")), "a sign-in counts only on the PC it was made on")
+        self.assertTrue(self.access("start", track="official", build=BUILD)["ticket"])
+        self.access("start", game="farm", track="official", build=BUILD, expected=403)
+        owns["anna"].append("farm")
+        self.assertEqual(["town", "farm"], self.has(token="anna-token"), "a second game needs no second sign-in")
+        self.assertNotIn("itch", self.access("catalog", "owner"))
+        with library.closing(self.library.connect()) as db:
+            self.assertNotIn("anna-token", str([tuple(one) for one in db.execute("SELECT * FROM itch_links")]))
+
+    def test_a_no_from_itch_counts_at_once_and_silence_after_a_day(self):
+        owns, now = self.on_itch(anna=["town"]), [1800000000.0]
+        self.library.clock = lambda: now[0]
+        self.signs_in("anna")
+        self.asked.clear()
+        self.assertEqual(["town"], self.has(token="anna-token"))
+        self.assertEqual(["games/2/ownership"], self.asked, "what was looked at a moment ago isn't asked again")
+        for away in (itch.Unavailable, itch.Rejected):
+            now[0] += 3600
+            self.away = away
+            self.assertEqual(["town"], self.has(token="anna-token"), "itch.io being away locks nobody out")
+        self.assertEqual("denied", self.access("catalog", itchToken="anna-token")["itch"]["status"])
+        now[0] += 86400
+        self.assertEqual([], self.has(token="anna-token"))
+        self.away = None
+        self.assertEqual(["town"], self.has(token="anna-token"))
+        now[0] += 600
+        owns["anna"].clear()
+        self.assertEqual([], self.has(token="anna-token"), "taken back on itch.io")
+
+    def test_one_itch_account_is_for_one_pc(self):
+        self.on_itch(anna=["town"], ben=["farm"])
+        self.signs_in("anna")
+        self.assertEqual({"status": "move"}, self.signs_in("anna", self.ben))
+        self.assertEqual((["town"], []), (self.has(), self.has(self.ben)))
+        self.assertEqual("linked", self.signs_in("anna", self.ben, move=True)["status"])
+        self.assertEqual(([], ["town"]), (self.has(token="anna-token"), self.has(self.ben, "anna-token")))
+        self.assertEqual({"status": "different"}, self.signs_in("ben", self.ben))
+        self.access("itch-logout", self.ben)
+        self.assertEqual(("linked", ["farm"]), (self.signs_in("ben", self.ben)["status"], self.has(self.ben)))
+
+    def mask(self, who=None, game="town"):
+        """The ways to play it that are open on this PC. 0: not at all."""
+        return next((one["accessMask"] for one in self.access("catalog", who)["games"] if one["id"] == game), 0)
+
+    def limits(self, mask, who=None, game="town"):
+        """The owner's page, for this PC."""
+        self.access("limit", "owner", person=library.digest(library.digest(who or self.anna)), game=game, label="Limited", officialLimit=mask, testLimit=7)
+
+    def shown(self, who, game="town"):
+        """What the owner's page says is left on for this PC."""
+        return next((one["officialLimit"] for one in self.access("dashboard", "owner")["players"] if (one["person"], one["game"]) == (library.digest(library.digest(who)), game)), None)
+
+    def test_the_owners_limits_hold_for_itch_too(self):
+        self.on_itch(anna=["town"], ben=["town"])
+        self.signs_in("anna")
+        player = next(one for one in self.access("dashboard", "owner")["players"] if one["itch"])
+        self.assertEqual(("town", False, 15), (player["game"], player["paid"], player["officialMask"]))
+        self.limits(0)
+        self.assertEqual([], self.has(token="anna-token"))
+        self.assertNotIn("town", self.access("catalog", itchToken="anna-token")["itch"]["buy"], "nobody pays for a game that stays shut")
+        for out in (False, True):
+            self.assertEqual("linked", self.signs_in("anna", self.ben, move=True)["status"])
+            self.assertEqual((0, 0), (self.mask(self.ben), self.shown(self.ben)), "neither a move nor signing out is the way around it")
+            self.assertNotIn("town", self.access("catalog", self.ben)["itch"]["buy"])
+            self.access("itch-logout", self.ben)
+        self.signs_in("anna", self.ben)
+        self.limits(15, self.ben)
+        self.assertEqual((15, 0), (self.mask(self.ben), self.mask()), "switched on again where Anna is now")
+        self.assertEqual("linked", self.signs_in("ben")["status"])
+        self.assertEqual(0, self.mask(), "and still off on the first PC, whoever comes there")
+
+    def test_a_limit_on_one_game_leaves_the_others_open(self):
+        """Hosting is off in one game. Whatever happens to that one, somebody who paid for another plays it on a new PC."""
+        self.library.LIMITS = {**self.library.LIMITS, "itch-login": 99}
+        for out in (False, True):
+            for back in (False, True):
+                with self.subTest(out=out, back=back):
+                    owns = self.on_itch(anna=["town", "farm"], ben=["farm"])
+                    self.signs_in("anna")
+                    self.limits(13)
+                    if back:
+                        owns["anna"].remove("town")
+                    if out:
+                        self.access("itch-logout")
+                    self.assertEqual("linked", self.signs_in("anna", self.ben, move=True)["status"])
+                    self.assertEqual((0 if back else 13, 1), (self.mask(self.ben), self.mask(self.ben, "farm")))
+                    self.assertEqual("linked", self.signs_in("ben")["status"], "the old PC is free for somebody else")
+                    self.assertEqual(1, self.mask(game="farm"))
+                    with library.closing(self.library.connect()) as db:
+                        for table in ("limits", "itch_links", "itch_owned", "itch_held"):
+                            db.execute("DELETE FROM " + table)
+
+    def test_a_no_at_a_new_sign_in_counts_too(self):
+        owns = self.on_itch(anna=["town"])
+        self.signs_in("anna")
+        ticket = self.access("start", track="official", build=BUILD)["ticket"]
+        owns["anna"].clear()
+        self.assertEqual({"status": "missing"}, self.signs_in("anna", self.ben), "given back, and noticed on another PC")
+        self.assertEqual([], self.has())
+        self.access("start", track="official", build=BUILD, expected=403)
+        self.assertEqual(403, self.ask(f"/library/start/town/official/{BUILD}", {}, HTTP_X_RIVER_LAUNCH=ticket)[0], "nor with a ticket from just before")
+
+    def test_a_question_without_an_answer_takes_nothing_away(self):
+        """Neither from the game it is about nor from the others, also when somebody signs in again or moves."""
+        self.on_itch(anna=["town", "farm"])
+        self.signs_in("anna")
+        for silent, who in (("town", None), ("farm", None), ("town", self.ben), ("farm", self.anna)):
+            self.silent[:] = [f"games/{('town', 'farm').index(silent) + 1}/ownership"]
+            self.assertEqual("linked", self.signs_in("anna", who, move=True)["status"])
+            self.assertEqual(["town", "farm"], self.has(who))
+        now = self.library.clock() + 3600
+        self.library.clock = lambda: now
+        self.asked.clear()
+        self.assertEqual("unavailable", self.access("catalog", itchToken="anna-token")["itch"]["status"])
+        self.assertEqual({"games/1/ownership", "games/2/ownership"}, set(self.asked), "the others are asked about all the same")
+        self.away = itch.Unavailable
+        self.assertEqual("unavailable", self.signs_in("anna")["status"])
+        self.assertEqual(["town", "farm"], self.has())
+
+    def test_a_limit_nobody_sees_just_now_moves_along(self):
+        """Hosting was switched off, then a version came out that has none. Neither a move nor a sign-out loses that."""
+        self.on_itch(anna=["town"])
+        self.signs_in("anna")
+        self.limits(13)
+        back = self.without("host")
+        self.signs_in("anna", self.ben, move=True)
+        self.limits(self.shown(self.ben), self.ben)  # saved once more, as the page shows it
+        self.access("itch-logout", self.ben)
+        self.signs_in("anna")
+        back()
+        self.assertEqual(13, self.mask(), "still no hosting")
+
+    def test_a_block_is_only_for_who_is_there_then(self):
+        """Anna signed out, then Ben plays on the same PC and gets blocked. That isn't about Anna, and what was off for each of them stays theirs."""
+        self.on_itch(anna=["town"], ben=["town"])
+        self.signs_in("anna")
+        self.limits(13)
+        self.access("itch-logout")
+        self.assertEqual("linked", self.signs_in("ben")["status"])
+        self.limits(0)
+        self.access("itch-logout")
+        self.assertEqual("linked", self.signs_in("ben", self.ben)["status"])
+        self.assertEqual(0, self.mask(self.ben), "Ben is blocked wherever he goes")
+        self.access("itch-logout", self.ben)
+        self.assertEqual("linked", self.signs_in("anna", self.ben)["status"])
+        self.assertEqual(13, self.mask(self.ben), "and Anna still can't host")
+
+    def test_the_owner_can_always_lift_it(self):
+        """Also when the game isn't sold on itch.io any more: the block came along to the new way to buy it."""
+        owns, file = self.on_itch(anna=["town"]), self.root / "official/index.json"
+        self.signs_in("anna")
+        self.limits(0)
+        owns["anna"].clear()
+        self.assertEqual({"status": "missing"}, self.signs_in("anna"))
+        found = json.loads(file.read_text())
+        del found["games"][0]["itch"]
+        file.write_text(json.dumps(found))
+        self.assertEqual(0, self.shown(self.anna))
+        self.access("buy", expected=403)
+        self.limits(15)
+        self.assertEqual(15, self.shown(self.anna))
+        self.assertTrue(self.access("buy")["url"])
+        self.limits(13)
+        with library.closing(self.library.connect()) as db:
+            self.assertEqual([], db.execute("SELECT * FROM itch_held").fetchall(), "and a new limit there has nothing to do with itch.io")
+
+    def test_saving_without_a_change_is_for_nobody_new(self):
+        self.on_itch(anna=["town"], ben=["town"])
+        self.signs_in("anna")
+        self.limits(13)
+        self.access("itch-logout")
+        self.signs_in("ben")
+        self.limits(self.shown(self.anna))  # only the name was changed
+        self.limits(15)
+        self.limits(13)
+        self.limits(15)
+        self.access("itch-logout")
+        self.signs_in("ben", self.ben)
+        self.assertEqual(15, self.mask(self.ben))
+        self.access("itch-logout", self.ben)
+        self.signs_in("anna", self.ben)
+        self.assertEqual(13, self.mask(self.ben), "what was switched on for Ben wasn't for Anna")
+        self.limits(13, self.ben)
+        self.access("itch-logout", self.ben)
+        self.signs_in("anna")
+        self.limits(15, self.ben)
+        self.assertEqual(13, self.mask(), "nor what changes on a PC she left long ago")
+
+    def test_a_clock_that_was_ahead(self):
+        """Put right, itch.io is asked again at once and not only when that day comes."""
+        owns, now = self.on_itch(anna=["town"]), [1800000000 + 30 * 86400]
+        self.library.clock = lambda: now[0]
+        self.signs_in("anna")
+        now[0] = 1800000000
+        owns["anna"].clear()
+        self.assertEqual([], self.has(token="anna-token"))
+
+    def test_a_block_that_is_over(self):
+        """Switched on again on the PC where Anna signed out: that counts for her too. Changing something for Ben there doesn't."""
+        self.on_itch(anna=["town"], ben=["town"])
+        self.signs_in("anna", self.ben)
+        self.limits(0, self.ben)
+        self.signs_in("anna", move=True)
+        self.access("itch-logout")
+        self.signs_in("ben")
+        self.limits(13)
+        self.limits(15)
+        self.access("itch-logout")
+        self.signs_in("anna")
+        self.assertEqual((0, 0), (self.mask(), self.shown(self.anna)), "that was about Ben")
+        self.limits(13)
+        self.access("itch-logout")
+        self.limits(15)
+        with library.closing(self.library.connect()) as db:
+            self.assertEqual([], db.execute("SELECT * FROM itch_held").fetchall(), "then nothing about it is kept")
+        self.signs_in("anna", self.ben)
+        self.limits(15, self.ben)
+        self.assertEqual(15, self.mask(self.ben))
+
+    def late(self, asks, meanwhile):
+        """What itch.io says to the first question gets here only after all this."""
+        look = self.library.itch.look
+
+        def slow(*what):
+            said = look(*what)
+            self.library.itch.look = look
+            meanwhile()
+            return said
+        self.library.itch.look = slow
+        return asks()
+
+    def test_an_old_answer_never_undoes_a_newer_one(self):
+        """The first look is on its way while the game is given back and a second one hears about it."""
+        for again in (lambda: self.has(token="anna-token"), lambda: self.signs_in("anna")):
+            owns, now = self.on_itch(anna=["town", "farm"]), self.library.clock() + 3600
+            self.signs_in("anna")
+            self.library.clock = lambda now=now: now
+
+            def meanwhile():
+                owns["anna"].remove("town")
+                self.assertEqual(["farm"], self.has(token="anna-token"))
+            self.late(again, meanwhile)
+            self.assertEqual(["farm"], self.has())
+            self.access("itch-logout")
+
+    def test_an_old_yes_at_the_first_sign_in(self):
+        """Nobody is signed in yet when the newer sign-in hears that the game was given back."""
+        for move in (False, True):
+            owns = self.on_itch(anna=["town"])
+
+            def meanwhile():
+                owns["anna"].clear()
+                self.assertEqual({"status": "missing"}, self.signs_in("anna", self.ben if move else None))
+            self.assertEqual({"status": "missing"}, self.late(lambda: self.signs_in("anna"), meanwhile))
+            self.assertEqual([], self.has())
+            owns["anna"].append("town")
+            self.assertEqual("linked", self.signs_in("anna")["status"], "bought again")
+            self.assertEqual(["town"], self.has())
+            self.access("itch-logout")
+
+    def test_a_no_counts_wherever_the_account_went(self):
+        """The old PC hears that a game was given back while the account moves, and the new one gets no answer about it."""
+        owns, now = self.on_itch(anna=["town", "farm"]), self.library.clock() + 3600
+        self.signs_in("anna")
+        self.library.clock = lambda: now
+        owns["anna"].remove("town")
+
+        def meanwhile():
+            self.silent[:] = ["games/1/ownership"]
+            self.assertEqual("linked", self.signs_in("anna", self.ben, move=True)["status"])
+            self.assertEqual(["town", "farm"], self.has(self.ben))
+        self.assertEqual([], self.late(lambda: self.has(token="anna-token"), meanwhile))
+        self.assertEqual(["farm"], self.has(self.ben))
+
+    def test_every_question_counts_by_itself(self):
+        """One look begins first, but asks about a game last. In between a second one was told yes, and then the game was given back."""
+        owns, now = self.on_itch(anna=["town", "farm"]), self.library.clock() + 3600
+        self.signs_in("anna")
+        self.library.clock = lambda: now
+        real = self.library.itch.owns
+
+        def slow(token, number):
+            self.library.itch.owns = real
+            self.assertEqual(["town", "farm"], self.has(token="anna-token"))
+            owns["anna"].clear()
+            return real(token, number)
+        self.library.itch.owns = slow
+        self.assertEqual([], self.has(token="anna-token"), "both were asked about after they were given back")
+
+    def test_a_yes_from_after_the_last_no_counts(self):
+        """Bought while a look is on its way: the no from before doesn't take it away again."""
+        owns = self.on_itch(anna=["farm"])
+        self.signs_in("anna")
+
+        def meanwhile():
+            owns["anna"].append("town")
+            self.assertEqual(["town", "farm"], self.has(token="anna-token"))
+        self.late(lambda: self.has(token="anna-token"), meanwhile)
+        self.assertEqual(["town", "farm"], self.has())
+
+    def test_a_sign_in_whose_answer_got_lost(self):
+        """The server knows the account, the PC doesn't. It says so, and Disconnect makes room for another account."""
+        owns = self.on_itch(anna=["town"], ben=["town"])
+        self.assertFalse(self.access("catalog")["itch"]["linked"])
+        self.signs_in("anna")
+        owns["anna"].clear()
+        shown = self.access("catalog")["itch"]
+        self.assertEqual((True, ""), (shown["linked"], shown["status"]))
+        self.assertEqual(({"status": "missing"}, {"status": "different"}), (self.signs_in("anna"), self.signs_in("ben")))
+        self.access("itch-logout")
+        self.assertFalse(self.access("catalog")["itch"]["linked"])
+        self.assertEqual(("linked", ["town"]), (self.signs_in("ben")["status"], self.has()))
+
+    def test_nothing_is_kept_about_who_left(self):
+        owns, now = self.on_itch(anna=["town"], ben=["farm"]), [1800000000]
+        self.library.clock = lambda: now[0]
+        self.signs_in("anna")
+        self.access("itch-logout")
+        self.signs_in("ben")
+        now[0] += 86400
+        self.assertEqual(["farm"], self.has(token="ben-token"))
+        with library.closing(self.library.connect()) as db:
+            who = {row[0] for one in ("itch_links", "itch_owned", "itch_held") for row in db.execute("SELECT account FROM " + one)}
+        self.assertEqual({library.digest("itch:2")}, who)
+
+    def test_one_purchase_never_opens_two_games(self):
+        self.on_itch(anna=["town"])
+        file = self.root / "official/index.json"
+        found = json.loads(file.read_text())
+        found["games"][1]["itch"]["id"] = 1
+        file.write_text(json.dumps(found))
+        self.assertEqual("linked", self.signs_in("anna")["status"])
+        shown = self.access("catalog", itchToken="anna-token")
+        self.assertEqual((["town"], ["town"], []), ([one["id"] for one in shown["games"]], list(shown["itch"]["pages"]), shown["buy"]))
+        self.assertEqual(["farm"], self.library.unasked())
+
+    def test_without_the_itch_setting_nothing_goes_back_to_stripe(self):
+        self.on_itch(anna=["town"])
+        self.library.itch = None
+        self.assertEqual([], self.access("catalog")["buy"])
+        self.access("buy", expected=403)
+        self.assertEqual(["town", "farm"], self.library.unasked())
+
+    def test_itch_is_off_until_somebody_sets_it_up(self):
+        self.assertNotIn("itch", self.access("catalog", itchToken="anything"))
+        self.access("itch-login", expected=403, code="a", verifier="v" * 43, port=40000)
+        self.on_itch(anna=["town"])
+        self.library.selling = False
+        self.assertEqual([], self.access("catalog")["itch"]["buy"])
+        self.assertEqual("linked", self.signs_in("anna")["status"], "who bought it before still gets in")
+        self.library.selling, self.library.provider = True, None
+        self.assertNotIn("itch", self.access("catalog"), "a version that can't be downloaded whole isn't offered")
+        self.access("itch-login", "owner", expected=403, code="anna", verifier="v" * 43, port=40000)
+
+    def test_how_itch_is_asked(self):
+        """The real one, with a small pretend itch.io on this PC."""
+        said, seen = {}, []
+
+        def there(env, start):
+            seen.append((env["PATH_INFO"], env.get("HTTP_AUTHORIZATION"), env["wsgi.input"].read(int(env.get("CONTENT_LENGTH") or 0)).decode()))
+            status, body = said.get(env["PATH_INFO"], ("404 Not Found", {}))
+            start(status, [("Content-Type", "application/json"), *([("Location", "/elsewhere")] if status.startswith("302") else [])])
+            return [body if isinstance(body, bytes) else json.dumps(body).encode()]
+        with service.local(there) as small:
+            threading.Thread(target=small.serve_forever, daemon=True).start()
+            self.addCleanup(small.shutdown)
+            asks = service.Itch("river", f"http://127.0.0.1:{small.server_port}/")
+            good = {"access_token": "t1", "token_type": "bearer", "scope": "game:view:ownership profile:me"}
+            said.update({"/oauth/token": ("200 OK", good), "/profile": ("200 OK", {"user": {"id": 7}}), "/games/1/ownership": ("200 OK", {"game_id": 1, "owns": True})})
+            self.assertEqual((hashlib.sha256(b"itch:7").hexdigest(), "t1"), asks.login("a+b", "v" * 43, 40000))
+            self.assertEqual({"grant_type": ["authorization_code"], "client_id": ["river"], "redirect_uri": ["http://127.0.0.1:40000/callback"], "code": ["a+b"], "code_verifier": ["v" * 43]}, urllib.parse.parse_qs(seen[0][2]))
+            self.assertEqual((None, "Bearer t1"), (seen[0][1], seen[1][1]))
+            for more in ({"scope": "profile:me"}, {"scope": "profile:me game:view:ownership profile:owned"}, {"token_type": "mac"}, {"access_token": ""}):
+                said["/oauth/token"] = ("200 OK", {**good, **more})
+                self.assertRaises(itch.Rejected, asks.login, "a", "v" * 43, 40000)
+            for code, verifier, port in (("", "v" * 43, 40000), ("a", "short", 40000), ("a", "v" * 43, 80), ("a", "v" * 43, True), (None, "v" * 43, 40000)):
+                self.assertRaises(itch.Rejected, asks.login, code, verifier, port)
+            count = (lambda: 7, lambda: 8)
+            self.assertEqual(({"town": (True, 7)}, "linked"), asks.look("t1", {"town": 1}, *count))
+            said["/games/2/ownership"] = ("200 OK", {"game_id": 2, "owns": False})
+            self.assertEqual(({"farm": (False, 8)}, "linked"), asks.look("t1", {"farm": 2}, *count))
+            said["/games/2/ownership"] = ("403 Forbidden", {})
+            self.assertEqual(({"town": (True, 7)}, "unavailable"), asks.look("t1", {"farm": 2, "town": 1}, *count), "one wrong number hides nothing")
+            for status, body in (("302 Found", {}), ("500 Oh", {}), ("200 OK", b"<html>"), ("200 OK", {"game_id": 2, "owns": True}), ("200 OK", {"game_id": 1, "owns": "yes"}), ("200 OK", {"errors": ["no"]})):
+                said["/games/1/ownership"] = (status, body)
+                self.assertEqual(({}, "unavailable"), asks.look("t1", {"town": 1}, *count), (status, body))
+            self.assertNotIn("/elsewhere", [one[0] for one in seen])
+            said["/games/1/ownership"] = ("401 Unauthorized", {})
+            self.assertEqual(({}, "denied"), asks.look("t1", {"town": 1}, *count))
+
     def test_how_stripe_is_asked(self):
         """What goes to them for closing a checkout: a POST without a word in it, to the address of that checkout."""
         asked, real = [], service.payments.urllib.request.urlopen
@@ -1459,6 +1926,10 @@ class Served(unittest.TestCase):
         self.assertEqual([True, False], [service.configured({**live, **more})[0].doors["/library/"].selling for more in ({}, {"LIBRARY_SALES": "paused"})])
         with self.assertRaises(service.Refused):
             service.configured({**live, "LIBRARY_SALES": "stop"})
+        self.assertIsNone(service.configured(env)[0].doors["/library/"].itch)
+        self.assertEqual("river", service.configured({**env, "LIBRARY_ITCH_CLIENT": "river"})[0].doors["/library/"].itch.client)
+        with self.assertRaises(ValueError):
+            service.configured({**env, "LIBRARY_ITCH_CLIENT": "https://itch.io/x"})
         self.assertFalse(self.library.sold())
         with library.closing(self.library.connect()) as db:
             db.execute("INSERT INTO orders VALUES('one','x','town','cs_1','paid',500,'usd',0,1)")

@@ -14,6 +14,21 @@ sealed partial class Launcher
     long libraryRequest;
     static bool IsLibraryCode(string code) { return code.Trim().StartsWith(Brand.Code + "-", StringComparison.OrdinalIgnoreCase); }
     bool unavailable, sandbox;
+    GameAccess.Shop itch = new GameAccess.Shop(); // empty as long as no game is sold on itch.io
+    bool OnItch(Library.Entry game) { return owner == null && itch.pages.ContainsKey(game.id); }
+
+    string ItchSays(Library.Entry game)
+    {
+        if (library.games.Any(one => one.id == game.id && one.Granted)) return itch.status == "linked" ? "This PC is signed in with itch.io, and the game is yours." : "This PC may play the game already.";
+        switch (itch.status)
+        {
+            case "linked": return "Your itch.io account doesn't have this game, or the owner limited your access.";
+            case "denied": return "Sign in with itch.io again, so this PC can be checked.";
+            case "unavailable": return "itch.io didn't answer just now. Choose Check access in a moment.";
+            default: return itch.buy.Contains(game.id) ? "Official is sold on itch.io for " + Cost(game) + ". Bought it already? Sign in to install it." : "Do you own it on itch.io? Sign in to install it.";
+        }
+    }
+
     bool AtHome(Library.Entry game)
     {
         return owner != null && !string.IsNullOrEmpty(owner.key) && !game.Granted
@@ -26,7 +41,12 @@ sealed partial class Launcher
         if (!Brand.Locked) { Take(fresh, owner == null ? null : tests); return true; }
         long request = ++libraryRequest;
         GameAccess.Reply answer = null;
-        try { answer = await GameAccess.Ask(new { action = "catalog" }, owner); }
+#if LAUNCHER_INVITE
+        string kept = null;
+#else
+        string kept = owner == null ? Itch.Load() : null;
+#endif
+        try { answer = await (kept == null ? GameAccess.Ask(new { action = "catalog" }, owner) : GameAccess.Ask(new { action = "catalog", itchToken = kept }, null)); }
         catch (Exception) { }
         if (request != libraryRequest) return false;
         return ApplyCatalog(fresh, answer);
@@ -39,12 +59,21 @@ sealed partial class Launcher
         forSale.Clear();
         paidGames.Clear();
         prices.Clear();
+        itch = new GameAccess.Shop();
         Library previews = owner == null ? null : tests;
         if (!unavailable)
         {
             foreach (string game in answer.paid ?? new List<string>()) paidGames.Add(game);
             foreach (var one in answer.prices ?? new Dictionary<string, Library.Cost>()) prices[one.Key] = one.Value;
             foreach (string game in answer.buy ?? new List<string>()) forSale.Add(game);
+#if !LAUNCHER_INVITE
+            if (answer.itch != null && !string.IsNullOrEmpty(answer.itch.client) && answer.itch.pages != null)
+            {
+                itch = answer.itch;
+                itch.buy = itch.buy ?? new List<string>();
+                foreach (string game in itch.pages.Where(one => !Itch.Page(one.Value)).Select(one => one.Key).ToList()) itch.pages.Remove(game);
+            }
+#endif
             Library invited = GameAccess.Merge(fresh, answer);
             if (owner == null) previews = invited;
         }
@@ -84,7 +113,7 @@ sealed partial class Launcher
     async Task<string> Redeem(string code)
     {
         if (code.Trim().StartsWith(Brand.Code + "-move-", StringComparison.OrdinalIgnoreCase))
-            return "Select your game, then Game access and Restore a purchase.";
+            return "This is a recovery code. Select your game, open Settings and Redeem a code, then choose Restore a purchase instead.";
         try
         {
             var receipt = await GameAccess.Ask(new { action = "redeem", code = code.Trim() }, null);
@@ -140,6 +169,79 @@ sealed partial class Launcher
             }
         });
     }
+
+#if !LAUNCHER_INVITE
+    bool signingIn;
+    async Task SignInItch(Library.Entry game, StackPanel list, TextBlock info, bool move)
+    {
+        if (signingIn) { info.Text = "Finish in the browser window that is open already."; return; }
+        signingIn = true;
+        list.IsEnabled = false;
+        info.Text = "Say yes in your browser, then come back here.";
+        Func<bool> here = () => page == "Game access" && list.Children.Contains(info);
+        try
+        {
+            var found = await Itch.SignIn(itch.client, move, Itch.Browse, ask => GameAccess.Ask(ask, null));
+            if (found.status == "linked")
+            {
+                Itch.Save(found.token);
+                bool ok = await RefreshLibrary(Library.Last(Words("index")));
+                if (!here()) return;
+                if (!ok) info.Text = "You are signed in. Choose Check access when the library answers again.";
+                else if (now.Entry.id == game.id && library.games.Any(one => one.id == game.id && one.Granted)) { if (now.Tests && now.Other != null) Switch(false); Shut(); }
+                else Unlock();
+                return;
+            }
+            if (!here()) return;
+            if (found.status == "different" && !OnThisPc()) { itch.linked = true; Word(list, "Disconnect itch.io from this PC", () => LeaveItch(list, info)); }
+            if (found.status == "move") Big(list, "Sign in again and move it here", async () => await SignInItch(game, list, info, true));
+            info.Text = found.status == "move" ? "This itch.io account is in use on another PC. You can move your games here, then they don't start there any more. Saves, Test and server invitations stay on the other PC." :
+                found.status == "missing" ? "This itch.io account doesn't have the game. Claim it there with the same account, then sign in again." :
+                found.status == "different" ? "This PC is signed in with another itch.io account. Disconnect that one first." :
+                found.status == "cancelled" ? "You said no on itch.io. Nothing was changed." :
+                found.status == "denied" ? "itch.io didn't accept that sign-in. Try again." : "itch.io didn't answer. Try again in a moment.";
+        }
+        catch (TimeoutException) { info.Text = "Nothing came back from the browser. Try again."; }
+        catch (Exception) { info.Text = "Couldn't sign in with itch.io. Check your connection and try again."; }
+        finally { signingIn = false; list.IsEnabled = true; }
+    }
+
+    /// The server may know a sign-in whose answer never got here. Then this PC has to be able to let go of it too.
+    bool OnThisPc() { return Itch.Load() != null || itch.linked; }
+
+    void ItchPart(Library.Entry game, StackPanel list, TextBlock info)
+    {
+        bool known = Itch.Load() != null;
+        if (itch.buy.Contains(game.id))
+            Big(list, "Buy on itch.io  ·  " + Cost(game), () =>
+            {
+                try
+                {
+                    Itch.Browse(itch.pages[game.id]);
+                    info.Text = known && itch.status == "linked" ? "Buy it with the same itch.io account, then choose Check access." : "Buy it and claim it on your itch.io account. Then come back and sign in.";
+                }
+                catch (Exception) { info.Text = "Couldn't open your browser."; }
+            });
+        if (!known || itch.status != "linked") Big(list, "Sign in with itch.io", async () => await SignInItch(game, list, info, false));
+        if (OnThisPc()) Word(list, "Disconnect itch.io from this PC", () => LeaveItch(list, info));
+    }
+
+    /// It ends the access that came from itch.io, for all games. The games, saves and invitations on this PC stay.
+    async void LeaveItch(StackPanel list, TextBlock info)
+    {
+        string at = page;
+        list.IsEnabled = false;
+        try
+        {
+            await GameAccess.Ask(new { action = "itch-logout" }, null);
+            Itch.Save(null);
+            await RefreshLibrary(Library.Last(Words("index")));
+            if (page == at && list.Children.Contains(info)) { if (at == "Game access") Unlock(); else info.Text = "Disconnected. Your saves are still here."; }
+        }
+        catch (Exception) { info.Text = "Couldn't disconnect. Try again when the library answers."; }
+        finally { list.IsEnabled = true; }
+    }
+#endif
 
     int checkoutAttempt;
     async Task WatchPayment(string game, TextBlock info)
@@ -205,7 +307,9 @@ sealed partial class Launcher
 #else
         if (forSale.Contains(game.id))
             Say(list, "Official costs " + Cost(game) + " once for this game. A purchase unlocks Official only. Each game is sold separately." + (Brand.Refund == "" ? "" : " " + Brand.Refund), 15, true, 8);
-        if (!unavailable && !forSale.Contains(game.id) && !library.games.Any(g => g.id == game.id && g.Granted))
+        bool there = OnItch(game);
+        if (there) Say(list, ItchSays(game) + (Brand.Refund == "" ? "" : " " + Brand.Refund), 15, true, 8);
+        if (!there && !unavailable && !forSale.Contains(game.id) && !library.games.Any(g => g.id == game.id && g.Granted))
             Say(list, "This game is not on sale yet.", 15, false, 12);
 #endif
         var info = Say(list, unavailable ? "Game downloads, purchases and code redemption are currently unavailable." : "", 14, true, 10);
@@ -215,7 +319,8 @@ sealed partial class Launcher
         if (owner == null)
         {
             bool paid = paidGames.Contains(game.id);
-            Word(list, paid ? "Save a recovery code" : "Restore a purchase", () => Recovery(game, paid));
+            if (there) ItchPart(game, list, info);
+            if (paid || !there) Word(list, paid ? "Save a recovery code" : "Restore a purchase", () => Recovery(game, paid));
         }
 #endif
         if (forSale.Contains(game.id) && !library.games.Any(g => g.id == game.id && g.Granted))
@@ -255,6 +360,7 @@ sealed partial class Launcher
                         Unlock();
                         Say(list, "If you paid, give it a moment and check again. There is no need to pay twice.", 14, true, 10);
                     }
+                    else if (ok && OnItch(game)) Unlock();
                     else info.Text = ok ? "No available version for this PC yet." : "The library did not answer. Try again shortly.";
                 }
             }

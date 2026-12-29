@@ -13,7 +13,7 @@ In a game's folder, or with --game <its folder>:
     python launcher.py test <finished build>                  a new Test version. A game the launcher doesn't know yet is added by itself
     python launcher.py official <finished build> --number 1.0 a new Official version, only when the owner said so for this one
 
-    python launcher.py price                                  gives a game that is out the price in its launcher.json. Nothing else ever changes it
+    python launcher.py price                                  gives a game that is out the price and the itch.io page in its launcher.json. Nothing else ever changes them
 
     python launcher.py look --background hills.jpg --message "Playtest on Saturday"
                                                               how the whole launcher looks, on your own PCs. With --everybody the others get it too
@@ -628,7 +628,9 @@ def listed(mine, place, index, now=None):  # now: the entry of the game that com
         entry = {key: value for key, value in one.items() if key not in ("test", "ports")}
         if home:
             entry.update(one.get("test", {}))
-        entry.update({key: before[key] for key in (*LIVE, *(() if home else ("price",))) if key in before})
+        entry.update({key: before[key] for key in (*LIVE, *(() if home else ("price", "itch"))) if key in before})
+        if not entry.get("itch"):
+            entry.pop("itch", None)
         for key in ("invite", "host"):  # an older version would do nothing with them
             if key not in entry.get("has", []):
                 entry.pop(key, None)
@@ -788,6 +790,8 @@ def bring(mine, options):
     if not test and not apart:
         for one in (game.price, next((each for each in place.read()["games"] if each["id"] == game.id), {}).get("price", game.price)):
             need(not one["amount"], f"{game.name} costs {money(one)}, and this would give the whole game to everybody for free. Nothing was sent. A game that costs money needs your own server and setup --access locked (launcher/SERVER.md). To give it away, write \"price\": {{\"amount\": 0, \"currency\": \"{one['currency']}\"}} into {GAME_FILE}" + ("" if one is game.price else ", then launcher.py price"))
+    if not test and not any(one["id"] == game.id for one in place.read()["games"]):
+        own_page(place.read(), game, game.itch)
     program = game.test_exe if test and not apart else game.exe
     if not (folder / program).is_file() and (folder / "Windows" / program).is_file():
         folder = folder / "Windows"  # Unreal puts the finished game one folder down
@@ -843,6 +847,10 @@ def bring(mine, options):
         now = next((one for one in index["games"] if one["id"] == game.id), {})
         need(now.get("build", "") <= build, f"{now.get('build')} came out meanwhile and is newer. This one wasn't offered")
         fresh.update({key: now[key] for key in ("server", "price") if key in now})
+        if now.get("build"):
+            fresh["itch"] = now.get("itch", {})  # where it is sold stays as it is too
+        elif not test:
+            own_page(index, game, game.itch)
         kept, before = next((one for one in shelf.read()["games"] if one["id"] == game.id), {}), shelf.wanted(game.id)
         if ours and not apart:  # the game's own list always says which version its server takes, so a version without the server in it changes nothing for that one
             usable = servers if servers and (isinstance(place, Home) or not servers["files"].startswith("{home}/")) else same if inside else last_server(place, now, ours["exe"], kept)
@@ -866,18 +874,31 @@ def bring(mine, options):
         say("In this version: " + ("private games" if {"invite", "host"} <= set(fresh["has"]) else "no private games yet"))
 
 
+def own_page(index, game, page):
+    """One page on itch.io is one game. Two with the same one would both open for one purchase."""
+    other = next((one for one in index["games"] if one["id"] != game.id and page and one.get("itch") and (one["itch"]["id"] == page["id"] or one["itch"]["page"].lower() == page["page"].lower())), None)
+    need(not other, f"{(other or {}).get('name')} is sold on that itch.io page already, so one purchase would open both games. Give {game.name} its own page and number in {GAME_FILE}. Nothing was changed")
+
+
 def price(mine, options):
-    """The only way a game that is out gets another price. It comes from the game's launcher.json."""
+    """The only way a game that is out gets another price, or another place where it is sold. Both come from the game's launcher.json."""
     game, place = add(mine, options)[0], official(mine)
     need(not game.price["amount"] or mine.brand.locked, f"Your games are open to everybody, so nobody could pay the {money(game.price)}. Nothing was changed. Your own server and setup --access locked come first (launcher/SERVER.md)")
     with mine.alone():
         index = place.read()
         entry = next((one for one in index["games"] if one["id"] == game.id), None)
         need(entry, "It isn't out yet. Its first Official version brings the price along")
-        old, entry["price"] = entry.get("price", mine.brand.price), game.price
-        if old != game.price:
+        own_page(index, game, game.itch)
+        old, entry["price"], sold, entry["itch"] = entry.get("price", mine.brand.price), game.price, entry.get("itch", {}), game.itch
+        if not game.itch:
+            entry.pop("itch")
+        if (old, sold) != (game.price, game.itch):
             place.offer(listed(mine, place, index), f"{game.name}: the price")
     say(f"{game.name} costs {money(game.price)}" + (f" from now on, before it was {money(old)}" if old != game.price else " already"))
+    if game.itch:
+        say(f"It is sold on {game.itch['page']}" + (". Put the same price on that page" if game.price != old or not sold else "") + ". Players sign in with itch.io once your server knows its LIBRARY_ITCH_CLIENT (launcher/SERVER.md)")
+    if sold and sold.get("id") != game.itch.get("id"):
+        say("Careful: whoever bought it on its old itch.io page can't play any more after a day, because nobody asks there now")
 
 
 # ---------------------------------------------------------------------------------------------- the launcher itself

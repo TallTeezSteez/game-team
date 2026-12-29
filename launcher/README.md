@@ -10,7 +10,7 @@ One Windows program with all your games in it. You build a game, it shows up in 
 | Saves | Outside the game, copied before each update. Pick one above Play, or delete one after a question. A deleted one is kept in `Deleted saves` |
 | Multiplayer | A list of servers with players, version and ping, host a private game, join a friend with a code. No addresses, no ports, no passwords |
 | Manage, for you only | Players, keys, servers, activity and feedback for each game. Official, Test or both, single ways to play, block and restore |
-| Buying | One price for each game, paid with Stripe, or free. Off until you switch it on |
+| Buying | One price for each game, paid with Stripe or on [itch.io](SERVER.md#selling-on-itchio), or free. Off until you switch it on |
 
 ![The Multiplayer page: servers, host a private game, join a friend](../docs/pictures/launcher-multiplayer.jpg)
 
@@ -81,7 +81,7 @@ Put the pictures in `launcher/background.jpg` and `launcher/logo.png`, they are 
   "server": {"exe": "RiverTownServer.exe", "words": ["-nosound"], "port": 7777, "asking": 7778, "name": "Long Pond", "test": {"port": 7779, "asking": 7780}}
 }
 ```
-`id` and `module` or `exe` never change. Everything else can, and players get it with the next Official version. **The price is the exception:** a game that is out keeps its price until you say `launcher.py price`. A solo game leaves out `multiplayer` and `server`. Another engine than Unreal: `"engine": "other"` and `"exe"`. What the game itself has to do is in [TOGETHER.md](TOGETHER.md).
+`id` and `module` or `exe` never change. Everything else can, and players get it with the next Official version. **The price is the exception:** a game that is out keeps its price until you say `launcher.py price`. The same goes for `"itch"`, the page of a game you [sell on itch.io](SERVER.md#selling-on-itchio). A solo game leaves out `multiplayer` and `server`. Another engine than Unreal: `"engine": "other"` and `"exe"`. What the game itself has to do is in [TOGETHER.md](TOGETHER.md).
 
 - **A game with a price needs your own server.** While your games are open to everybody it would go out for free, so `launcher.py official` stops and says so.
 - **Test and Official never share saves.** A game that takes the folder from the launcher gets one for each. A game that insists on a folder of its own names both, and the Test build has to use the second one: `"saves": {"folder": "RiverTown", "test": "RiverTownTest", "parts": ["*.sav"]}`. Without that, `launcher.py test` stops.
