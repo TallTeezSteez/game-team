@@ -835,7 +835,8 @@ def bring(mine, options):
              "sha256": facts["sha256"], "size": facts["size"], "download": facts["download"], "notes": notes, "has": has(exe, game, game.entry())}
     shelf, inside = Servers(mine, test), bool(ours) and (folder / ours["exe"]).is_file()
     same = {key: fresh[key] for key in ("id", "build", "files", "sha256")}
-    servers = for_servers(mine, game, build, apart_server, test) if apart_server else for_servers(mine, game, build, folder, test) if inside and apart else same if inside else None
+    alone = apart or isinstance(place, Home) and any(one["id"] == game.id for one in shelf.read()["games"])  # its server may see nothing but the folder for servers, so that one gets all of it
+    servers = for_servers(mine, game, build, apart_server, test) if apart_server else for_servers(mine, game, build, folder, test) if inside and alone else same if inside else None
     with mine.alone():
         keys(mine)  # the owner's PCs know by it that they are the owner's
         index = place.read()  # another game may have come out meanwhile, or this one's price or server changed
@@ -854,14 +855,10 @@ def bring(mine, options):
     place.tidy(game.id, before)
     if ours:
         shelf.tidy(game.id, before)
-        name, again = game.server["name"] + (" Test" if test else ""), f"Run launcher.py keeper{' --test' if test else ''} once more, copy"
-        to = home_folder(mine.brand) / "servers" / (game.id + ("-test" if test else ""))
-        if (servers or kept or fresh.get("servers")) and lost(mine, game, test):
-            say(f"{name} still looks for its versions in another place. {again} keeper.py and server.json from {to} to the server and start it again")
-        elif fresh.get("servers", same) != same and outdated(to):
-            say(f"{name} doesn't find its version yet, because its keeper.py is older than this list. {again} keeper.py from {to} to the server and start it again")
-        elif servers:
-            say(f"{name} gets it by itself")
+        lines = [one for one in (servers, fresh.get("servers"), kept) if one]
+        trouble = stuck(mine, game, test, fresh, [one for one in lines if one["build"] == max(each["build"] for each in lines)]) if lines else ""
+        if trouble or servers:
+            say(trouble or f"{game.server['name']}{' Test' if test else ''} gets it by itself")
     say(f"{title} is out: {place.name}. {time.monotonic() - begun:.0f} s")
     if not test and (costs["amount"] or game.price["amount"]):
         say(f"It costs {money(costs)}" + (f", as before. {GAME_FILE} says {money(game.price)}: python launcher.py price changes it" if costs != game.price else ""))
@@ -1149,22 +1146,33 @@ def source(mine, game, test=False):
     return str(place.folder / "index.json") if isinstance(place, Home) else f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json"
 
 
-def lost(mine, game, test):
-    """Whether the server's folder, as launcher.py keeper made it, points at a list where this game's server doesn't find what it should."""
-    file, right = home_folder(mine.brand) / "servers" / (game.id + ("-test" if test else "")) / "server.json", source(mine, game, test)
-    told = read(file).get("list") if file.is_file() else right
-    if told == right or told not in listings(mine):
-        return False
-    if "https://" in told + right:
-        return True
-    now = [next((one.get("servers") or one for one in (read(Path(each))["games"] if Path(each).is_file() else []) if one["id"] == game.id), {}) for each in (told, right)]
-    return [now[0].get(key) for key in ("build", "files")] != [now[1].get(key) for key in ("build", "files")]
-
-
-def outdated(folder):
-    """Whether the server's folder still has a keeper.py from before 1.15. That one only knows versions with the server inside the game, or the list for servers."""
-    file = folder / "keeper.py"
-    return (folder / "server.json").is_file() and re.split(r"[\\/]", read(folder / "server.json").get("list", ""))[-2:-1] != ["server"] and not (file.is_file() and 'get("servers")' in file.read_text(encoding="utf-8"))
+def stuck(mine, game, test, own, good):
+    """What the owner has to do before their server gets its newest version, or nothing. It looks at what the server's own folder says, as launcher.py
+    keeper made it, and into the list it reads. own: the game's line in its own list. good: the lines that lead to that version."""
+    to, address = home_folder(mine.brand) / "servers" / (game.id + ("-test" if test else "")), ""
+    if (to / "server.json").is_file():
+        address = read(to / "server.json").get("list", "")
+    if not address:
+        return ""
+    name, right, web = game.server["name"] + (" Test" if test else ""), source(mine, game, test), f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json"
+    again = f"Run launcher.py keeper{' --test' if test else ''} once more, copy"
+    moved = address in listings(mine) - {right}
+    place = f"{name} still looks for its versions in another place. {again} keeper.py and server.json from {to} to the server and start it again"
+    if moved and "https://" in address + right:
+        return place
+    knows = (to / "keeper.py").is_file() and 'get("servers")' in (to / "keeper.py").read_text(encoding="utf-8")  # the one from before 1.15 doesn't
+    leads = lambda one: any(one.get("build") == each["build"] and one.get("files") == each["files"] for each in good)
+    found = own if address == web else {} if address in listings(mine) else None
+    if not address.startswith("https://"):
+        with contextlib.suppress(OSError, ValueError, KeyError, Wrong):
+            found = next((one for one in json.loads(Path(address).read_text(encoding="utf-8-sig"))["games"] if one["id"] == game.id), {})
+    if found is None:  # a name only the server itself knows. Whatever list that is, the newer keeper.py finds its way in it
+        return "" if knows or mine.brand.locked or leads(own) else f"{name} may not find its version: its keeper.py is older than this list, and this PC can't look into {address}. {again} keeper.py from {to} to the server and start it again"
+    if leads(found if not knows else found.get("servers") or found):
+        return ""
+    if leads(found.get("servers", {})):
+        return f"{name} doesn't find its version yet, because its keeper.py is older than this list. {again} keeper.py from {to} to the server and start it again"
+    return place if moved else f"{name} reads {address}, and its version isn't in there. Its list is {right}: write the name the server has for that as \"list\" into its server.json"
 
 
 def keeper(mine, options):

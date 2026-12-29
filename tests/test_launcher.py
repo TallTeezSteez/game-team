@@ -512,6 +512,67 @@ class Command(unittest.TestCase):
                 self.assertIn("gets it by itself", self.send(folder, 4, "--server", "server"))
                 self.assertEqual(4, self.installs(folder))
 
+    def test_the_name_of_a_folder_says_nothing_about_its_list(self):
+        """The owner's server knows the shared folder under names of its own. An old keeper.py is told apart by what is in the list, not by what it's called."""
+        def alias(name, of):
+            name.parent.mkdir(exist_ok=True)
+            if os.name == "nt":
+                __import__("_winapi").CreateJunction(str(of), str(name))
+                self.addCleanup(os.rmdir, name)
+            else:
+                name.symlink_to(of, target_is_directory=True)
+        self.world("home")
+        folder = self.town("River Town", "Server.exe", 7700)
+        (folder / "server").mkdir()
+        for one in ("done", "server"):
+            (folder / one / "Server.exe").write_bytes(b"server")
+        self.keep(folder)
+        file = self.told(folder)
+        reads = lambda where: file.write_text(json.dumps({**json.loads(file.read_text(encoding="utf-8")), "list": str(where)}), encoding="utf-8")
+        file.with_name("keeper.py").write_text("# as 1.14.1 made it\n", encoding="utf-8")
+        self.send(folder, 1)
+        (folder / "done/Server.exe").unlink()
+        # the game's own list, in a folder called server
+        for name in ("server", "official"):
+            alias(self.root / "mnt" / name, self.home / "official")
+        alias(self.root / "mnt/server-files", self.home / "server")
+        reads(self.root / "mnt/server/index.json")
+        said = self.send(folder, 2, "--server", "server")
+        self.assertIn("doesn't find its version yet", said)
+        self.assertNotIn("by itself", said)
+        with self.assertRaisesRegex(ValueError, "no server in it"):
+            self.installs(folder, kind=OldKeeper)
+        # the list for servers, as 1.14.1 filled it, under another name
+        held = self.listed("official")[0]["servers"]
+        (self.home / "server/index.json").write_text(json.dumps({"format": 1, "games": [held]}))
+        alias(self.root / "far/dedicated", self.home / "server")
+        alias(self.root / "far/server", self.home / "server")
+        reads(self.root / "far/dedicated/index.json")
+        self.assertIn("gets it by itself", self.send(folder, 3, "--server", "server"))
+        self.assertEqual(3, self.installs(folder, kind=OldKeeper))
+        (folder / "done/Server.exe").write_bytes(b"server")
+        self.assertIn("gets it by itself", self.send(folder, 4))
+        (folder / "done/Server.exe").unlink()
+        self.assertNotIn("once more", self.send(folder, 5))
+        self.assertEqual(4, self.installs(folder, kind=OldKeeper), "it goes on without any change")
+        # names only the server knows, whatever they are called: nobody can look, so it doesn't promise anything
+        for where in ("/nowhere/server/index.json", "/nowhere/dedicated/index.json", "Z:\\server\\index.json", "https://games.example.org/index.json"):
+            reads(where)
+            said = self.send(folder, 6, "--server", "server")
+            self.assertIn("may not find its version", said)
+            self.assertNotIn("by itself", said)
+        # with the keeper.py of today all of them are fine
+        self.keep(folder)
+        for where in (self.root / "mnt/server/index.json", self.root / "far/dedicated/index.json", "/nowhere/server/index.json"):
+            reads(where)
+            self.assertIn("gets it by itself", self.send(folder, 7, "--server", "server"))
+        reads(self.root / "mnt/server/index.json")
+        self.assertEqual(7, self.installs(folder))
+        # a list of the owner's own that doesn't have this game
+        (self.root / "mine.json").write_text('{"format": 1, "games": []}')
+        reads(self.root / "mine.json")
+        self.assertIn("its version isn't in there", self.send(folder, 8, "--server", "server"))
+
     def test_a_server_in_the_middle_of_a_download_gets_all_of_it(self):
         """The next release comes while it is still downloading. Later on the files go."""
         for test in (True, False):
