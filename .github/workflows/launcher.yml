@@ -32,7 +32,7 @@ jobs:
           python launcher\launcher.py setup --name "River Games Launcher" --company "River Games" --folder $env:OUT\mine --builds $env:OUT\shared
       - name: Put two games in it
         run: |
-          foreach($name in '0-own-look','b-make-it-yours','c-many-games','9-new-game','5-story','7-uninstall','7-welcome','8-server-full','8-server-closed','0-no-games-yet','locked\x-redeem','locked\x-settings','locked\x-owner-settings','locked\y-offline','locked\y-solo'){
+          foreach($name in 'River Town','Bell Game'){
             mkdir "$env:OUT\$name\done" | Out-Null
             Copy-Item $env:SystemRoot\System32\where.exe "$env:OUT\$name\done\$($name -replace ' ').exe"
             python launcher\launcher.py test --game "$env:OUT\$name" "$env:OUT\$name\done"; if($LASTEXITCODE){exit 1}
@@ -75,7 +75,7 @@ jobs:
           Add-Type -AssemblyName System.Drawing
           $jpg=[Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
           $how=New-Object Drawing.Imaging.EncoderParameters 1; $how.Param[0]=New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality),82L
-          foreach($name in '4-ready','4-saves','4-delete-a-save','5-whats-new','6-multiplayer','7-settings','locked\x-buy','locked\x-news','locked\x-owner','locked\x-servers-both','locked\y-players','locked\y-keys','locked\y-create','locked\y-player','locked\y-limits','locked\y-servers','locked\y-give','locked\x-test-only'){
+          foreach($name in '0-own-look','b-make-it-yours','c-many-games','9-new-game','5-story','7-uninstall','7-welcome','8-server-full','8-server-closed','0-no-games-yet','locked\x-redeem','locked\x-settings','locked\x-owner-settings','locked\y-offline','locked\y-solo'){
             $file="$env:OUT\pictures\$name.png"; if(!(Test-Path $file)){continue}
             $one=[Drawing.Image]::FromFile($file); $to=New-Object IO.MemoryStream; $one.Save($to,$jpg,$how); $one.Dispose()
             $text=[Convert]::ToBase64String($to.ToArray()); $n=0
