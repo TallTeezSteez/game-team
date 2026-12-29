@@ -229,7 +229,11 @@ def main():
             print("Careful: games were sold here, and with LIBRARY_PAYMENTS=off no refund or dispute arrives. To stop selling, put the payment settings back and set LIBRARY_SALES=paused")
         if library.itch:
             print("Sign in with itch.io: on, for " + (", ".join(library.numbers()) or "no game yet. A game needs its itch.io page in launcher.json"))
-        elif library.linked():
+        elif library.unasked():
+            print("Careful: " + ", ".join(library.unasked()) + " has a page on itch.io, but LIBRARY_ITCH_CLIENT is missing. Nobody can buy it or sign in for it until that is set")
+        if library.itch and library.unasked():
+            print("Careful: " + ", ".join(library.unasked()) + " has the same number on itch.io as another game, or its price is 0, so nobody is asked about it there")
+        if not library.itch and library.linked():
             print("Careful: somebody plays because they own a game on itch.io, and without LIBRARY_ITCH_CLIENT nobody can ask there any more. A day later they are locked out")
         if asked.action == "backup":
             print("Copied and checked:", *(one.name for one in backup(library.root)))

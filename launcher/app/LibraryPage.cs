@@ -194,7 +194,7 @@ sealed partial class Launcher
             }
             if (!here()) return;
             if (found.status == "move") Big(list, "Sign in again and move it here", async () => await SignInItch(game, list, info, true));
-            info.Text = found.status == "move" ? "This itch.io account is in use on another PC. You can move your games here. Saves, Test and server invitations stay on the other PC." :
+            info.Text = found.status == "move" ? "This itch.io account is in use on another PC. You can move your games here, then they don't start there any more. Saves, Test and server invitations stay on the other PC." :
                 found.status == "missing" ? "This itch.io account doesn't have the game. Claim it there with the same account, then sign in again." :
                 found.status == "different" ? "This PC is signed in with another itch.io account. Disconnect that one first." :
                 found.status == "limited" ? "The owner limited this account. Ask them before you move it." :

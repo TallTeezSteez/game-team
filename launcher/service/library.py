@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS pass_modes (id TEXT PRIMARY KEY, official INTEGER NOT
 CREATE TABLE IF NOT EXISTS registered (fingerprint TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS limits (device TEXT, game TEXT, label TEXT NOT NULL, official INTEGER NOT NULL, test INTEGER NOT NULL, PRIMARY KEY (device, game));
 CREATE TABLE IF NOT EXISTS ticket_modes (token TEXT PRIMARY KEY, mode TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS itch_links (account TEXT PRIMARY KEY, device TEXT UNIQUE NOT NULL, proof TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS itch_links (account TEXT PRIMARY KEY, device TEXT NOT NULL, proof TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS itch_owned (device TEXT NOT NULL, game TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (device, game));
 CREATE TABLE IF NOT EXISTS recovery (purchase TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL);
 """
@@ -130,8 +130,9 @@ class Library:
         return db.execute("SELECT 1 FROM limits WHERE device=? AND game=? AND (official=0 OR official>=?)", (device, game, OFF)).fetchone() is not None
 
     def for_sale(self, entry):
-        """Is it sold here, through the payment provider? A game that has its page on itch.io is sold there and nowhere else."""
-        return bool(self.provider and self.selling and self.cost(entry)["amount"] and not self.on_itch(entry) and self.whole(entry))
+        """Is it sold here, through the payment provider? A game that has its page on itch.io is sold there and nowhere else,
+        also while this server can't ask itch.io: whoever bought it there would pay twice."""
+        return bool(self.provider and self.selling and self.cost(entry)["amount"] and not entry.get("itch") and self.whole(entry))
 
     def whole(self, entry):
         """Looked at again with every Buy. Nobody pays for a version that can't be downloaded whole."""
@@ -374,7 +375,8 @@ class Library:
             db.execute("DELETE FROM recovery WHERE purchase=?", (row["id"],))
             return {}
 
-    # ---- sold on itch.io. One itch.io account is good for one PC at a time, and only somebody who signs in can move it
+    # ---- sold on itch.io. One itch.io account is good for one PC at a time, and only somebody who signs in can move it. A game that is open
+    # already stays open there, as after every purchase that moves and every key that is taken back: a game asks once, when it starts
 
     def on_itch(self, entry):
         return bool(self.itch and entry.get("itch") and self.cost(entry)["amount"])
@@ -388,12 +390,34 @@ class Library:
             return db.execute("SELECT 1 FROM itch_owned").fetchone() is not None
 
     def numbers(self):
-        return {one["id"]: one["itch"]["id"] for one in self.shelf("official").values() if self.on_itch(one)}
+        """{game: its number on itch.io}. Two games with one number would both open for one purchase, so only the first of them counts."""
+        found = {}
+        for one in self.shelf("official").values():
+            if self.on_itch(one) and one["itch"]["id"] not in found.values():
+                found[one["id"]] = one["itch"]["id"]
+        return found
+
+    def unasked(self):
+        """Games with a page on itch.io that this server doesn't ask about: LIBRARY_ITCH_CLIENT is missing, or another game has the same number."""
+        return [one["id"] for one in self.shelf("official").values() if one.get("itch") and one["id"] not in self.numbers()]
 
     def held_back(self, db, device):
         """Did the owner switch something off for this PC, in a game from itch.io? Then a new sign-in must not be the way around it."""
         return any(ways(held) & self.supported(game, "official") != self.supported(game, "official")
                    for game, held in db.execute("SELECT game, official FROM limits WHERE device=?", (device,)).fetchall() if game in self.numbers())
+
+    def chained(self, db, device):
+        """What was ever switched off on this PC for games from itch.io, also what this version of a game doesn't have, so that nobody sees it now."""
+        shelf = self.shelf("official")
+        return [one for one in db.execute("SELECT * FROM limits WHERE device=?", (device,)).fetchall()
+                if one["official"] != ALL and (one["game"] not in shelf or shelf[one["game"]].get("itch"))]
+
+    def carry(self, db, old, device):
+        """An account that moves takes along what was switched off for it."""
+        for one in self.chained(db, old):
+            mine = db.execute("SELECT * FROM limits WHERE device=? AND game=?", (device, one["game"])).fetchone()
+            here = mine["official"] if mine else ALL
+            db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?,?,?)", (device, one["game"], mine["label"] if mine else one["label"], one["official"] & here & ALL | (one["official"] | here) & OFF, mine["test"] if mine else ALL))
 
     def owned(self, db, device, found):
         """What itch.io said just now. A no counts at once. Where it said nothing, the last yes runs out by itself."""
@@ -412,23 +436,26 @@ class Library:
         except itch.Unavailable:
             return {"status": "unavailable"}
         found, status = self.itch.look(token, self.numbers())
-        if not any(found.values()):
-            return {"status": "missing" if status == "linked" else status}
         with db:
             db.execute("BEGIN IMMEDIATE")
-            old = db.execute("SELECT device FROM itch_links WHERE account=?", (account,)).fetchone()
-            here = db.execute("SELECT account, proof FROM itch_links WHERE device=?", (device,)).fetchone()
-            if old and old["device"] != device:
-                if self.held_back(db, old["device"]):
-                    return {"status": "limited"}
-                if ask.get("move") is not True:
-                    return {"status": "move"}
-            if here and here["account"] != account:
-                return {"status": "different" if here["proof"] else "limited"}
-            for one in {device, old["device"] if old else device}:
-                db.execute("DELETE FROM itch_links WHERE device=?", (one,))
-                db.execute("DELETE FROM itch_owned WHERE device=?", (one,))
-            db.execute("INSERT INTO itch_links VALUES(?,?,?)", (account, device, digest(token)))
+            old = db.execute("SELECT device, proof FROM itch_links WHERE account=?", (account,)).fetchone()
+            if old and old["proof"]:  # a no counts at once, wherever this account is signed in
+                self.owned(db, old["device"], {game: right for game, right in found.items() if not right})
+            if not any(found.values()):
+                return {"status": "missing" if status == "linked" else status}
+            moves = bool(old and old["device"] != device)
+            if moves and self.held_back(db, old["device"]):
+                return {"status": "limited"}
+            if moves and old["proof"] and ask.get("move") is not True:
+                return {"status": "move"}
+            others = [proof for (proof,) in db.execute("SELECT proof FROM itch_links WHERE device=? AND account<>?", (device, account))]
+            if any(others) or others and self.held_back(db, device):
+                return {"status": "different" if any(others) else "limited"}
+            if moves:
+                self.carry(db, old["device"], device)
+            if moves and old["proof"]:  # with what itch.io said before, for the games it says nothing about just now
+                db.execute("UPDATE OR REPLACE itch_owned SET device=? WHERE device=?", (device, old["device"]))
+            db.execute("INSERT OR REPLACE INTO itch_links VALUES(?,?,?)", (account, device, digest(token)))
             self.owned(db, device, found)
         return {"status": "linked", "token": token}
 
@@ -436,7 +463,7 @@ class Library:
         require(device != "owner")
         with db:
             db.execute("BEGIN IMMEDIATE")
-            if self.held_back(db, device):  # the account stays with this PC, so its limits stay too
+            if self.chained(db, device):  # the account isn't forgotten, so what is off for it stays off wherever it signs in next
                 db.execute("UPDATE itch_links SET proof='' WHERE device=?", (device,))
             else:
                 db.execute("DELETE FROM itch_links WHERE device=?", (device,))
@@ -514,7 +541,7 @@ class Library:
             paid = [row[0] for row in db.execute("SELECT game FROM orders WHERE state='paid' AND device=? AND practice=?", (device, self.practice))]
             shelf = self.shelf("official")
             prices = {one["id"]: self.cost(one) for one in shelf.values()}
-            pages = {} if device == "owner" else {game: one["itch"]["page"] for game, one in shelf.items() if self.on_itch(one) and self.whole(one)}
+            pages = {} if device == "owner" else {game: shelf[game]["itch"]["page"] for game in self.numbers() if self.whole(shelf[game])}
             if pages:
                 out["itch"] = {"client": self.itch.client, "status": status, "pages": pages,
                                "buy": [game for game in pages if self.selling and not self.modes(db, device, game, "official", False) and not self.blocked(db, device, game)]}

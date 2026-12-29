@@ -7,6 +7,7 @@ Off until LIBRARY_ITCH_CLIENT is set. https://itch.io/docs/api/oauth and https:/
 import hashlib
 import http.client
 import json
+import random
 import re
 import time
 import urllib.error
@@ -14,7 +15,7 @@ import urllib.parse
 import urllib.request
 
 ALLOWED = {"profile:me", "game:view:ownership"}
-TOKEN, WAIT, ALL = re.compile("[!-~]{1,1024}"), 5, 12  # seconds for one question, and for all of them together
+TOKEN, WAIT, ALL = re.compile("[!-~]{1,1024}"), 5, 8  # seconds for one question, and until no new one about a game begins. The launcher waits 25 for everything
 
 
 class Rejected(Exception):
@@ -75,9 +76,10 @@ class Itch:
         return found["owns"]
 
     def look(self, token, numbers):
-        """({game: True or False} for those itch.io answered, "linked", "denied" or "unavailable"). One wrong number never hides the other games."""
+        """({game: True or False} for those itch.io answered, "linked", "denied" or "unavailable"). What it says about one game, or doesn't,
+        never hides the others, and their order changes, so a slow one can't keep the same game waiting each time."""
         found, refused, end = {}, 0, time.monotonic() + ALL
-        for game, number in numbers.items():
+        for game, number in random.sample(list(numbers.items()), len(numbers)):
             if time.monotonic() > end:
                 break
             try:
@@ -85,5 +87,5 @@ class Itch:
             except Rejected:
                 refused += 1
             except Unavailable:
-                break
+                continue
         return found, "linked" if len(found) == len(numbers) else "denied" if refused == len(numbers) else "unavailable"

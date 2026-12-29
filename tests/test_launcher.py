@@ -731,6 +731,16 @@ class Command(unittest.TestCase):
         first = self.game("Sky Farm", price=five, itch=page)
         self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=first)
         self.assertEqual(page, next(one for one in json.loads((self.home / "library/official/index.json").read_text(encoding="utf-8"))["games"] if one["id"] == "sky-farm")["itch"])
+        third = self.game("Third Game", price=five)
+        plain = json.loads((third / "launcher.json").read_text())
+        for same in (page, {**page, "id": 8}, {**page, "page": "https://river.itch.io/other"}):  # copied from the other game
+            tell(itch=same)
+            self.run_("price", game=folder, wrong="one purchase would open both")
+            (third / "launcher.json").write_text(json.dumps({**plain, "itch": same}))
+            self.run_("official", "done", "--number", "1.0", "--build", BUILD, game=third, wrong="one purchase would open both")
+        self.assertNotIn("itch", there())
+        tell(itch={"page": "https://river.itch.io/river-town-2", "id": 8})
+        self.run_("price", game=folder)
 
     def test_a_game_with_a_price_is_never_given_away(self):
         """While the games are open to everybody nobody could pay, so it doesn't go out at all."""
@@ -1386,8 +1396,8 @@ class Served(unittest.TestCase):
         class Pretend(service.Itch):
             def ask(self, path, token=None, form=None):
                 shop.asked.append(path)
-                if shop.away:
-                    raise shop.away()
+                if shop.away or path in shop.silent:
+                    raise (shop.away or itch.Unavailable)()
                 if form:
                     if form["code"] not in owns:
                         raise itch.Rejected()
@@ -1397,7 +1407,7 @@ class Served(unittest.TestCase):
                     return {"user": {"id": sorted(owns).index(who) + 1}}
                 number = int(path.split("/")[1])
                 return {"game_id": number, "owns": ("town", "farm")[number - 1] in owns[who]}
-        self.asked, self.away, self.library.itch = [], None, Pretend("river")
+        self.asked, self.away, self.silent, self.library.itch = [], None, [], Pretend("river")
         return owns
 
     def signs_in(self, account, who=None, **more):
@@ -1471,6 +1481,85 @@ class Served(unittest.TestCase):
             self.assertEqual({"status": "limited"}, self.signs_in(account, who, move=True), "signing out isn't the way around it")
         self.access("limit", "owner", person=player["person"], label="Anna", officialLimit=15, testLimit=7)
         self.assertEqual("linked", self.signs_in("anna", self.ben, move=True)["status"])
+
+    def test_a_no_at_a_new_sign_in_counts_too(self):
+        owns = self.on_itch(anna=["town"])
+        self.signs_in("anna")
+        ticket = self.access("start", track="official", build=BUILD)["ticket"]
+        owns["anna"].clear()
+        self.assertEqual({"status": "missing"}, self.signs_in("anna", self.ben), "given back, and noticed on another PC")
+        self.assertEqual([], self.has())
+        self.access("start", track="official", build=BUILD, expected=403)
+        self.assertEqual(403, self.ask(f"/library/start/town/official/{BUILD}", {}, HTTP_X_RIVER_LAUNCH=ticket)[0], "nor with a ticket from just before")
+
+    def test_a_question_without_an_answer_takes_nothing_away(self):
+        """Neither from the game it is about nor from the others, also when somebody signs in again or moves."""
+        self.on_itch(anna=["town", "farm"])
+        self.signs_in("anna")
+        for silent, who in (("town", None), ("farm", None), ("town", self.ben), ("farm", self.anna)):
+            self.silent[:] = [f"games/{('town', 'farm').index(silent) + 1}/ownership"]
+            self.assertEqual("linked", self.signs_in("anna", who, move=True)["status"])
+            self.assertEqual(["town", "farm"], self.has(who))
+        now = self.library.clock() + 3600
+        self.library.clock = lambda: now
+        self.asked.clear()
+        self.assertEqual("unavailable", self.access("catalog", itchToken="anna-token")["itch"]["status"])
+        self.assertEqual({"games/1/ownership", "games/2/ownership"}, set(self.asked), "the others are asked about all the same")
+        self.away = itch.Unavailable
+        self.assertEqual("unavailable", self.signs_in("anna")["status"])
+        self.assertEqual(["town", "farm"], self.has())
+
+    def test_a_limit_nobody_sees_just_now_moves_along(self):
+        """Hosting was switched off, then a version came out that has none. Neither a move nor a sign-out loses that."""
+        mask = lambda who=None: next(one["accessMask"] for one in self.access("catalog", who, itchToken="anna-token")["games"] if one["id"] == "town")
+        for out in (False, True):
+            self.on_itch(anna=["town"], ben=["town"])
+            self.signs_in("anna")
+            player = next(one["person"] for one in self.access("dashboard", "owner")["players"] if one["itch"])
+            self.access("limit", "owner", person=player, label="Anna", officialLimit=13, testLimit=7)
+            self.assertEqual({"status": "limited"}, self.signs_in("anna", self.ben, move=True))
+            back = self.without("host")
+            if out:
+                self.access("itch-logout")
+                self.assertEqual("linked", self.signs_in("ben")["status"], "somebody else may use this PC")
+            self.assertEqual("linked", self.signs_in("anna", self.ben, move=True)["status"])
+            back()
+            self.assertEqual(13, mask(self.ben), "still no hosting")
+            with library.closing(self.library.connect()) as db:
+                for table in ("limits", "itch_links", "itch_owned"):
+                    db.execute("DELETE FROM " + table)
+
+    def test_a_block_that_is_over_leaves_the_pc_free(self):
+        """Signed out while blocked, then forgiven: this PC takes another account, and the old one may go elsewhere without asking."""
+        self.on_itch(anna=["town"], ben=["town"])
+        self.signs_in("anna")
+        player = next(one["person"] for one in self.access("dashboard", "owner")["players"] if one["itch"])
+        limit = lambda mask: self.access("limit", "owner", person=player, label="Anna", officialLimit=mask, testLimit=7)
+        limit(0)
+        self.access("itch-logout")
+        self.assertEqual({"status": "limited"}, self.signs_in("ben"))
+        limit(15)
+        self.assertEqual("linked", self.signs_in("ben")["status"])
+        self.assertEqual("linked", self.signs_in("anna", self.ben)["status"])
+        self.assertEqual((["town"], ["town"]), (self.has(), self.has(self.ben)), "what one account owns isn't taken by the other")
+
+    def test_one_purchase_never_opens_two_games(self):
+        self.on_itch(anna=["town"])
+        file = self.root / "official/index.json"
+        found = json.loads(file.read_text())
+        found["games"][1]["itch"]["id"] = 1
+        file.write_text(json.dumps(found))
+        self.assertEqual("linked", self.signs_in("anna")["status"])
+        shown = self.access("catalog", itchToken="anna-token")
+        self.assertEqual((["town"], ["town"], []), ([one["id"] for one in shown["games"]], list(shown["itch"]["pages"]), shown["buy"]))
+        self.assertEqual(["farm"], self.library.unasked())
+
+    def test_without_the_itch_setting_nothing_goes_back_to_stripe(self):
+        self.on_itch(anna=["town"])
+        self.library.itch = None
+        self.assertEqual([], self.access("catalog")["buy"])
+        self.access("buy", expected=403)
+        self.assertEqual(["town", "farm"], self.library.unasked())
 
     def test_itch_is_off_until_somebody_sets_it_up(self):
         self.assertNotIn("itch", self.access("catalog", itchToken="anything"))
