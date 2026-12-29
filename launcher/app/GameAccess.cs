@@ -42,8 +42,15 @@ static class GameAccess
     {
         public string id, label, status, person, game, fingerprint;
         public int officialMask, testMask, officialLimit, testLimit;
-        public bool paid;
+        public bool paid, itch;
         public bool official, test;
+    }
+    /// What the server says about the games that are sold on itch.io. status: "" nobody signed in, linked, denied, unavailable, and after a sign-in also missing, move, different, limited
+    internal sealed class Shop
+    {
+        public string client = "", status = "", token = "";
+        public Dictionary<string, string> pages = new Dictionary<string, string>(); // game, and its page there
+        public List<string> buy = new List<string>();
     }
     internal sealed class Reply
     {
@@ -55,6 +62,7 @@ static class GameAccess
         public Dictionary<string, Dictionary<string, int>> supported; // game, then official or test: the ways to play that version has
         public List<Library.Entry> games, tests;
         public List<string> buy, paid;
+        public Shop itch; // null when no game is sold there
         public Dictionary<string, Library.Cost> prices; // what each Official game costs today
     }
 

@@ -19,11 +19,11 @@ foreach($one in @{Named=$brand.name; NamedOwner="$($brand.name) (Owner)"}.GetEnu
     [IO.File]::WriteAllText("$Out\$($one.Key).cs","[assembly: System.Reflection.AssemblyTitle($(& $quoted $one.Value))]`n[assembly: System.Reflection.AssemblyProduct($(& $quoted $brand.name))]`n[assembly: System.Reflection.AssemblyVersion(`"$version.0`")]`n")
 }
 
-$parts='Brand','Pieces','Library','Install','Saves','Played','People','Access','GameAccess','Invite','Session','Server' | ForEach-Object {"$s\$_.cs"}
+$parts='Brand','Pieces','Library','Install','Saves','Played','People','Access','GameAccess','Itch','Invite','Session','Server' | ForEach-Object {"$s\$_.cs"}
 $shell='Launcher','Looks','Pages','Manage','LibraryPage','OwnerDesk' | ForEach-Object {"$s\$_.cs"}
 $window="/r:System.Xaml.dll","/r:System.Windows.Forms.dll","/r:$net\WPF\PresentationCore.dll","/r:$net\WPF\PresentationFramework.dll","/r:$net\WPF\WindowsBase.dll","/r:$net\WPF\UIAutomationTypes.dll",
     "/resource:$s\Window.xaml,window","/resource:$s\empty.json,index","/resource:$Out\launcher.ico,icon"
-$all='/nologo','/platform:x64','/optimize+','/codepage:65001','/nowarn:649','/r:System.Security.dll','/r:System.Net.Http.dll','/r:System.Web.Extensions.dll','/r:Microsoft.VisualBasic.dll',"/resource:$Mine\brand.json,brand"
+$all='/nologo','/platform:x64','/optimize+','/codepage:65001','/nowarn:649','/r:System.Security.dll','/r:System.Net.Http.dll','/r:System.Web.dll','/r:System.Web.Extensions.dll','/r:Microsoft.VisualBasic.dll',"/resource:$Mine\brand.json,brand"
 # All of them side by side, it saves half of the time
 $program='/target:winexe',"/win32icon:$Out\launcher.ico","/win32manifest:$s\launcher.manifest"
 $jobs=[ordered]@{

@@ -186,6 +186,15 @@ def price(found):
     return dict(found)
 
 
+def sold_on_itch(found):
+    """The game's page on itch.io and its number there, for a game that is sold on that page. {} when it isn't."""
+    need(isinstance(found, dict) and (not found or set(found) == {"page", "id"}), "'itch' has the game's page and its number, like {\"page\": \"https://you.itch.io/river-town\", \"id\": 1234567}")
+    if found:
+        need(isinstance(found["page"], str) and re.fullmatch(r"https://[a-z0-9][a-z0-9-]*\.itch\.io/[A-Za-z0-9_-]+", found["page"]), "The itch.io page looks like https://you.itch.io/river-town")
+        need(number(found["id"], 1, 10 ** 12), "The game's number on itch.io stands in the address when you edit it there: itch.io/game/edit/1234567")
+    return dict(found)
+
+
 def money(found):
     """A price in words. The launcher says it the same way (Cost in Library.cs)."""
     if not found["amount"]:
@@ -210,7 +219,7 @@ def priced(words, currency):
 class Game:
     """One game as the launcher, the library and the game itself see it."""
     WORDS = ("format", "id", "name", "line", "about", "accent", "face", "story", "picture", "logo", "engine", "module", "exe", "test_exe",
-             "saves", "words", "open", "pipe", "multiplayer", "server", "price")
+             "saves", "words", "open", "pipe", "multiplayer", "server", "price", "itch")
 
     def __init__(self, found, brand):
         known(found, self.WORDS, GAME_FILE)
@@ -283,7 +292,8 @@ class Game:
             known(trial, ("exe", "port", "asking"), "server test")
             need(not trial or all(number(trial.get(one), 1024, 65535) for one in ("port", "asking")) and safe(trial.get("exe", "x")), "The Test server needs two ports of its own, and its program is a path inside the Test build")
             need(not trial or len(set(self.ports)) == 4, "The Test server runs beside the Official one, so all four ports have to be different")
-        self.price = price(found.get("price", brand.price))
+        self.price, self.itch = price(found.get("price", brand.price)), sold_on_itch(found.get("itch", {}))
+        need(not self.itch or self.price["amount"], "A game that is sold on itch.io needs its price in 'price' too, the same one as on its page. With 0 it is free for everybody")
         self.open, self.pipe = found.get("open", ""), found.get("pipe", "")
         need(isinstance(self.open, str) and (self.open == "" or "{slot}" in self.open), "'open' is what is added to go straight into a save, with {slot} for its name")
         quiet(self.open, "'open'")
@@ -336,6 +346,8 @@ class Game:
         if self.saves:
             out["saves"], out["parts"] = self.saves, self.parts
         out["price"] = self.price
+        if self.itch:
+            out["itch"] = self.itch
         out["test"] = {"exe": self.test_exe, **({"saves": self.test_saves} if self.test_saves else {})}
         return out
 

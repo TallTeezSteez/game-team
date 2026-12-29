@@ -3,7 +3,7 @@ FROM python:3.13-slim
 RUN python -m pip install --no-cache-dir gunicorn==27.0.1
 WORKDIR /app/service
 COPY definition.py /app/
-COPY service/library.py service/payments.py service/people.py service/service.py /app/service/
+COPY service/library.py service/itch.py service/payments.py service/people.py service/service.py /app/service/
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
 # One worker: it counts how often somebody guesses a code, and two would each count for themselves

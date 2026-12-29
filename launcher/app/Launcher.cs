@@ -392,11 +392,11 @@ sealed partial class Launcher
     internal void Show()
     {
         if (now == null) return;
-        string main = now.Running != null ? "Playing" : now.CheckingUpdate ? "Checking…" : now.Starting ? "Starting" : now.Leaving ? "Uninstalling" : now.Working && now.Checked >= 0 ? "Checking" : now.Working ? "Pause" : Out(now) ? (forSale.Contains(now.Entry.id) ? "Buy or redeem" : "Game access") : now.Waits ? "Waiting" : !now.Ready ? (now.Offered ? "Install" : "Coming soon") : "Play";
+        string main = now.Running != null ? "Playing" : now.CheckingUpdate ? "Checking…" : now.Starting ? "Starting" : now.Leaving ? "Uninstalling" : now.Working && now.Checked >= 0 ? "Checking" : now.Working ? "Pause" : Out(now) ? (forSale.Contains(now.Entry.id) || itch.buy.Contains(now.Entry.id) ? "Buy or redeem" : "Game access") : now.Waits ? "Waiting" : !now.Ready ? (now.Offered ? "Install" : "Coming soon") : "Play";
         var play = Find<Button>("Play");
         if (Out(now) && !now.Busy && !now.Leaving && !now.Working)
             main = TestAvailable(now) ? "Switch to Test" : owner != null ? "Manage access" :
-                forSale.Contains(now.Entry.id) ? "Buy Official  ·  " + Cost(now.Entry) : "Game access";
+                forSale.Contains(now.Entry.id) ? "Buy Official  ·  " + Cost(now.Entry) : OnItch(now.Entry) && itch.buy.Contains(now.Entry.id) ? "Buy or sign in" : "Game access";
         if (main == "Play" && (now.Entry.accessMask & 1) == 0) main = "Choose multiplayer";
         if (!main.Equals(play.Content)) play.Content = main;
         play.IsEnabled = !now.Busy && !now.Leaving && !now.Waits && now.Checked < 0 && (now.Ready || now.Offered || Out(now));
@@ -430,6 +430,7 @@ sealed partial class Launcher
             (TestAvailable(now) ? "No Official release yet. Your private Test build is available." : "No build available. Check the home connection in Manage.") :
             !Brand.Locked ? "This game isn't open for you just now. Your saves stay here." :
             unavailable ? "Game downloads, purchases and code redemption are currently unavailable." :
+            OnItch(now.Entry) ? ItchSays(now.Entry) :
             forSale.Contains(now.Entry.id) ? "One payment of " + Cost(now.Entry) + " unlocks this game. Have a code? Open Settings." : "Official is not on sale yet. You can redeem a code in Settings.";
         else if (now.Trouble != "") status = now.Trouble;
         else if (now.Working)
@@ -1322,7 +1323,7 @@ sealed partial class Launcher
             what.Text = Mine.quiet ? Off : On;
         };
         if (Brand.Locked) Say(list, "Game access", 19, false, 28);
-        if (Brand.Locked) Say(list, "The library checks a random sign-in for this Windows user when you install, repair or play a game. It records invitations and purchases even when play time is off. Card details go to Stripe in your browser.", 15, true, 6);
+        if (Brand.Locked) Say(list, "The library checks a random sign-in for this Windows user when you install, repair or play a game. It records invitations and purchases even when play time is off. Card details go to the shop in your browser, never to this launcher." + (itch.pages.Count == 0 ? "" : " When you sign in with itch.io, the library asks itch.io who you are and whether you own these games, and keeps a fingerprint of both your account number and the sign-in. The sign-in itself stays on this PC."), 15, true, 6);
         Say(list, "What is sent", 19, false, 28);
         foreach (string one in new[] {
             "After you play: your name from the settings, a number this launcher made up for itself, the game and its version, when you started, how long you played, alone or on the server, and whether it crashed. The game can add a few words, like the day you got to, what you built and how smoothly it ran.",
@@ -1333,7 +1334,7 @@ sealed partial class Launcher
             "Nothing else. No files, no location, and never which other programs you use. It isn't sold, and there are no ads." }) Say(list, one, 15, true, 10);
         Say(list, "The person who makes these games keeps a list of who may play: the name they know you by, that number, the games, and since when and on how many PCs your code is used. The server you join gets it too, so it knows whom to let in. This list stays when you delete the rest. To be taken off it, write to them with Send feedback.", 15, true, 10);
         Say(list, "Close the launcher while you play, and it waits out of sight until the game is closed. Then it goes too.", 15, true, 10);
-        Say(list, "Like every website, the places the games come from see your internet address: " + (Brand.Service == "" ? "" : new Uri(Brand.Service).Host + ", ") + "GitHub, and a server when you join it." + (Brand.Locked ? " Stripe handles checkout." : ""), 15, true, 10);
+        Say(list, "Like every website, the places the games come from see your internet address: " + (Brand.Service == "" ? "" : new Uri(Brand.Service).Host + ", ") + "GitHub, and a server when you join it." + (Brand.Locked ? " The shop you pay in handles your payment." : ""), 15, true, 10);
         TextBlock gone = null;
         Button drop = null;
         drop = Word(list, "Delete everything that was sent", async () =>

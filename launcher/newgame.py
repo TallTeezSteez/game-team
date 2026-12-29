@@ -131,6 +131,7 @@ def checklist(game, brand):
         lines += ["## Before anybody hears that it can be played together", "Two PCs, two launchers, the real build. The list to try is at the end of TOGETHER.md. Switch off in `" + GAME_FILE + "` what doesn't work yet, then its button is gone.", ""]
     if game.price["amount"]:
         lines += ["## Selling", f"It is written down as {money(game.price)}, once. **Nothing is sold by that.** Your own server and Stripe come first, and switching on real money is a step of its own (SERVER.md).",
+                  "", "**Rather on itch.io?** Then it needs no Stripe: SERVER.md, \"Selling on itch.io\".",
                   *([] if brand.locked else ["", "**Your games are open to everybody now, so this one can't come out as Official:** it would be there for free. Either `launcher.py setup --service ... --access locked` with your own server, or a price of 0 in `" + GAME_FILE + "`."]), ""]
     beside = " --server <folder of the server's finished build>" if "server" in ways and game.server["exe"] != game.exe else ""
     lines += ["## Official", f"Only when you say so for this one version: `.team/run.cmd launcher.py official <folder> --number 1.0{beside}`. Until then nobody else hears of the game."]

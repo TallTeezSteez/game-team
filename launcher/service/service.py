@@ -10,7 +10,8 @@ For players it runs behind HTTPS as a WSGI app that application() makes, see SER
 the right key: the owner's page asks "private" instead, which nobody on the internet can reach. The settings come from the environment, so
 no key is ever in a file here: LIBRARY_BRAND (the folder with brand.json), LIBRARY_ROOT, LIBRARY_OWNER_HASH, and for payments LIBRARY_PAYMENTS,
 LIBRARY_STRIPE_KEY and LIBRARY_STRIPE_WEBHOOK. Payments are off until somebody sets them. LIBRARY_SALES=paused stops new purchases, and refunds, disputes
-and payments that are on their way still arrive: once something was sold, use that and never LIBRARY_PAYMENTS=off. "private" also reads LIBRARY_PRIVATE_BIND (this server's address
+and payments that are on their way still arrive: once something was sold, use that and never LIBRARY_PAYMENTS=off. LIBRARY_ITCH_CLIENT lets players of games
+that are sold on itch.io sign in there, see itch.py. "private" also reads LIBRARY_PRIVATE_BIND (this server's address
 in your Tailscale or home network), LIBRARY_PRIVATE_NAME (its name there), LIBRARY_OWNER_PORT and LIBRARY_FRIENDS_PORT. Only Python's own library, nothing to install.
 """
 import argparse
@@ -32,6 +33,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]  # definition.py lies one folder up
 
 import payments  # noqa: E402
 from definition import brand_in  # noqa: E402
+from itch import Itch  # noqa: E402
 from library import Library  # noqa: E402
 from payments import Refused, require  # noqa: E402
 from people import People  # noqa: E402
@@ -94,7 +96,8 @@ def configured(env=os.environ):
         root.mkdir(mode=0o700, exist_ok=True)
     back = brand.service + "/library/thanks"
     provider = None if mode == "off" else payments.Practice(back) if mode == "practice" else payments.Stripe(key, signing, back)
-    return Service(Library(root, brand, owner, provider, sales == "on"), People(root, brand, owner), env.get("LIBRARY_BEHIND_PROXY") == "1"), mode
+    client = env.get("LIBRARY_ITCH_CLIENT", "")
+    return Service(Library(root, brand, owner, provider, sales == "on", Itch(client) if client else None), People(root, brand, owner), env.get("LIBRARY_BEHIND_PROXY") == "1"), mode
 
 
 def application():
@@ -224,6 +227,10 @@ def main():
         print(f"{library.brand.name}: {len(library.shelf('official'))} Official, {len(library.shelf('test'))} Test. Payments: {mode}{'' if library.selling or not library.provider else ', and sales are paused'}")
         if not library.provider and library.sold():
             print("Careful: games were sold here, and with LIBRARY_PAYMENTS=off no refund or dispute arrives. To stop selling, put the payment settings back and set LIBRARY_SALES=paused")
+        if library.itch:
+            print("Sign in with itch.io: on, for " + (", ".join(library.numbers()) or "no game yet. A game needs its itch.io page in launcher.json"))
+        elif library.linked():
+            print("Careful: somebody plays because they own a game on itch.io, and without LIBRARY_ITCH_CLIENT nobody can ask there any more. A day later they are locked out")
         if asked.action == "backup":
             print("Copied and checked:", *(one.name for one in backup(library.root)))
         if asked.action == "private":

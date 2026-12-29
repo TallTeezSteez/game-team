@@ -2,6 +2,10 @@
 
 The newest version first. Your games get it when you say "update the game team".
 
+## 1.16
+
+**[Sell on itch.io](launcher/SERVER.md#selling-on-itchio):** put your launcher on your itch.io page, and players sign in with itch.io inside it. Your server checks that they own the game, then Install appears. No Stripe needed. It is off until you set it up, and games you don't sell there stay as they are.
+
 ## 1.15
 
 **[A new game in one go](launcher/README.md#a-new-game):** a few questions, and the launcher entry, saves, invite codes, ports, price, start check and a checklist for exactly that game are there. "What is still open for the launcher?" lists it at any time. `launcher/tests/demo.py` shows the whole way with a made-up game.

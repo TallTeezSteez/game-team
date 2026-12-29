@@ -15,6 +15,7 @@ Only needed when a game costs money, when you want to choose who may play, or to
 | `LIBRARY_SALES` | `on`, or `paused`: nobody can buy, and refunds, disputes and payments on their way still arrive |
 | `LIBRARY_STRIPE_KEY` | A **restricted** key (`rk_...`) that can only write and read Checkout Sessions and read charges and payment intents |
 | `LIBRARY_STRIPE_WEBHOOK` | The signing secret (`whsec_...`) |
+| `LIBRARY_ITCH_CLIENT` | Only for games you [sell on itch.io](#selling-on-itchio). It is no secret |
 
 Keys go into the server's own settings or a password manager. Never into a file here, a repo, a chat, or the launcher.
 
@@ -72,10 +73,31 @@ The price comes from the server's list, never from the launcher. Only `launcher.
 
 **Giving money back:** you do it at Stripe, and the game locks again by itself. What you promise buyers stands in `brand.json`, and the launcher shows it before they pay: `"refund": {"days": 14, "hours": 2}`. Nothing is paid back by itself. `launcher.py heard` shows how long somebody played. Whoever switched that off in Settings isn't in it.
 
+## Selling on itch.io
+Instead of Stripe, for one game or all of them. itch.io takes the payment, and your page there gives out **the launcher, never the game**. The player signs in with itch.io inside the launcher, your server asks itch.io whether they own the game, and Install appears. Your own server stays necessary, with `--access locked`.
+
+1. **The game's page:** make it on itch.io as a draft, with the same price as in `launcher.json`. Its number stands in the address when you edit it: `itch.io/game/edit/1234567`.
+2. **Tell your server who it is:** with the itch.io account that owns the page, open [OAuth applications](https://itch.io/user/settings/oauth-apps) and register one with your launcher's name and the callback `http://127.0.0.1:34567/callback`. Put its client ID into `LIBRARY_ITCH_CLIENT` and start the server again. There is no secret to keep.
+3. **In the game's `launcher.json`:** `"itch": {"page": "https://you.itch.io/river-town", "id": 1234567}`. A new game brings it along with its first Official version. For one that is out, say `launcher.py price`.
+4. `python service.py check` names the games it asks itch.io about.
+5. **Upload the players' launcher** to the page, the file `Launcher.exe` from your launcher's folder `Saved`. Never the one with (Owner) in its name, a game folder or a Test version.
+6. **Try it before the page is public:** give yourself a key for the game on itch.io, claim it with another account, sign in on a PC that never had the launcher, install, play. An account without the game has to stay locked out.
+
+- **One itch.io account plays on one PC at a time.** Signing in on another PC asks first, then moves it. Saves, Test and server invitations stay where they are.
+- **When itch.io says no,** the game locks at the next look, at the latest after about ten minutes with the launcher open. When itch.io doesn't answer, whoever was let in before can go on for a day.
+- **Limits and Block in Manage** count here too, and a new sign-in is no way around them.
+- **Refunds** happen on itch.io. What you promise in `brand.json` is shown beside the button, so keep it the same as on your page.
+- `LIBRARY_SALES=paused` takes the Buy button away, and whoever owns the game still gets in. Your page on itch.io goes on selling until you stop it there.
+- **After somebody bought it there, keep the page, its number and `LIBRARY_ITCH_CLIENT`.** Without them nobody can ask itch.io any more, and those players are locked out a day later.
+- What is kept: a fingerprint of the itch.io account number and of the sign-in, on your server. The sign-in itself lies on the player's PC, locked by Windows. No name, no mail address, no payment. itch.io shows the player exactly what they agree to.
+- The launcher for friends in your private network (`--invited`) has no itch.io in it.
+
+**Not tried with a real itch.io page yet.** The tests use a pretend one, built after [what itch.io writes about signing in](https://itch.io/docs/api/oauth) and [about who owns a game](https://itch.io/docs/api/serverside).
+
 ## Five rights that never grant each other
 | Right | Who gives it | Where |
 |---|---|---|
-| Bought Official | Stripe says it is paid | `library.sqlite` |
+| Bought Official | Stripe says it is paid, or itch.io says it is theirs | `library.sqlite` |
 | Free Official copy | the owner, a code for one PC | `library.sqlite` |
 | Test | the owner, a code for one PC | `library.sqlite` |
 | The dedicated server | the owner, a code for each person | `people.sqlite` |
