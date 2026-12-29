@@ -20,7 +20,7 @@ def main(folder):
     folder.mkdir(parents=True, exist_ok=True)
     root, game, mine = folder / "library", folder / "game", folder / "mine"
     (root / "official").mkdir(parents=True)
-    (root / "official/index.json").write_text(json.dumps({"format": 1, "games": [{"id": "town", "name": "Town", "build": BUILD, "files": "x", "price": {"amount": 0, "currency": "usd"}}]}))
+    (root / "official/index.json").write_text(json.dumps({"format": 1, "games": [{"id": "town", "name": "Town", "build": BUILD, "files": "x", "host": "-HostPrivate", "invite": "-JoinInvite", "join": "-JoinServer", "price": {"amount": 0, "currency": "usd"}}]}))
     (game / "Source/Town").mkdir(parents=True)
     (game / "launcher.json").write_text(json.dumps({"format": 1, "id": "town", "name": "Town", "module": "Town"}))
     app = service.Service(None, None)

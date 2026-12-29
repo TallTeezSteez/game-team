@@ -1,0 +1,11 @@
+{
+  "description": "My game library",
+  "url": "https://games.example.com/library/payment",
+  "enabled_events": [
+    "checkout.session.completed",
+    "checkout.session.expired",
+    "checkout.session.async_payment_succeeded",
+    "charge.refunded",
+    "charge.dispute.created"
+  ]
+}

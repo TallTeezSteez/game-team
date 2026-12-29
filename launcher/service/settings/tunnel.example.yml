@@ -1,0 +1,7 @@
+# Copy it to your private folder and put your server's name in. Never point it at a home address, a dashboard, a file share or a game's port
+credentials-file: /run/secrets/tunnel_credentials
+ingress:
+  - hostname: games.example.com
+    path: '^/(library/(access|payment|list\.json|thanks|start/[a-z0-9-]+/(official|test)/[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40})|api/[a-z]+)$'
+    service: http://library:8174
+  - service: http_status:404

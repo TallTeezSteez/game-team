@@ -23,7 +23,7 @@ def yes(value):
     return value if isinstance(value, bool) else str(value).strip().lower() in ("y", "yes", "true", "1")
 
 
-def questions(guess, games):
+def questions(guess, games, usual="free"):
     """(name of the answer, the question, what stands there when nobody says anything). In this order, and some only after others."""
     def together(so_far):
         return PLAY.get(so_far["play"], ())
@@ -40,18 +40,18 @@ def questions(guess, games):
         ("server_exe", "The server's program inside its finished build", lambda so_far: (f"{so_far['module']}/Binaries/Win64/{so_far['module']}Server-Win64-Shipping.exe" if so_far.get("module") else re.sub(r"[^A-Za-z0-9]", "", so_far["name"]) + "Server.exe") if "server" in together(so_far) else None),
         ("test_server", "A second server for your own Test versions, apart from the first? yes or no", lambda so_far: "yes" if "server" in together(so_far) else None),
         ("saves", "Can the launcher list its saves and open one? Only when the game keeps them as the checklist says. yes or no", lambda _: "no"),
-        ("price", "What does it cost, once? free, or an amount like 5", lambda _: "free"),
+        ("price", "What does it cost, once? free, or an amount like 5", lambda _: usual),
     ]
 
 
-def ask(guess, games, given, hear, say):
+def ask(guess, games, given, hear, say, cost="free"):
     """The answers, out of a file or typed. An empty line takes what stands there."""
     so_far = {}
-    known = [name for name, _, _ in questions(guess, games)] + ["accent"]
+    known = [name for name, _, _ in questions(guess, games, cost)] + ["accent"]
     if given is not None:
         extra = sorted(set(given) - set(known))
         need(not extra, f"Nobody asked for {', '.join(extra)}. The answers are: {', '.join(known)}")
-    for name, question, usual in questions(guess, games):
+    for name, question, usual in questions(guess, games, cost):
         stands = usual(so_far)
         if stands is None:
             need(given is None or name not in given, f"'{name}' doesn't fit a game that is played {so_far['play']}")
@@ -161,7 +161,8 @@ def make(mine, options, guess, add, say, hear=input):
     need(folder.is_dir(), f"There is no folder {folder}")
     need(not (folder / GAME_FILE).exists(), f"{folder.name} has a {GAME_FILE} already. Change that one, and launcher.py check says what is open")
     guess = guess(folder)
-    answers = ask(guess, games, read(options.given) if options.given else None, hear, say)
+    price = mine.brand.price["amount"]
+    answers = ask(guess, games, read(options.given) if options.given else None, hear, say, f"{price / 100:.2f}" if price else "free")
     found = definition(answers, guess, games, mine.brand)
     if "multiplayer" in found:
         taken = {one.get("letter") for one in games}

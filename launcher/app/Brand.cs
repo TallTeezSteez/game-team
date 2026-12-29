@@ -6,7 +6,8 @@ using System.Web.Script.Serialization;
 /// Whose launcher this is. Every name, address and folder comes from "brand.json" in the owner's own launcher folder, which the build puts in here.
 static class Brand
 {
-    sealed class Told { public string name = "", company = "", word = "", accent = "#5B8DEF", site = "", service = "", releases = "", code = "", access = "open"; }
+    sealed class Back { public int days, hours; }
+    sealed class Told { public Back refund = new Back(); public string name = "", company = "", word = "", accent = "#5B8DEF", site = "", service = "", releases = "", code = "", access = "open"; }
     static readonly Told told = Load();
     static Told Load()
     {
@@ -25,6 +26,8 @@ static class Brand
     /// Where the official versions stand: a GitHub repo that holds finished games and nothing else, the owner's own server, or their home folder as long as nobody else plays.
     internal static string List { get { return told.releases == "" ? (Locked ? Service + "/library/list.json" : "{home}/official/index.json") : "https://raw.githubusercontent.com/" + told.releases + "/main/index.json"; } }
     internal static string Download { get { return told.releases != "" ? "https://github.com/" + told.releases + "/releases/latest" : Locked ? Service + "/library/launcher.exe" : ""; } }
+    /// What a buyer is promised, in one line. Empty: nothing, and the law of their country counts alone.
+    internal static string Refund { get { var back = told.refund; return back == null || back.days < 1 ? "" : "Full refund within " + back.days + " days" + (back.hours < 1 ? "." : ", as long as you played less than " + back.hours + (back.hours == 1 ? " hour." : " hours.")); } }
     internal static string Header(string what) { return "X-" + Word + "-" + what; }
     /// How a start ticket reaches the game. Never on a command line, where other programs can read it.
     internal static string Ticket { get { return Word.ToUpperInvariant() + "_LAUNCH"; } }

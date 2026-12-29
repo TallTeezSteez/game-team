@@ -182,7 +182,7 @@ static class Look
         Action<bool, bool> controls = (manage, toggle) => Must((shell.Find<UIElement>("Manage").Visibility == Visibility.Visible) == manage && (shell.Find<UIElement>("Kinds").Visibility == Visibility.Visible) == toggle, "Wrong Manage or Test visibility");
         var page = shell.Find<StackPanel>("PageList");
         Action<bool, string> join = (allowed, when) => { shell.Private(); Must(Controls<Button>(page).Any(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Join Long Pond" && b.IsEnabled) == allowed, "Wrong server join permission: " + when); };
-        Settings.Now.last = "river-town";
+        Settings.Now.last = "river-town"; shell.owner = null; shell.people = null; shell.rules = null;
         var access = new GameAccess.Reply { games = new List<Library.Entry>(), tests = new List<Library.Entry>(), buy = new List<string> { "river-town" } };
         shell.ApplyCatalog(Games(index), access); shell.Pick(shell.shelves[0]);
         controls(false, false); Draw(shell, to, "x-buyer"); join(false, "not bought"); shell.Shut();

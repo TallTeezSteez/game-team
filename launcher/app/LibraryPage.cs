@@ -199,7 +199,7 @@ sealed partial class Launcher
         Say(list, "Connect to the private library and enter your invitation. Downloads appear when the owner makes a version available.", 15, true, 8);
 #else
         if (forSale.Contains(game.id))
-            Say(list, "Official costs " + Cost(game) + " once for this game. A purchase unlocks Official only. Each game is sold separately.", 15, true, 8);
+            Say(list, "Official costs " + Cost(game) + " once for this game. A purchase unlocks Official only. Each game is sold separately." + (Brand.Refund == "" ? "" : " " + Brand.Refund), 15, true, 8);
         if (!unavailable && !forSale.Contains(game.id) && !library.games.Any(g => g.id == game.id && g.Granted))
             Say(list, "This game is not on sale yet.", 15, false, 12);
 #endif

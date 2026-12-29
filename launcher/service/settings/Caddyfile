@@ -1,0 +1,26 @@
+# HTTPS for players. Only the two folders of the library go through, and never a question with the owner's key
+{
+	admin off
+	auto_https disable_redirects
+}
+
+{$LIBRARY_NAME} {
+	@owner header X-{$LIBRARY_WORD}-Owner *
+	route {
+		respond @owner 403
+		request_body {
+			max_size 512KiB
+		}
+		@asking {
+			method POST GET
+			path /library/access /library/payment /library/start/* /api/*
+		}
+		@getting {
+			method GET
+			path /library/*
+		}
+		reverse_proxy @asking library:8174
+		reverse_proxy @getting library:8174
+		respond 404
+	}
+}

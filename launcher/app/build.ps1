@@ -29,11 +29,11 @@ $program='/target:winexe',"/win32icon:$Out\launcher.ico","/win32manifest:$s\laun
 $jobs=[ordered]@{
     'Packer.exe'=@("$s\Brand.cs","$s\Pieces.cs","$s\Packer.cs")
     'Checks.exe'=@('/define:LAUNCHER_OWNER')+$parts+"$tests\Checks.cs"
-    'Launcher.exe'=@('/define:LAUNCHER_PLAYER',"$Out\Named.cs")+$program+$window+$parts+$shell
-    'Owner.exe'=@('/define:LAUNCHER_OWNER',"$Out\NamedOwner.cs")+$program+$window+$parts+$shell
+    'Launcher.exe'=@('/define:LAUNCHER_PLAYER')+$program+"$Out\Named.cs"+$window+$parts+$shell
+    'Owner.exe'=@('/define:LAUNCHER_OWNER')+$program+"$Out\NamedOwner.cs"+$window+$parts+$shell
     'Look.exe'=@('/main:Look','/define:LAUNCHER_OWNER')+$window+$parts+$shell+"$tests\Look.cs"
 }
-if($Invited){$jobs['Invited.exe']=@('/define:LAUNCHER_PLAYER;LAUNCHER_INVITE',"$Out\Named.cs")+$program+$window+$parts+$shell}
+if($Invited){$jobs['Invited.exe']=@('/define:LAUNCHER_PLAYER;LAUNCHER_INVITE')+$program+"$Out\Named.cs"+$window+$parts+$shell}
 $runs=foreach($name in $jobs.Keys){
     $words=@($all+"/out:$Out\$name"+$jobs[$name] | ForEach-Object {"`"$_`""}) -join ' '
     $how=New-Object Diagnostics.ProcessStartInfo "$net\csc.exe",$words; $how.UseShellExecute=$false; $how.RedirectStandardOutput=$true; $how.CreateNoWindow=$true

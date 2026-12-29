@@ -1,0 +1,40 @@
+# Your launcher's server with HTTPS in front of it: docker compose --env-file <your private folder>/paths.env up -d --build
+# Nothing in here is a key, an address or a name of yours. README.md beside this file says what each of them is
+name: game-library
+services:
+  library:
+    build:
+      context: ../..
+      dockerfile: service/settings/Dockerfile
+    env_file: ["${LIBRARY_ENV:?The full path of your own library.env}"]
+    volumes: &kept
+      - {type: bind, source: "${LIBRARY_DATA:?The full path of the folder for downloads and lists}", target: /data, bind: {create_host_path: false}}
+      - {type: bind, source: "${LIBRARY_BRAND_FILE:?The full path of your brand.json}", target: /brand/brand.json, read_only: true, bind: {create_host_path: false}}
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=32m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  https:
+    image: caddy:2-alpine
+    environment:
+      LIBRARY_NAME: "${LIBRARY_NAME:?The name of your server, like games.example.com}"
+      LIBRARY_WORD: "${LIBRARY_WORD:?The word in your brand.json}"
+    ports:
+      - "${LIBRARY_BIND:-127.0.0.1}:${LIBRARY_PORT:-18443}:443/tcp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - config:/config
+    depends_on: [library]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  # The owner's own door, only in your private network. Off until you ask for it: --profile owner
+  owner:
+    profiles: [owner]
+    extends: {service: library}
+    network_mode: host
+    command: ["python", "service.py", "private"]
+volumes:
+  certificates:
+  config:
