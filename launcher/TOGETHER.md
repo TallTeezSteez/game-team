@@ -1,16 +1,16 @@
 # Playing together, the same in every game
 
-The launcher gives each game one **Play together** page. Each game keeps its own colours and typeface, but the words, their order and the codes are the same everywhere. **No player ever sees or types an address, a port or a password.** This page is for whoever builds the game's side.
+The launcher gives each game one **Multiplayer** page: the servers, **Host a private game** and **Join a friend**, in this order. What a game can't do yet isn't offered. Each game keeps its own colours and typeface, but the words, their order and the codes are the same everywhere. **No player ever sees or types an address, a port or a password.** This page is for whoever builds the game's side.
 
 ## Two ways
 | | **The dedicated server** | **A private game** |
 |---|---|---|
-| On the button | **Join** and its name, like "Join Long Pond" | **Host a private game**, **Join a friend** |
+| On the page | A line in the list: name, Official or Test, version, status, players, ping, and **Join** | **Host a private game**, **Join a friend** |
 | Where it runs | On a server, day and night | On one player's own PC, only while they play |
 | What lets you in | A code of your own from the owner. Typed once, in the launcher | An invite code that ends when the host closes the game. The host copies it, the friend pastes it |
 | Who can end it | The owner, for one person at a time | The host |
 
-A game says in its `launcher.json` what it really has: `"multiplayer": {"server": true, "host": true, "invite": true, "most": 8, "reach": ["home", "tailscale", "internet"]}`. A solo game leaves it out, and its page says that it has no multiplayer yet. **Never switch one on before it was played with two PCs.**
+A game says in its `launcher.json` what it really has: `"multiplayer": {"server": true, "host": true, "invite": true, "most": 8, "reach": ["home", "tailscale", "internet"]}`. A solo game leaves it out, and its page says so. **Never switch one on before it was played with two PCs.**
 
 ## The words for how a server stands
 | Dot | Word | When |
@@ -27,7 +27,8 @@ A game says in its `launcher.json` what it really has: `"multiplayer": {"server"
 
 ## From the launcher into the game
 1. The launcher keeps `servers\<game>.txt` in its own folder in `%LOCALAPPDATA%` up to date: `name`, `address`, `asking`, `code`, `you`. The game shows the name and never the rest.
-2. **Join** starts the game with `-JoinServer -Launcher={who}`. `{who}` is a number the launcher made up for itself, 32 hex digits. The game shows it to the dedicated server and never to another player's PC. It goes straight in, without a title and without a second question.
+2. **Join** starts the game with `-JoinServer -Launcher={who}`. `{who}` is a number the launcher made up for itself, 32 hex digits. The game shows it to the dedicated server and never to another player's PC. It goes straight in, without a title, without a list of servers of its own and without a second question.
+   **A Test server** is another world. The launcher then adds `-LauncherServer="<file>"` with a file of its own, to Join and to Play. The game reads that one instead, and never falls back to the Official server.
 3. **Join a friend:** the launcher writes `servers\<game>-invite.txt` with one line, `code = ACC-WDM-XBW-CY8-2C3-GMW-GV4`, and starts the game with `-JoinInvite`. Other programs can read a command line, so the code never stands there. **The game reads the file, deletes it, then joins.** One older than two minutes is deleted and not used.
 4. **Host a private game:** the launcher starts the game with `-HostPrivate`, and the game opens that page. The game makes the code, because only the game knows its door.
 5. `launcher.py` looks into each Unreal version for these words and offers only what that version knows.
@@ -94,6 +95,19 @@ out <32 hex> <name>          the number of a launcher that was taken out, whatev
 ```
 - **Close** when `Saved/close.txt` appears: tell the players, save, delete the file, end. The file says `update` when a new version is coming.
 - **Write its diary** to `Saved/Logs/server.txt`, without codes, keys or addresses.
+
+## Official and Test servers
+Each is a folder of its own with its own `keeper.py`, ports, saves, backups, log and code. Both can run on one machine, and so can the servers of other games.
+
+| | Official | Test |
+|---|---|---|
+| Folder | `launcher.py keeper` | `launcher.py keeper --test` |
+| Takes | the version players have, once nobody plays | your newest Test version, within seconds, also with people on it |
+| Its program comes with | `launcher.py official <game> --server <server>` | `launcher.py test <game> --server <server>` |
+| Who hears of it | everybody with the game | only your own launchers |
+| In `launcher.json` | `server` with `port` and `asking` | `server.test` with two other ports |
+
+Deleting a save in the launcher only ever touches that PC. It can't reach a server's world.
 
 ## Before saying it works
 Two PCs, two launchers, the real build. Tick each one off, or write down which weren't tried:

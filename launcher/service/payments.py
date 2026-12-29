@@ -31,6 +31,7 @@ class Stripe:
     def __init__(self, key, signing, back, api="https://api.stripe.com/v1/checkout/sessions"):
         self.key, self.signing, self.back, self.api = key, signing, back, api
         self.practice = key.startswith("rk_test_")
+        self.live = key.startswith("rk_live_")  # everything they send says which of the two it is, and it has to be this one
 
     def event(self, env):
         """A notification, once its signature is right. Even then it only says where to look."""
@@ -42,7 +43,9 @@ class Stripe:
         require(re.fullmatch(r"\d{1,12}", stamp) and abs(time.time() - int(stamp)) <= 300)
         right = hmac.new(self.signing.encode(), stamp.encode() + b"." + data, "sha256").hexdigest()
         require(any(name == "v1" and hmac.compare_digest(right.encode(), value.encode()) for name, _, value in parts))
-        return json.loads(data)
+        event = json.loads(data)
+        require(event["livemode"] is self.live)
+        return event
 
     def ask(self, path, form=None, once=None):
         headers = {"Authorization": "Bearer " + self.key}
@@ -86,7 +89,7 @@ class Practice(Stripe):
         found = next((one for one in self.sessions.values() if one["client_reference_id"] == order["id"]), None)
         if not found:
             name = "cs_practice_" + secrets.token_hex(8)
-            found = self.sessions[name] = dict(id=name, status="open", payment_status="unpaid", mode="payment", amount_total=amount, currency=currency,
+            found = self.sessions[name] = dict(id=name, status="open", livemode=self.live, payment_status="unpaid", mode="payment", amount_total=amount, currency=currency,
                                                client_reference_id=order["id"], metadata={"game": order["game"]}, url="https://checkout.invalid/" + name)
         if self.lose_answer:
             self.lose_answer = False
@@ -99,7 +102,7 @@ class Practice(Stripe):
 
     def pay(self, session, **changes):
         one = self.sessions[session]
-        charge = dict(id="ch_" + secrets.token_hex(8), amount=one["amount_total"], currency=one["currency"], paid=True, amount_refunded=0, disputed=False)
+        charge = dict(id="ch_" + secrets.token_hex(8), amount=one["amount_total"], currency=one["currency"], livemode=self.live, paid=True, captured=True, amount_captured=one["amount_total"], amount_refunded=0, disputed=False)
         one.update(status="complete", payment_status="paid", payment_intent={"latest_charge": charge}, **changes)
         return self.note("checkout.session.completed", one)
 
@@ -121,5 +124,5 @@ class Practice(Stripe):
 
     def note(self, what, about, when=None, signing=None):
         """(body, signature) of a notification, as the provider would send it."""
-        body, stamp = json.dumps({"type": what, "data": {"object": about}}).encode(), str(int(time.time() if when is None else when))
+        body, stamp = json.dumps({"type": what, "livemode": self.live, "data": {"object": about}}).encode(), str(int(time.time() if when is None else when))
         return body, f"t={stamp},v1=" + hmac.new((signing or self.signing).encode(), stamp.encode() + b"." + body, "sha256").hexdigest()

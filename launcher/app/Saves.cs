@@ -5,11 +5,16 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-/// What somebody has saved, so Play can go straight into it. It reads the first lines of each save and never writes one.
+/// What somebody has saved, so Play can go straight into it. One row for each: every slot of the same save stands behind it, its autosaves too.
 /// For games whose saves are JSON with "format", "savedAt", "title" and "home" near the top, one tab in, and that have "open" in the list of games.
 static class Saves
 {
-    internal sealed class Spot { internal string Home = "", Slot = "", Title = "", Picture = ""; internal DateTime Saved; }
+    internal sealed class Spot
+    {
+        internal string Home = "", Slot = "", Title = "", Picture = "";
+        internal DateTime Saved;
+        internal FileInfo[] Files;
+    }
 
     static readonly Regex Head = new Regex(@"^\t""(format|savedAt|title|home)"": (?:""((?:[^""\\]|\\.)*)""|(\d+))", RegexOptions.Multiline);
 
@@ -21,8 +26,9 @@ static class Saves
         if (!Directory.Exists(folder)) return all;
         foreach (string file in Directory.GetFiles(folder, "*.json"))
         {
+            if (!string.Equals(Path.GetExtension(file), ".json", StringComparison.OrdinalIgnoreCase)) continue;
             string slot = Path.GetFileNameWithoutExtension(file), words;
-            if (slot.Contains("\"") || Regex.IsMatch(slot, @".-kept-\d+\z")) continue; // the game's own copies
+            if (slot == "" || slot.StartsWith("auto-before-", StringComparison.Ordinal) || slot.Contains("\"") || Regex.IsMatch(slot, @".-kept-\d+\z")) continue; // the game's own copies
             try
             {
                 using (var open = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
@@ -46,7 +52,52 @@ static class Saves
             if (spot.Title == "") spot.Title = spot.Home;
             all.Add(spot);
         }
-        return all.GroupBy(one => one.Home).Select(group => group.OrderByDescending(one => one.Saved).First()).OrderByDescending(one => one.Saved).ToList();
+        return all.GroupBy(one => one.Home, StringComparer.OrdinalIgnoreCase).Select(group =>
+        {
+            var newest = group.OrderByDescending(one => one.Saved).First();
+            newest.Files = group.SelectMany(one =>
+            {
+                string path = Path.Combine(folder, one.Slot + ".json");
+                return new[] { path, path + ".old", path + ".new", one.Picture };
+            }).Select(path => new FileInfo(path)).Where(file => file.Exists)
+              .OrderBy(file => file.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            return newest;
+        }).OrderByDescending(one => one.Saved).ToList();
+    }
+
+    // Paths only come from the directory listing, never from the title or home inside JSON.
+    internal static string Archive(string saves, Spot chosen)
+    {
+        string saved = Path.Combine(saves, "Saved"), folder = Path.Combine(saved, "SaveGames");
+        string deleted = Path.Combine(saved, "Deleted saves");
+        foreach (string path in new[] { saves, saved, folder, deleted })
+            if (Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Cannot move saves through a linked folder.");
+        var current = In(saves).FirstOrDefault(one => one.Home == chosen.Home);
+        if (current == null || current.Slot != chosen.Slot || current.Saved != chosen.Saved ||
+            current.Files.Length == 0 || current.Files.Length != chosen.Files.Length ||
+            current.Files.Where((file, i) => file.FullName != chosen.Files[i].FullName ||
+                file.LastWriteTimeUtc != chosen.Files[i].LastWriteTimeUtc || file.Length != chosen.Files[i].Length ||
+                (file.Attributes & FileAttributes.ReparsePoint) != 0).Any())
+            throw new IOException("The saves changed. Open the list again.");
+        string destination = Path.Combine(deleted, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(destination);
+        var moved = new Stack<FileInfo>();
+        try
+        {
+            foreach (var file in current.Files)
+            {
+                File.Move(file.FullName, Path.Combine(destination, file.Name));
+                moved.Push(file);
+            }
+        }
+        catch
+        {
+            foreach (var file in moved)
+                File.Move(Path.Combine(destination, file.Name), file.FullName);
+            throw;
+        }
+        return destination;
     }
 
     /// "today at 6:34 PM"

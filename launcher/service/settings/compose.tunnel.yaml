@@ -1,0 +1,20 @@
+# The other way, when your router can't open a door: a Cloudflare Tunnel. No port is open anywhere
+# It carries keys, purchases and the start check. Big downloads aren't what a free tunnel is for, see README.md
+name: game-library-tunnel
+services:
+  library:
+    extends: {file: compose.yaml, service: library}
+  connector:
+    image: cloudflare/cloudflared:2026.12.2
+    command: [tunnel, --no-autoupdate, --config, /etc/cloudflared/config.yml, run, "${LIBRARY_TUNNEL_ID:?The tunnel's own number}"]
+    volumes:
+      - "${LIBRARY_TUNNEL_CONFIG:?The full path of your copy of tunnel.example.yml}:/etc/cloudflared/config.yml:ro"
+    secrets: [tunnel_credentials]
+    depends_on: [library]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+secrets:
+  tunnel_credentials:
+    file: "${LIBRARY_TUNNEL_CREDENTIALS:?The full path of this one tunnel's file}"

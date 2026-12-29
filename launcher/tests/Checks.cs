@@ -175,6 +175,21 @@ static class Checks
 
             }
             if (part("mends")) {
+            string picker = Path.Combine(root, "save-picker"), folder = Path.Combine(picker, @"Saved\SaveGames");
+            Directory.CreateDirectory(folder);
+            string orchard = "{\n\t\"format\": 1,\n\t\"home\": \"orchard\",\n\t\"title\": \"Orchard\"\n}";
+            foreach (string slot in new[] { "orchard", "auto-1", "auto-before-f10", "orchard-kept-1", "other" }) File.WriteAllText(Path.Combine(folder, slot + ".json"), orchard);
+            File.WriteAllText(Path.Combine(folder, "auto-1.jpg"), "image"); File.WriteAllText(Path.Combine(folder, "orchard.json.old"), orchard);
+            var selected = global::Saves.In(picker).Single(c => c.Home == "orchard");
+            string heldSave = Path.Combine(folder, "orchard.json.new"); File.WriteAllText(heldSave, orchard);
+            Is("a changed save requires a new confirmation", Fails(() => global::Saves.Archive(picker, selected)) != null);
+            selected = global::Saves.In(picker).Single(c => c.Home == "orchard");
+            using (File.Open(heldSave, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Is("a locked file rolls back the move", Fails(() => global::Saves.Archive(picker, selected)) != null && selected.Files.All(f => File.Exists(f.FullName)));
+            string archive = global::Saves.Archive(picker, selected);
+            Is("only the selected save, its autosaves, picture and sidecars moved into recovery", Directory.GetFiles(archive).Length == 5 && Directory.GetFiles(folder).Length == 3 &&
+                selected.Files.All(f => File.Exists(Path.Combine(archive, f.Name))) && global::Saves.In(picker).Single().Home == "other");
+
             // a file that is open, damaged, longer, or gone
             game.Get(two);
             using (var held = new FileStream(Path.Combine(game.Folder, @"Game\big.pak"), FileMode.Open, FileAccess.Read, FileShare.Read)) { string held1 = Fails(() => game.Get(one)); Is("a file is held open: " + held1, held1 != null && Same(second, game.Folder)); }
@@ -209,6 +224,14 @@ static class Checks
             test.sha256 = Pieces.Digest(Path.Combine(web, @"two\files.txt"));
             var tested = new Install("game-test", Path.Combine(root, "test saves")); sent = 0; tested.Get(test);
             Is("it comes from there and not from the internet", sent == 0 && Same(second, tested.Folder) && Same(second, game.Folder));
+
+            // the list named another folder for its saves meanwhile: the program itself has to hear of that one
+            string say = Path.Combine(tested.Folder, "say.exe"), heard = Path.Combine(tested.Folder, "heard.txt"), fresh0 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Launcher-check");
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), say);
+            using (var ran = tested.Start(new Library.Entry { id = "game", Tests = true, saves = "Launcher-check", exe = "say.exe", play = "/c echo {saves}>heard.txt" }, Install.Way.Play)) ran.WaitForExit(10000);
+            string told0 = File.ReadAllText(heard).Trim();
+            Is("the game gets the save folder the list names now: " + told0, told0 == fresh0.Replace('\\', '/') && !tested.Follow(new Library.Entry { id = "game", Tests = true, saves = "Launcher-check" }));
+            File.Delete(say); File.Delete(heard); Directory.Delete(fresh0);
 
             // names that would leave the folder
             foreach (string name in new[] { "../out.txt", "a/../../out.txt", "/out.txt", "C:/out.txt", "a\\b", "a//b", "a/.", "", "aux /x " })
@@ -304,9 +327,10 @@ static class Checks
 
             // what the games are told
             var town = new Library.Entry { id = "river-town", play = "-UserDir=\"{saves}/\"", join = "-UserDir=\"{saves}/\" -JoinServer -Who={who}", open = " -Open=\"{slot}\"", server = new Library.Server { name = "Long Pond", address = "x:1", asking = "x:2" } };
-            Is("a server hears who comes, and only then", Install.How(town, Install.Way.Join, "", @"C:\a b", "abc") == "-UserDir=\"C:/a b/\" -JoinServer -Who=abc" && Install.How(town, Install.Way.Play, "one", @"C:\a b", "abc") == "-UserDir=\"C:/a b/\" -Open=\"one\"");
+            string kept = town.Saves.Replace('\\', '/');
+            Is("a server hears who comes, and only then", Install.How(town, Install.Way.Join, "", "abc") == "-UserDir=\"" + kept + "/\" -JoinServer -Who=abc" && Install.How(town, Install.Way.Play, "one", "abc") == "-UserDir=\"" + kept + "/\" -Open=\"one\"");
             town.host = "-UserDir=\"{saves}/\" -HostPrivate"; bool half = town.Private; town.invite = "-UserDir=\"{saves}/\" -JoinInvite -Who={who}";
-            Is("a private game, hosted or joined", !half && town.Private && Install.How(town, Install.Way.Host, "", @"C:\a b", "abc") == "-UserDir=\"C:/a b/\" -HostPrivate" && Install.How(town, Install.Way.Invite, "", @"C:\a b", "abc") == "-UserDir=\"C:/a b/\" -JoinInvite -Who=abc");
+            Is("a private game, hosted or joined", !half && town.Private && Install.How(town, Install.Way.Host, "", "abc") == "-UserDir=\"" + kept + "/\" -HostPrivate" && Install.How(town, Install.Way.Invite, "", "abc") == "-UserDir=\"" + kept + "/\" -JoinInvite -Who=abc");
             string slip = Path.Combine(Library.Root, @"servers\river-town-invite.txt"); Invite.Hand("river-town", " accwdm xbwcy8 2c3gmw gv4 "); string onIt = File.ReadAllText(slip); Invite.Forget("river-town"); Invite.Forget("river-town");
             Is("the invite goes in a file, as TOGETHER.md says, and is gone afterwards", onIt == "code = ACC-WDM-XBW-CY8-2C3-GMW-GV4\r\n" && !File.Exists(slip));
             var list = new Library(); list.games.Add(town); mine.Tell(list); string told1 = File.ReadAllText(Path.Combine(Library.Root, @"servers\river-town.txt"));
@@ -332,7 +356,7 @@ static class Checks
 
             // what a new game needs from the list, and nothing else
             var fresh1 = Library.Read("{\"format\":1,\"games\":[{\"id\":\"new-game\",\"name\":\"New Game\",\"letter\":\"N\",\"price\":{\"amount\":500,\"currency\":\"usd\"},\"picture\":\"{home}/pictures/new-game-1.jpg\"}]}").games.Single();
-            Is("a game this launcher never heard of brings all it needs: " + fresh1.price.Words, fresh1.price.Words == "$5 USD" && new Library.Cost { amount = 1250, currency = "eur" }.Words == "12.50 EUR" && fresh1.letter == "N" && fresh1.pipe == "" && !fresh1.Private && !fresh1.Offered);
+            Is("a game this launcher never heard of brings all it needs: " + fresh1.price.Words, fresh1.price.Words == "$5 USD" && new Library.Cost { amount = 1250, currency = "eur" }.Words == "12.50 EUR" && new Library.Cost { amount = 500, currency = "jpy" }.Words == "500 JPY" && new Library.Cost { amount = 50000, currency = "isk" }.Words == "500 ISK" && fresh1.letter == "N" && fresh1.pipe == "" && !fresh1.Private && !fresh1.Offered);
             Is("the names come from the owner's file", Brand.Name != "" && Brand.Header("Owner") == "X-" + Brand.Word + "-Owner" && Brand.Ticket == Brand.Word.ToUpperInvariant() + "_LAUNCH");
 
             // the owner's page: who somebody is on all of their PCs, and what they may do

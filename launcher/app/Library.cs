@@ -18,7 +18,9 @@ sealed class Library
 
     internal sealed class Note { public string build = "", number = "", date = ""; public List<string[]> lines = new List<string[]>(); }
     internal sealed class Server { public string name = "", address = "", asking = ""; }
-    internal sealed class Cost { public int amount; public string currency = "usd"; internal string Words { get { return (currency == "usd" ? "$" : "") + (amount % 100 == 0 ? (amount / 100).ToString() : (amount / 100m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)) + " " + currency.ToUpperInvariant(); } } }
+    /// These have no cents: 500 is 500 JPY. The same ones as WHOLE in definition.py.
+    static readonly string[] Whole = "bif clp djf gnf jpy kmf krw mga pyg rwf vnd vuv xaf xof xpf".Split(' ');
+    internal sealed class Cost { public int amount; public string currency = "usd"; internal string Words { get { return Array.IndexOf(Whole, currency) >= 0 ? amount + " " + currency.ToUpperInvariant() : (currency == "usd" ? "$" : "") + (amount % 100 == 0 ? (amount / 100).ToString() : (amount / 100m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)) + " " + currency.ToUpperInvariant(); } } }
     internal sealed class Entry
     {
         public string id = "", name = "", line = "", about = "", accent = "#8C6CF5", face = "Segoe UI";
@@ -27,14 +29,16 @@ sealed class Library
         public string host = "", invite = ""; // how it starts to host a private game, and to join one whose code lies in servers\<game>-invite.txt. Both empty: it has none yet
         public string letter = "", pipe = ""; // the letter of its private codes. Pipe: the launcher makes the code and hands the key over this way, see Session.cs
         public Cost price;
-        public string picture = ""; // for a game that is newer than this launcher
+        public string picture = "", logo = ""; // for a game that is newer than this launcher. Logo: the small mark in the list on the left
         public string saves = "", before = ""; // folders beside this PC's other programs. Saves: for a test version, which keeps the ones it always had, and for a game that can't be told where to put them. Before: where an older launcher kept them
         public List<string> parts = new List<string>(); // what the game itself puts into that folder: names, or endings like "*.json". Unreal's own "Saved" needs no mention
         public long size, download;
+        public int accessMask = 15;
         public Server server;
         public List<Note> notes = new List<Note>();
         public List<string> story = new List<string>(); // a few paragraphs for somebody who doesn't know the game yet. Nothing about how anything turns out
-        internal bool Tests, Preview, Granted; // Granted is in memory only, from the private library
+        internal bool Shared; // a Test version from an older launcher.py that would write into the saves of Official. It doesn't start before it has a folder of its own
+        internal bool Tests, Preview, Granted, HomeOfficial; // Never read access flags from a public catalog.
         public List<string> has = new List<string>(); // what this version can do already. "codes": its server knows each friend by a code of their own, an older one only the code for everybody
         internal bool Codes { get { return has != null && has.Contains("codes"); } }
         internal bool Private { get { return !string.IsNullOrWhiteSpace(host) && !string.IsNullOrWhiteSpace(invite); } }
@@ -85,11 +89,15 @@ sealed class Library
     {
         get
         {
+#if LAUNCHER_PLAYER
+            return "";
+#else
             string note = Environment.GetEnvironmentVariable("LAUNCHER_SHARE") ?? "";
             if (note != "") return note;
             try { return Path.Combine(File.ReadAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".game-builds")).Trim(), Brand.Word); }
             catch (IOException) { return ""; }
             catch (UnauthorizedAccessException) { return ""; }
+#endif
         }
     }
 
@@ -100,7 +108,7 @@ sealed class Library
         foreach (Entry one in made.games)
             if (!one.id.All(letter => letter == '-' || (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9')) || one.id == "" || !one.build.All(letter => letter == '-' || letter == '.' || char.IsLetterOrDigit(letter)) || (one.exe != "" && !Manifest.Safe(one.exe)))
                 throw new InvalidDataException("The list of games can't be read");
-            else { one.story = one.story ?? new List<string>(); one.notes = one.notes ?? new List<Note>(); one.parts = one.parts ?? new List<string>(); }
+            else { one.story = one.story ?? new List<string>(); one.notes = one.notes ?? new List<Note>(); one.parts = one.parts ?? new List<string>(); one.logo = one.logo ?? ""; }
         made.look = made.look ?? new Style();
         return made;
     }
@@ -131,12 +139,56 @@ sealed class Library
     }
 
     /// What only the owner has, next to the test versions: the key to who may play and who played, the code everybody shared, and their own.
-    internal sealed class Keys { public string key = "", code = "", me = ""; }
+    internal sealed class Keys
+    {
+        public string key = "", code = "", me = "", privateLibrary = "", libraryPin = "", libraryKey = "";
+        public Dictionary<string, TestServer> testServers = new Dictionary<string, TestServer>(); // launcher.py server --test puts them here. Never on the public list
+        internal Library originals;
+        /// The dedicated server of a game's Test version, for the owner alone. It is another world than the Official one, with a code of its own. None: null
+        internal TestServer Tester(string game)
+        {
+            TestServer one;
+            if (testServers == null || !testServers.TryGetValue(game, out one) || one == null) return null;
+            return new[] { one.address, one.asking }.All(s => System.Text.RegularExpressions.Regex.IsMatch(s ?? "", @"\A[a-zA-Z0-9.-]+:[0-9]{1,5}\z")) &&
+                System.Text.RegularExpressions.Regex.IsMatch(one.code ?? "", @"\A[a-z0-9-]{14,80}\z") && one.code != code && one.code != me ? one : null;
+        }
+    }
+    internal sealed class TestServer { public string name = "", address = "", asking = "", code = ""; internal Server Server { get { return new Server { name = name, address = address, asking = asking }; } } }
     internal static Keys Owner()
     {
-        try { return Share == "" ? null : Json.Deserialize<Keys>(File.ReadAllText(Path.Combine(Share, "owner.json"))); }
+#if LAUNCHER_OWNER
+        return ReadOwner(Share);
+#else
+        return null;
+#endif
+    }
+
+#if LAUNCHER_OWNER
+    internal static Keys ReadOwner(string folder)
+    {
+        try
+        {
+            var keys = folder == "" ? null : Json.Deserialize<Keys>(File.ReadAllText(Path.Combine(folder, "owner.json")));
+            if (keys != null && !string.IsNullOrWhiteSpace(keys.key))
+            {
+                try
+                {
+                    var originals = Read(File.ReadAllText(Path.Combine(folder, "owner-official", "index.json")));
+                    originals.games.RemoveAll(g => !System.Text.RegularExpressions.Regex.IsMatch(g.build ?? "", @"\A\d{8}-\d{6}-[a-f0-9]{7,40}\z") ||
+                        g.files != "{home}/owner-official/" + g.id + "/" + g.build + "/files.txt" ||
+                        !File.Exists(Path.Combine(folder, "owner-official", g.id, g.build, "files.txt")));
+                    foreach (var g in originals.games) g.HomeOfficial = true;
+                    keys.originals = originals;
+                }
+                catch (Exception) { } // An absent archive must not disable management or Test.
+            }
+            return keys != null && !string.IsNullOrWhiteSpace(keys.key) ? keys : null;
+        }
+        catch (ArgumentException) { return null; }
+        catch (InvalidOperationException) { return null; }
         catch (Exception) { return null; }
     }
+#endif
 
     internal static DateTime HomeStamp()
     {
@@ -230,7 +282,7 @@ sealed class Settings
         string folder = Path.Combine(Library.Root, "servers");
         foreach (Library.Entry game in all.games)
         {
-            string file = Path.Combine(folder, game.id + ".txt");
+            string file = Path.Combine(folder, game.Place + ".txt");
             if (game.server == null || game.server.address == "") { if (File.Exists(file)) File.Delete(file); continue; }
             var words = new StringBuilder("# Written by " + Brand.Name + ". The game shows this server on its title.\r\n");
             words.AppendFormat("name = {0}\r\naddress = {1}\r\nasking = {2}\r\n", game.server.name, game.server.address, game.server.asking);
@@ -281,34 +333,16 @@ static class Net
     internal static async Task<bool> Send(string address, string json) { int status = (await Post(address, json).ConfigureAwait(false)).Status; return status >= 200 && status < 300; }
 
     internal sealed class Reply { internal int Status; internal string Text = ""; }
-    /// With the owner's key where only they may ask.
-    internal static async Task<Reply> Post(string address, string json, string key = "")
+    internal static async Task<Reply> Post(string address, string json)
     {
         using (var ask = new HttpRequestMessage(HttpMethod.Post, address) { Content = new StringContent(json, Encoding.UTF8, "application/json") })
-        {
-            if (key != "") ask.Headers.Add(Brand.Header("Owner"), key);
-            using (HttpResponseMessage answer = await web.SendAsync(ask).ConfigureAwait(false)) return new Reply { Status = (int)answer.StatusCode, Text = await answer.Content.ReadAsStringAsync().ConfigureAwait(false) };
-        }
-    }
-
-    /// For the owner's list: with the key, and with a DELETE where something shall go.
-    internal static async Task<string> Asked(string address, string key, bool delete = false)
-    {
-        using (var ask = new HttpRequestMessage(delete ? HttpMethod.Delete : HttpMethod.Get, address))
-        {
-            ask.Headers.Add(Brand.Header("Owner"), key);
-            using (HttpResponseMessage answer = await web.SendAsync(ask).ConfigureAwait(false))
-            {
-                answer.EnsureSuccessStatusCode();
-                return await answer.Content.ReadAsStringAsync().ConfigureAwait(false);
-            }
-        }
+        using (HttpResponseMessage answer = await web.SendAsync(ask).ConfigureAwait(false)) return new Reply { Status = (int)answer.StatusCode, Text = await answer.Content.ReadAsStringAsync().ConfigureAwait(false) };
     }
 
     /// A part of a file on the internet: "count" bytes from "from" on. Tells after each bit how many are there, so nothing that has arrived is lost.
     internal static void Part(string address, long from, int count, Action<byte[], int> came, Func<bool> stop, Library.Entry grant = null, Library.Keys owner = null)
     {
-        if (grant != null) address = GameAccess.FileUrl(grant, address);
+        if (grant != null) address = GameAccess.FileUrl(grant, address, owner);
         string home = Home(address);
         if (home != null)
         {
@@ -328,6 +362,7 @@ static class Net
         if (grant != null)
         {
             ask.AllowAutoRedirect = false;
+            GameAccess.Secure(ask, owner);
             GameAccess.Identify((key, value) => ask.Headers.Add(key, value), owner);
         }
         ask.UserAgent = Brand.Word + "Launcher/1";

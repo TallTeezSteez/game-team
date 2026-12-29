@@ -33,7 +33,8 @@ sealed partial class Launcher
         internal double Checked = -1;     // how far looking through the files is
         internal Process Running;
         internal bool Starting;           // somebody pressed the button, and the game isn't there yet
-        internal bool Busy { get { return Starting || Running != null; } }
+        internal bool CheckingUpdate;
+        internal bool Busy { get { return Starting || CheckingUpdate || Running != null; } }
         internal Round Round;             // how long it is being played
         internal bool Joined;             // it was started to go to the friends' server
         internal Server.State Server = new Server.State();
@@ -102,11 +103,14 @@ sealed partial class Launcher
 
     internal static string Fetched(Library.Entry game) { byte[] name = System.Text.Encoding.UTF8.GetBytes(game.picture); return System.IO.Path.Combine(Library.Root, "Pictures", game.id + "-" + Pieces.Digest(name, 0, name.Length).Substring(0, 12) + ".jpg"); }
 
+    /// The small mark in the list on the left. Without one it is the first letter of the name in the game's color.
+    static Library.Entry Emblem(Library.Entry game) { return new Library.Entry { id = game.id + "-logo", picture = game.logo ?? "" }; }
+
     /// A new game brings its picture along, so nobody needs a new launcher for it.
     static async Task<bool> Fetch(Library from)
     {
         bool any = false;
-        foreach (Library.Entry game in from == null ? new List<Library.Entry>() : from.games.Concat(new[] { Scene(from.look) }))
+        foreach (Library.Entry game in from == null ? new List<Library.Entry>() : from.games.Concat(from.games.Select(Emblem)).Concat(new[] { Scene(from.look) }))
         {
             if (string.IsNullOrEmpty(game.picture) || Inside(game.id + ".jpg") != null || File.Exists(Fetched(game))) continue;
             try
@@ -137,13 +141,15 @@ sealed partial class Launcher
         Find<Button>("Play").Click += (s, e) => Main();
         Find<Button>("Together").Click += (s, e) => Private();
         Find<Button>("Into").Click += (s, e) => Choose();
+        Find<FrameworkElement>("SaveOutside").MouseLeftButtonDown += (s, e) => Shut();
         Find<Button>("News").Click += (s, e) => News();
         Find<Button>("Story").Click += (s, e) => Story();
+        Find<Button>("About").Click += (s, e) => About();
         Find<Button>("Feedback").Click += (s, e) => Feedback();
         Find<Button>("Settings").Click += (s, e) => Options();
         Find<Button>("Coffee").Click += (s, e) => { if (library.Thanks) Process.Start(library.donate); };
         Find<FrameworkElement>("PageOut").MouseLeftButtonDown += (s, e) => Shut();
-        Find<Button>("Manage").Click += (s, e) => Manage(now == null ? "" : now.Entry.id);
+        Find<Button>("Manage").Click += (s, e) => OwnerAccess(now.Entry.id);
         window.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && page != "") { Shut(); e.Handled = true; } };
         window.Closing += (s, e) =>
         {
@@ -195,9 +201,23 @@ sealed partial class Launcher
         var known = new List<Shelf>();
         foreach (Library.Entry entry in fresh.games.Concat(home == null ? new List<Library.Entry>() : home.games))
         {
+            if (entry.Tests && !entry.Preview) // the Test version never meets the Official server. It has one of its own, or none
+            {
+                Library.TestServer its = owner == null ? null : owner.Tester(entry.id);
+                entry.server = its == null ? null : its.Server;
+                Library.Entry beside = fresh.games.FirstOrDefault(one => one.id == entry.id);
+                if (beside != null && string.Equals(beside.Saves, entry.Saves, StringComparison.OrdinalIgnoreCase)) { entry.Shared = true; entry.saves = ""; }
+            }
             Shelf shelf = every.FirstOrDefault(one => one.Entry.Place == entry.Place);
             if (shelf == null) every.Add(shelf = new Shelf { Install = new Install(entry) });
             if (shelf.Entry != null && shelf.Entry.build != entry.build) shelf.Trouble = "";
+            if (shelf.Entry != null && shelf.Entry.Dedicated && (!entry.Dedicated || entry.server.asking != shelf.Entry.server.asking))
+            {
+                shelf.Server = new Server.State();
+                shelf.Asked = shelf.Opened = DateTime.MinValue;
+                shelf.Had = "";
+            }
+            if (shelf.Running == null && !shelf.Working && shelf.Install.Follow(entry)) shelf.Forget();
             shelf.Entry = entry;
             shelf.Other = null;
             if (entry.exe != "") Install.Programs[entry.Place] = entry.exe;
@@ -221,22 +241,19 @@ sealed partial class Launcher
         foreach (Library.Entry entry in shelves.Select(one => one.Entry))
         {
             Shelf shelf = shelves.First(one => one.Entry == entry);
-            var thumb = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(10), Background = Picture(entry, 160) == null ? (Brush)new SolidColorBrush((Color)ColorConverter.ConvertFromString(entry.accent)) : new ImageBrush(Picture(entry, 160)) { Stretch = Stretch.UniformToFill } };
-            var name = new TextBlock { Text = entry.name, FontSize = 16.5 };
-            var state = new TextBlock { FontSize = 13, Foreground = (Brush)window.Resources["Soft"], TextTrimming = TextTrimming.CharacterEllipsis };
-            var both = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            both.Children.Add(name);
-            both.Children.Add(state);
-            Shelf mine = shelf;
-            var bin = new Button { Style = (Style)window.Resources["Bin"], ToolTip = "Uninstall " + entry.name, Focusable = true };
-            System.Windows.Automation.AutomationProperties.SetName(bin, "Uninstall " + entry.name);
-            bin.Click += (s, e) => { Pick(mine); Uninstall(); e.Handled = true; };
-            DockPanel.SetDock(bin, Dock.Right);
+            ImageSource mark = Picture(Emblem(entry), 96) ?? (shelf.Other == null ? null : Picture(Emblem(shelf.Other.Entry), 96));
             var row = new DockPanel();
-            row.Children.Add(bin);
-            row.Children.Add(thumb);
-            row.Children.Add(both);
-            var pick = new RadioButton { Style = (Style)window.Resources["Game"], Content = row, Tag = state, GroupName = "games", HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var logo = new Grid { Width = 34, Height = 34, Margin = new Thickness(0, 0, 14, 0) };
+            if (mark != null) logo.Children.Add(new Image { Source = mark, Stretch = Stretch.Uniform });
+            else logo.Children.Add(new TextBlock { Text = entry.name.Substring(0, Math.Min(1, entry.name.Length)),
+                FontSize = 23, FontWeight = FontWeights.Bold, Foreground = Lamp(entry.accent),
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center });
+            row.Children.Add(logo);
+            row.Children.Add(new TextBlock { Text = entry.name, FontSize = 16, VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis });
+            Shelf mine = shelf;
+            var pick = new RadioButton { Style = (Style)window.Resources["Game"], Height = 56, Content = row,
+                GroupName = "games", HorizontalContentAlignment = HorizontalAlignment.Stretch };
             System.Windows.Automation.AutomationProperties.SetName(pick, entry.name);
             pick.Checked += (s, e) => Choose(mine);
             list.Children.Add(pick);
@@ -254,14 +271,14 @@ sealed partial class Launcher
     /// Before the first game is there. It needs no new launcher: the game shows up by itself.
     void Bare(bool none)
     {
-        foreach (string one in new[] { "Play", "Together", "Beside", "Kinds" }) if (none || one != "Kinds") Find<UIElement>(one).Visibility = none ? Visibility.Collapsed : Visibility.Visible;
+        foreach (string one in new[] { "Play", "Together", "Beside", "About", "Kinds" }) if (none || one != "Kinds") Find<UIElement>(one).Visibility = none ? Visibility.Collapsed : Visibility.Visible;
         if (!none) return;
         now = null;
         Tint(null);
         Find<Image>("Picture").Source = Wall(null);
         Find<UIElement>("Into").Visibility = Visibility.Collapsed;
         Find<TextBlock>("GameName").Text = "No games yet";
-        Find<TextBlock>("GameLine").Text = Library.Share != "" ? "Your first game shows up here by itself, seconds after its first test version." : "They show up here by themselves, as soon as one is out.";
+        Find<TextBlock>("GameLine").Text = Library.Share != "" ? "Your first game shows up here by itself, seconds after its first test version." : Brand.Locked ? "They show up here by themselves, as soon as one is out. Have a code? Open Settings." : "They show up here by themselves, as soon as one is out.";
         Find<TextBlock>("Status").Text = "";
     }
 
@@ -287,7 +304,7 @@ sealed partial class Launcher
         var picture = Find<Image>("Picture");
         var behind = Find<Image>("Behind");
         BitmapImage fresh = Wall(shelf.Entry);
-        Find<UIElement>("Kinds").Visibility = shelf.Other != null ? Visibility.Visible : Visibility.Collapsed;
+        Find<UIElement>("Kinds").Visibility = shelf.Other != null && (owner != null || (shelf.Tests ? shelf : shelf.Other).Entry.Granted) ? Visibility.Visible : Visibility.Collapsed;
         Find<RadioButton>(shelf.Tests ? "Test" : "Official").IsChecked = true;
         if (picture.Source != fresh)
         {
@@ -313,7 +330,22 @@ sealed partial class Launcher
     /// Taken out of this game by the person who makes it, or never let in. It never closes a door to the owner.
     bool Out(Shelf one) { return Brand.Locked ? !one.Entry.Granted && !AtHome(one.Entry) : owner == null && Access.Refused(Mine, one.Entry.id); }
 
-    static string Cost(Library.Entry game) { return game.price == null || game.price.amount == 0 ? "free" : game.price.Words; }
+    /// What Official costs, also while Test is chosen: a Test version may name another price, and nobody buys that one. The server that sells it knows best.
+    internal string Cost(Library.Entry game) { Library.Cost cost = Price(game.id); return cost == null || cost.amount == 0 ? "free" : cost.Words; }
+
+    Library.Cost Price(string game)
+    {
+        Library.Cost cost;
+        if (prices.TryGetValue(game, out cost) && cost != null) return cost;
+        Library.Entry sold = library == null ? null : library.games.FirstOrDefault(one => one.id == game);
+        return sold == null ? null : sold.price;
+    }
+
+    bool TestAvailable(Shelf one)
+    {
+        return owner != null && !one.Tests && Out(one) && one.Other != null && one.Other.Tests &&
+            one.Other.Offered && !Out(one.Other);
+    }
 
     /// The code that opens this game's server for this player. The owner has one that no switch locks out.
     string CodeFor(string game)
@@ -323,7 +355,20 @@ sealed partial class Launcher
         return owner != null ? Access.Pick(Mine, game, codes, owner.me, owner.code) : Access.For(Mine, game, codes, library.Opens);
     }
 
-    void Tell() { try { Mine.Tell(library, CodeFor); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    void Tell()
+    {
+        try
+        {
+            Mine.Tell(library, CodeFor);
+            if (owner != null && tests != null)
+            {
+                // A Test version reads a server file of its own, and there is none when it has no server.
+                Mine.Tell(new Library { games = tests.games.Where(g => g.Tests && !g.Preview).ToList() }, id => owner.Tester(id) == null ? "" : owner.Tester(id).code);
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
 
     async Task AskAccess()
     {
@@ -343,27 +388,16 @@ sealed partial class Launcher
 
     static string Left(double seconds) { return seconds < 60 ? "less than a minute" : seconds < 3600 ? "about " + Math.Round(seconds / 60) + " min" : "about " + (seconds / 3600).ToString("0.0", CultureInfo.InvariantCulture) + " hours"; }
 
-    string Short(Shelf one)
-    {
-        return one.Running != null ? "Playing" : one.Starting ? "Starting" : Out(one) ? "Locked" : one.Leaving ? "Uninstalling" : one.Working && one.Checked >= 0 ? "Checking" : one.Working ? (one.Install.Wanted > 0 ? Percent(one) : "Getting ready") : one.Waits ? "Waiting" : !one.Offered && !one.Ready ? "Coming soon" : !one.Ready ? "Not installed" : one.Trouble != "" ? "Needs a look" : one.Newest || !one.Offered ? "Ready" : "Update waiting";
-    }
-
-    static string Percent(Shelf one) { return Math.Min(99, one.Install.Came * 100 / Math.Max(1, one.Install.Wanted)) + "%"; }
-
     /// Everything on the window says how things stand now.
     internal void Show()
     {
         if (now == null) return;
-        int at = 0;
-        foreach (RadioButton pick in Find<StackPanel>("Games").Children)
-        {
-            string text = Short(shelves[at++]);
-            var state = (TextBlock)pick.Tag;
-            if (state.Text != text) state.Text = text;
-            ((UIElement)((DockPanel)pick.Content).Children[0]).Visibility = shelves[at - 1].There ? Visibility.Visible : Visibility.Collapsed;
-        }
-        string main = now.Running != null ? "Playing" : now.Starting ? "Starting" : now.Leaving ? "Uninstalling" : now.Working && now.Checked >= 0 ? "Checking" : now.Working ? "Pause" : Out(now) ? (forSale.Contains(now.Entry.id) ? "Buy or redeem" : "Game access") : now.Waits ? "Waiting" : !now.Ready ? (now.Offered ? "Install" : "Coming soon") : "Play";
+        string main = now.Running != null ? "Playing" : now.CheckingUpdate ? "Checking…" : now.Starting ? "Starting" : now.Leaving ? "Uninstalling" : now.Working && now.Checked >= 0 ? "Checking" : now.Working ? "Pause" : Out(now) ? (forSale.Contains(now.Entry.id) ? "Buy or redeem" : "Game access") : now.Waits ? "Waiting" : !now.Ready ? (now.Offered ? "Install" : "Coming soon") : "Play";
         var play = Find<Button>("Play");
+        if (Out(now) && !now.Busy && !now.Leaving && !now.Working)
+            main = TestAvailable(now) ? "Switch to Test" : owner != null ? "Manage access" :
+                forSale.Contains(now.Entry.id) ? "Buy Official  ·  " + Cost(now.Entry) : "Game access";
+        if (main == "Play" && (now.Entry.accessMask & 1) == 0) main = "Choose multiplayer";
         if (!main.Equals(play.Content)) play.Content = main;
         play.IsEnabled = !now.Busy && !now.Leaving && !now.Waits && now.Checked < 0 && (now.Ready || now.Offered || Out(now));
 
@@ -372,22 +406,16 @@ sealed partial class Launcher
         if (any)
         {
             Saves.Spot into = Into(now);
-            Find<TextBlock>("IntoName").Text = into == null ? "Play opens the game's menu" : "Play opens " + into.Title;
-            Find<TextBlock>("IntoSaved").Text = into == null ? "" : "saved " + Saves.Ago(into.Saved);
+            Find<TextBlock>("IntoName").Text = into == null ? "Game menu" : into.Title;
+            Find<TextBlock>("IntoSaved").Text = into == null ? "" : Saves.Ago(into.Saved);
         }
 
         var together = Find<Button>("Together");
-        // A game for one player has no such button. The other kind of the same game counts too: its Test version may be the first with it.
-        together.Visibility = new[] { now, now.Other }.Any(one => one != null && (one.Entry.Dedicated || one.Entry.Private)) ? Visibility.Visible : Visibility.Collapsed;
         together.IsEnabled = !now.Busy && !now.Working && !now.Waits && !now.Leaving;
-        Server.Stand stand = !Out(now) && now.Offered && now.Entry.Dedicated ? Stands(now) : null;
-        Find<TextBlock>("JoinState").Text = Out(now) ? "Game access required" : stand != null ? stand.Word :
-            now.Entry.Private && now.Offered ? "Host or join a friend" : "Unavailable in this version";
-        Find<Ellipse>("JoinLight").Fill = Lamp(stand == null ? Server.Grey : stand.Light);
 
         string read;
         Mine.read.TryGetValue(now.Entry.Place, out read);
-        Find<UIElement>("Manage").Visibility = tests != null && owner != null && Site != "" ? Visibility.Visible : Visibility.Collapsed;
+        Find<UIElement>("Manage").Visibility = owner != null && Site != "" ? Visibility.Visible : Visibility.Collapsed;
         Find<UIElement>("Coffee").Visibility = library.Thanks ? Visibility.Visible : Visibility.Collapsed;
         Find<UIElement>("Feedback").Visibility = Site != "" && (now.Ready || now.Offered) ? Visibility.Visible : Visibility.Collapsed;
         Find<UIElement>("Story").Visibility = Told(now).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -396,8 +424,13 @@ sealed partial class Launcher
 
         string status, speed = "";
         double share = -1;
-        if (now.Leaving) status = "";
-        else if (Out(now) && now.Running == null && !now.Working) status = unavailable ? "Connect to the library to check game access. Your saves stay here." : forSale.Contains(now.Entry.id) ? "Official is " + Cost(now.Entry) + ". You can also redeem an invitation." : "A game invitation is required. Your saves stay here.";
+        if (now.CheckingUpdate) status = "Checking for updates…";
+        else if (now.Leaving) status = "";
+        else if (Out(now) && now.Running == null && !now.Working) status = owner != null ?
+            (TestAvailable(now) ? "No Official release yet. Your private Test build is available." : "No build available. Check the home connection in Manage.") :
+            !Brand.Locked ? "This game isn't open for you just now. Your saves stay here." :
+            unavailable ? "Game downloads, purchases and code redemption are currently unavailable." :
+            forSale.Contains(now.Entry.id) ? "One payment of " + Cost(now.Entry) + " unlocks this game. Have a code? Open Settings." : "Official is not on sale yet. You can redeem a code in Settings.";
         else if (now.Trouble != "") status = now.Trouble;
         else if (now.Working)
         {
@@ -513,8 +546,16 @@ sealed partial class Launcher
         }
         if (!looking && DateTime.UtcNow - look > TimeSpan.FromMinutes(10)) Look();
         if (!looking && owner != null && tests != null && DateTime.UtcNow - homeLook > TimeSpan.FromSeconds(15)) LookHome();
-        Shelf open = now;
-        if (open != null && !Out(open) && open.Entry.Dedicated && open.Entry.server.asking != "" && window.WindowState != WindowState.Minimized && DateTime.UtcNow - open.Asked > TimeSpan.FromSeconds(8)) AskServer(open);
+        Shelf open = ServerShelf(now);
+        if (open != null && !string.IsNullOrEmpty(open.Entry.server.asking) && window.WindowState != WindowState.Minimized && DateTime.UtcNow - open.Asked > TimeSpan.FromSeconds(8)) AskServer(open);
+        if (page == "Multiplayer")
+            foreach (var row in serverListings)
+            {
+                var item = row.Key;
+                if (!item.Entry.Dedicated || !every.Contains(item)) { row.Value(); continue; }
+                if (item != open && !string.IsNullOrEmpty(item.Entry.server.asking) && DateTime.UtcNow - item.Asked > TimeSpan.FromSeconds(8)) AskServer(item);
+                row.Value();
+            }
         Show();
         Watch();
         if (page == NotNow && Stands(now).Word != told) Closed();
@@ -524,7 +565,9 @@ sealed partial class Launcher
     {
         shelf.Asked = DateTime.UtcNow.AddSeconds(5);
         string address = shelf.Entry.server.asking;
-        shelf.Server = await Task.Run(() => Server.Ask(address, shelf.Entry.id));
+        var answer = await Task.Run(() => Server.Ask(address, shelf.Entry.id));
+        if (!shelf.Entry.Dedicated || address != shelf.Entry.server.asking) return;
+        shelf.Server = answer;
         shelf.Asked = DateTime.UtcNow;
         if (shelf.Server.Open) { shelf.Opened = shelf.Asked; shelf.Had = shelf.Server.Version; }
     }
@@ -534,28 +577,39 @@ sealed partial class Launcher
         looking = true;
         try
         {
-            Library home = await Task.Run(() => { try { return Library.AskTests() ?? tests; } catch (Exception) { return tests; } }); // away from home it just isn't there
-            if (home != null && owner != null && Library.Json.Serialize(home) != (tests == null ? "" : Library.Json.Serialize(tests))) Take(library, home);
+            // Resolve home access before waiting for the website on a new owner PC.
+            var keys = await Task.Run(() => Library.Owner());
+            if (keys != null)
+            {
+                bool joined = owner == null;
+                owner = keys;
+                AddHomeOfficial(library);
+                Library home = await Task.Run(() => { try { return Library.AskTests(); } catch (Exception) { return null; } });
+                if (joined || (home != null && Library.Json.Serialize(home) != Library.Json.Serialize(tests)))
+                    Take(library, home ?? (joined ? null : tests));
+            }
             Library fresh;
             try { fresh = await Library.Ask(); }
             catch (Exception) { fresh = Library.Last(Words("index")); }
             offline = false;
             look = DateTime.UtcNow;
-            if (home != null && Library.Share != "")
-            {
-                owner = await Task.Run(() => Library.Owner()) ?? owner;
-                if (owner != null) tests = home;
-            }
             await AskAccess();
             await RefreshLibrary(fresh);
             if (await Fetch(library) | await Fetch(tests)) Take(library, tests);
-            if (every.All(one => !one.Busy) && Environment.GetEnvironmentVariable("LAUNCHER_HOME") == null && await Task.Run(() => Renew(fresh.launcher)))
+#if !LAUNCHER_INVITE
+#if LAUNCHER_OWNER // the owner's own launcher comes from their own folder only. The one on the internet is the players'
+            Library.Own newer = tests == null ? new Library.Own() : tests.launcher;
+#else
+            Library.Own newer = fresh.launcher;
+#endif
+            if (every.All(one => !one.Busy) && Environment.GetEnvironmentVariable("LAUNCHER_HOME") == null && await Task.Run(() => Renew(newer)))
             {
                 foreach (Shelf one in every) one.Install.Stop = true;
                 Process.Start(Self, "-again");
                 window.Close();
                 return;
             }
+#endif
             Post();
         }
         catch (Exception)
@@ -568,13 +622,81 @@ sealed partial class Launcher
 
     // ------------------------------------------------------------------------------------------------ the buttons
 
-    void Main()
+    async void Main()
     {
-        if (now == null) return;
-        if (now.Working) { now.Install.Stop = true; return; }
-        if (Out(now)) { Unlock(); return; }
-        if (!now.Ready || (now.Offered && !now.Newest && now.Trouble == "")) { now.Trouble = ""; Get(now); return; }
-        Start(now, Install.Way.Play);
+        Shelf selected = now;
+        if (selected == null || selected.Busy || selected.Waits || selected.Leaving) return;
+        if (selected.Working) { selected.Install.Stop = true; return; }
+        if (TestAvailable(selected)) { Switch(true); return; }
+        if (Out(selected)) { Unlock(); return; }
+        if (!selected.Ready) { selected.Trouble = ""; Get(selected); return; }
+        if ((selected.Entry.accessMask & 1) == 0) { Private(); return; }
+
+        selected.CheckingUpdate = true;
+        selected.Trouble = "";
+        Show();
+        try
+        {
+            await CheckBeforePlay(selected);
+        }
+        catch (Exception problem) { selected.Trouble = Plain(problem); return; }
+        finally { selected.CheckingUpdate = false; Show(); }
+        if (now != selected || page != "" || hidden || !window.IsVisible || selected.Busy || selected.Working || Out(selected)) return;
+        if (!selected.Newest && selected.Offered) First(selected, () => PlayCurrent(selected));
+        else PlayCurrent(selected);
+    }
+
+    internal async Task CheckBeforePlay(Shelf selected)
+    {
+        if (!Brand.Locked && !selected.Tests)
+        {
+            // Open games play without the internet too. When the list doesn't answer in time, the version that is here starts.
+            Task<Library> asked = Library.Ask();
+            if (await Task.WhenAny(asked, Task.Delay(5000)) != asked || asked.IsFaulted || asked.IsCanceled) return;
+            if (now == selected && page == "") await RefreshLibrary(asked.Result);
+            return;
+        }
+        if (!AtHome(selected.Entry))
+        {
+            // Protected versions come only from the authenticated library, including revocations.
+            if (!await RefreshLibrary(Library.Last(Words("index"))))
+                throw new IOException("Could not check the latest version. Try Play again.");
+            return;
+        }
+
+        // A sleeping home server should not prevent an already installed owner copy from opening.
+        bool test = selected.Tests;
+        var fetch = Task.Run(() =>
+        {
+            try
+            {
+                if (test) return Library.AskTests();
+                var profile = Library.Owner();
+                return profile == null ? null : profile.originals;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        });
+        if (await Task.WhenAny(fetch, Task.Delay(5000)) != fetch) return;
+        Library fresh = await fetch;
+        if (fresh == null || now != selected || page != "" || !AtHome(selected.Entry)) return;
+        var offer = fresh.games.FirstOrDefault(game => game.Place == selected.Entry.Place);
+        if (offer == null || !offer.Offered || !AtHome(offer) || offer.build == selected.Entry.build) return;
+        if (test) Take(library, fresh);
+        else
+        {
+            owner.originals = fresh;
+            AddHomeOfficial(library);
+            Take(library, tests);
+        }
+    }
+
+    void PlayCurrent(Shelf selected)
+    {
+        if (selected != now || selected.Busy || selected.Working || selected.Leaving || !selected.Newest ||
+            !window.IsVisible || hidden || page != "" || Out(selected)) return;
+        if ((selected.Entry.accessMask & 1) == 0) { Private(); return; }
+        Start(selected, Install.Way.Play);
     }
 
     internal async void Get(Shelf shelf)
@@ -629,15 +751,17 @@ sealed partial class Launcher
             if (way == Install.Way.Join)
             {
                 await Task.WhenAny(AskAccess(), Task.Delay(2500)); // who may come in, and with which code, may have changed a minute ago
-                if (Out(shelf) || (Access.Refused(Mine, game.id) && owner == null) || !Known(game.id)) { shelf.Starting = false; Show(); if (shelf == now && page == "") Join(); return; } // that page says why
+                if (Out(shelf) || (Access.Refused(Mine, game.id) && owner == null) || !Known(shelf)) { shelf.Starting = false; Show(); if (shelf == now && page == "") Join(); return; } // that page says why
             }
             Tell();
             Saves.Spot into = way == Install.Way.Play ? Into(shelf) : null;
             shelf.Joined = way == Install.Way.Join;
-            string ticket = AtHome(game) || !Brand.Locked ? null : await GameAccess.Ticket(game, owner);
-            if (shelf.Entry.build != game.build || Out(shelf)) throw new System.IO.IOException("This game changed. Choose it again.");
+            string ticket = AtHome(game) || !Brand.Locked ? null : await GameAccess.Ticket(game, owner, way);
+            if (shelf.Entry.build != game.build || shelf.Entry.Saves != game.Saves || Out(shelf) ||
+                (way == Install.Way.Join && (!shelf.Entry.Dedicated || (shelf.Entry.accessMask & 8) == 0 ||
+                    shelf.Entry.server.address != game.server.address || !Stands(shelf).In))) throw new System.IO.IOException("This game changed. Choose it again.");
             if (invite != "" && game.pipe == "") Invite.Hand(game.id, invite); else Invite.Forget(game.id);
-            shelf.Running = shelf.Install.Start(game, way, into == null ? "" : into.Slot, ticket, invite);
+            shelf.Running = shelf.Install.Start(game, way, into == null ? "" : into.Slot, ticket, invite, ticket == null ? "" : GameAccess.Door(owner));
             if (game.pipe != "" && way == Install.Way.Host)
             {
                 var list = Open("Invite a friend");
@@ -658,8 +782,9 @@ sealed partial class Launcher
         if (now == null) return;
         if (!now.Entry.Dedicated || !now.Offered) { Private(); return; }
         if (Out(now)) { Unlock(); return; }
+        if ((now.Entry.accessMask & 8) == 0) { Private(); return; }
         if (owner == null && Access.Refused(Mine, now.Entry.id)) { Closed(); return; }
-        if (Mine.name == "" || !Known(now.Entry.id)) { Code(); return; }
+        if (Mine.name == "" || !Known(now)) { Code(); return; }
         if (!now.Ready || !now.Newest) { Shelf requested = now; First(requested, () => { if (now == requested) Join(); }); return; }
         if (!Stands(now).In) { Closed(); return; }
         Start(now, Install.Way.Join);
@@ -683,6 +808,10 @@ sealed partial class Launcher
     static Brush Lamp(string color) { Brush made; if (!lamps.TryGetValue(color, out made)) lamps[color] = made = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); return made; }
 
     /// Does this player have a code that opens this game's server, as far as anybody here can tell?
+    bool Known(Shelf shelf)
+    {
+        return shelf.Tests ? owner != null && shelf.Entry.server != null && owner.Tester(shelf.Entry.id) != null && owner.Tester(shelf.Entry.id).address == shelf.Entry.server.address : Known(shelf.Entry.id);
+    }
     bool Known(string game) { return CodeFor(game) != ""; }
 
     /// Why it isn't possible now, what to do, and what else there is to do meanwhile.
@@ -723,6 +852,7 @@ sealed partial class Launcher
 
     internal StackPanel Open(string name, double wide = 520)
     {
+        Find<UIElement>("SaveMenu").Visibility = Visibility.Collapsed;
         page = name;
         Undress();
         Find<System.Windows.Shapes.Shape>("PageOut").Fill = Lamp("#80080610");
@@ -730,6 +860,7 @@ sealed partial class Launcher
         Find<UIElement>("Tabs").Visibility = Visibility.Collapsed;
         Find<Button>("Play").IsDefault = false; // Enter belongs to the page now
         var list = Find<StackPanel>("PageList");
+        list.IsEnabled = true;
         list.Children.Clear();
         Find<StackPanel>("Told").Children.Clear();
         Find<TextBlock>("PageName").Text = name;
@@ -740,6 +871,7 @@ sealed partial class Launcher
 
     internal void Shut()
     {
+        Find<UIElement>("SaveMenu").Visibility = Visibility.Collapsed;
         page = "";
         Undress();
         if (now != null) Tint(now.Entry); // the owner's page may have had another game's
@@ -790,23 +922,108 @@ sealed partial class Launcher
     internal void Choose()
     {
         Shelf shelf = now;
-        StackPanel list = Open("Play goes to");
+        if (shelf == null || shelf.Entry.open == "" || Out(shelf)) return;
+        shelf.Forget();
+        var list = Find<StackPanel>("SaveList");
+        list.Children.Clear();
         Saves.Spot into = Into(shelf);
+        RadioButton chosen = null;
         Action<Saves.Spot> row = one =>
         {
-            var frame = new Border { Width = 96, Height = 54, Margin = new Thickness(0, 0, 14, 0), CornerRadius = new CornerRadius(8), Background = one != null && File.Exists(one.Picture) ? (Brush)new ImageBrush(Small(one.Picture)) { Stretch = Stretch.UniformToFill } : new ImageBrush(Picture(shelf.Entry, 160)) { Stretch = Stretch.UniformToFill, Opacity = 0.6 } };
+            var line = new DockPanel();
+            if (one != null)
+            {
+                Button remove = Act(null, "Delete", () => ConfirmDelete(shelf, one));
+                remove.Foreground = Lamp(Server.Red);
+                remove.Margin = new Thickness(6, 0, 8, 0);
+                remove.IsEnabled = !shelf.Busy && !shelf.Working && !shelf.Waits;
+                System.Windows.Automation.AutomationProperties.SetName(remove, "Delete " + one.Title);
+                DockPanel.SetDock(remove, Dock.Right);
+                line.Children.Add(remove);
+            }
+            bool selected = one == into;
+            var content = new DockPanel();
+            var tick = Text(selected ? "✓" : "", 17, (Brush)window.Resources["Accent"]);
+            tick.Width = 26;
+            tick.VerticalAlignment = VerticalAlignment.Center;
+            content.Children.Add(tick);
+            if (one != null && File.Exists(one.Picture))
+                content.Children.Add(new Border { Width = 64, Height = 36, Margin = new Thickness(0, 0, 12, 0),
+                    CornerRadius = new CornerRadius(6), Background = new ImageBrush(Small(one.Picture)) { Stretch = Stretch.UniformToFill } });
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            words.Children.Add(new TextBlock { Text = one == null ? "The game's menu" : one.Title, FontSize = 17, TextTrimming = TextTrimming.CharacterEllipsis });
-            words.Children.Add(new TextBlock { Text = one == null ? "New game, friends and settings" : "Saved " + Saves.Ago(one.Saved), FontSize = 13, Foreground = (Brush)window.Resources["Soft"] });
-            var both = new DockPanel();
-            both.Children.Add(frame);
-            both.Children.Add(words);
-            var pick = new RadioButton { Style = (Style)window.Resources["Game"], Content = both, GroupName = "saves", IsChecked = one == null ? into == null : into != null && into.Home == one.Home, Margin = new Thickness(-22, 0, -14, 0) };
-            pick.Click += (s, e) => { Mine.into[shelf.Entry.Place] = one == null ? "" : one.Home; Save(); Shut(); Show(); };
-            list.Children.Add(pick);
+            string title = one == null ? "Game menu" : one.Title;
+            words.Children.Add(new TextBlock { Text = title, FontSize = 16, TextTrimming = TextTrimming.CharacterEllipsis });
+            words.Children.Add(Text(one == null ? "Start a new game or choose a save in game" : "Saved " + Saves.Ago(one.Saved), 13, Soft));
+            content.Children.Add(words);
+            var pick = new RadioButton { Style = (Style)window.Resources["Game"], Height = 60, Content = content,
+                GroupName = "saves", IsChecked = selected, Margin = new Thickness(-10, 0, -10, 0), ToolTip = title };
+            System.Windows.Automation.AutomationProperties.SetName(pick, title);
+            if (selected) chosen = pick;
+            pick.Click += (s, e) =>
+            {
+                if (shelf == now) { Mine.into[shelf.Entry.Place] = one == null ? "" : one.Home; Save(); }
+                Shut(); Show();
+            };
+            line.Children.Add(pick);
+            list.Children.Add(line);
         };
         row(null);
         foreach (Saves.Spot one in shelf.Saved) row(one);
+        page = "Saved games";
+        Find<UIElement>("Page").Visibility = Visibility.Collapsed;
+        Find<Button>("Play").IsDefault = false;
+        Find<UIElement>("SaveMenu").Visibility = Visibility.Visible;
+        ((FrameworkElement)window.Content).UpdateLayout();
+        var anchor = Find<Button>("Into").TranslatePoint(new Point(), Find<Grid>("All"));
+        Find<Border>("SaveBox").Margin = new Thickness(anchor.X, 0, 0, Math.Max(0, 700 - anchor.Y + 6));
+        Find<ScrollViewer>("SaveScroll").ScrollToTop();
+        if (chosen != null) { chosen.Focus(); chosen.BringIntoView(); }
+    }
+
+    void ConfirmDelete(Shelf shelf, Saves.Spot spot)
+    {
+        if (now != shelf) { Shut(); return; }
+        string place = shelf.Entry.Place, saves = shelf.Entry.Saves;
+        var list = Open("Delete save?");
+        Say(list, shelf.Entry.name + (shelf.Tests ? "  /  Test" : "  /  Official"), 15, true);
+        Say(list, spot.Title, 24, false, 16);
+        Say(list, "Saved " + Saves.Ago(spot.Saved), 14, true, 4);
+        Say(list, "This removes the whole save and its autosaves from this edition. Other saves and the server world stay as they are.", 16, false, 18);
+        Say(list, "A recovery copy stays in the Deleted saves folder.", 14, true, 8);
+        var cancel = Word(list, "Cancel", Choose);
+        cancel.Margin = new Thickness(-14, 20, 0, 0);
+        cancel.Focus();
+        var message = Text("", 15, Lamp(Server.Red));
+        var remove = Act(list, "Delete save", () =>
+        {
+            if (shelf != now || place != shelf.Entry.Place || saves != shelf.Entry.Saves || Out(shelf) ||
+                shelf.Busy || shelf.Working || shelf.Waits || shelf.Leaving || Install.Running(place) != null)
+            {
+                message.Text = "Close the game and wait for updates to finish, then reopen the save list.";
+                return;
+            }
+            string backup;
+            try { backup = Saves.Archive(saves, spot); }
+            catch (Exception)
+            {
+                message.Text = "Could not move all the files. Check Deleted saves and reopen the list.";
+                return;
+            }
+            string selected;
+            if (Mine.into.TryGetValue(place, out selected) && selected == spot.Home)
+            {
+                Mine.into.Remove(place);
+                Save();
+            }
+            shelf.Forget();
+            Show();
+            var done = Open("Save deleted");
+            Say(done, spot.Title + " was removed from " + (shelf.Tests ? "Test." : "Official."), 16);
+            Big(done, "Done", Shut);
+            Word(done, "Open recovery folder", () => Process.Start("explorer.exe", "\"" + backup + "\""));
+        });
+        remove.Foreground = Lamp(Server.Red);
+        list.Children.Add(message);
     }
 
     /// Read whole, so the game can write a new picture at any time.
@@ -833,9 +1050,23 @@ sealed partial class Launcher
         Say(list, Mine.ended ? "Your code doesn't work any more. Ask whoever invited you for a new one." : Mine.code != "" && !Out(shelf) && !Known(shelf.Entry.id) ? "Everybody has a code of their own now. Ask whoever invited you for yours." : "You only do this once.", 15, true);
         Say(list, "What should your friends call you?", 15, false, 22);
         TextBox name = Field(list, Mine.name, 20, "Your name");
-        Say(list, "Your code", 15, false, 18);
-        TextBox code = Field(list, "", 60, "Your code");
-        Say(list, "It came with your invite and is only yours. Capitals and dashes don't matter.", 14, true, 6);
+        if (Known(shelf) && !Out(shelf) && Mine.name == "")
+        {
+            var continueJoin = Big(list, "Join", () =>
+            {
+                if (name.Text.Trim() == "") { name.Focus(); return; }
+                Mine.name = name.Text.Trim();
+                Save();
+                Shut();
+                if (now == shelf) Join();
+            });
+            Enter(continueJoin, name);
+            name.Focus();
+            return;
+        }
+        Say(list, "Server invite code", 15, false, 18);
+        TextBox code = Field(list, "", 60, "Server invite code");
+        Say(list, "Use the code from your server invitation. Redeem game keys in Settings.", 14, true, 6);
         TextBlock wrong = Say(list, "", 15, false, 12);
         wrong.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xA8, 0x9C));
         Button go = null;
@@ -844,7 +1075,7 @@ sealed partial class Launcher
             string called = name.Text.Trim();
             if (called == "") { wrong.Text = "Type a name first"; name.Focus(); return; }
             if (Library.Tidy(code.Text) == "") { wrong.Text = "Type your code first"; code.Focus(); return; }
-            if (Invite.From(code.Text).Wrong == "") { wrong.Text = "That is the code of a private game. Choose Play together, then Join a friend."; return; }
+            if (Invite.From(code.Text).Wrong == "") { wrong.Text = "That is the code of a private game. Choose Multiplayer, then Join next to a friend."; return; }
             string why = await Knock(go, code.Text);
             if (why == "" && IsLibraryCode(code.Text))
             {
@@ -892,6 +1123,7 @@ sealed partial class Launcher
     {
         Shelf shelf = now;
         StackPanel list = Open("Uninstall " + shelf.Entry.name);
+        if (shelf.Running == null && !shelf.Working) shelf.Install.Follow(shelf.Entry);
         bool two = shelf.Other != null && shelf.Other.There;
         TextBlock said = Say(list, "This takes the game and all of its files off this PC." + (!two ? "" : shelf.Tests ? " It is the test version. The official one stays." : " It is the official version. The test version stays."), 15, true);
         bool any = shelf.Install.Saved;
@@ -927,34 +1159,46 @@ sealed partial class Launcher
     internal void Options()
     {
         StackPanel list = Open("Settings");
-        if (now != null && owner == null && Brand.Locked) Word(list, "Game purchases and invitations", Unlock);
-        Say(list, "Your name for friends");
+#if LAUNCHER_OWNER
+        if (owner == null)
+        {
+            Say(list, "Owner setup", 19);
+            var help = Say(list, "Connect to the folder your own PCs share, for Manage and Test builds.", 15, true, 5);
+            Word(list, "Connect home folder", () => ConnectHome(help));
+        }
+#endif
+        if (owner == null && Brand.Locked)
+        {
+            Act(list, "Redeem a code", RedeemPage); // also before the first game is there: an invitation may be for one that isn't on the list
+            if (now != null) Word(list, "Purchases and recovery", Unlock);
+        }
+        else if (now != null && owner != null && Site != "") Act(list, "Manage games and testers", () => OwnerAccess(now.Entry.id));
+        Say(list, "Your name for friends", 15, false, 16);
         TextBox name = Field(list, Mine.name, 20, "Your name for friends");
-        Say(list, "Your code", 15, false, 16);
-        TextBox code = Field(list, "", 60, "Your code");
-        Func<string> how = () => owner != null ? "On your own PCs it is there by itself." : Mine.ended ? "Your last one doesn't work any more. Ask whoever invited you for a new one." : Mine.own ? "You have one, and it works. Leave this empty to keep it." : Mine.code != "" ? "You have the one everybody shared. Leave this empty to keep it." : Brand.Locked ? "Game invitations unlock specific games on this PC. A multiplayer code only opens a server." : "You only need one to join a friends' server.";
-        TextBlock said = Say(list, how(), 14, true, 6);
-        Button save = null;
-        save = Big(list, "Save", async () =>
+        var said = Say(list, "", 14, true, 6);
+        said.Visibility = Visibility.Collapsed;
+        var save = Big(list, "Save name", () =>
         {
             Mine.name = name.Text.Trim();
             Save();
             Tell();
-            string why = Library.Tidy(code.Text) == "" ? "" : await Knock(save, code.Text);
-            if (why == "") code.Text = "";
-            said.Text = why != "" ? why : "Saved. " + how();
+            said.Text = "Name saved.";
+            said.Visibility = Visibility.Visible;
             Show();
         });
+        Enter(save, name);
         save.Margin = new Thickness(0, 14, 0, 0);
+        if (owner == null && (Mine.code != "" || Mine.ended || every.Any(s => s.Entry.Dedicated)))
+            Word(list, "Server invite code", ServerInvite);
 
         Shelf shelf = now;
         if (shelf != null)
         {
-            Say(list, shelf.Entry.name, 19, false, 32);
+            Say(list, shelf.Entry.name + (shelf.Tests ? "  ·  Test" : "  ·  Official"), 19, false, 32);
             Word(list, "Open the folder with your saves", () => { string folder = shelf.Entry.Saves; Directory.CreateDirectory(folder); Process.Start("explorer.exe", "\"" + folder + "\""); });
             bool free = shelf.Ready && !shelf.Working && !shelf.Busy;
             Word(list, "Check the files", () => { Shut(); Check(shelf); }).IsEnabled = free && !Out(shelf);
-            Word(list, "Uninstall", Uninstall).IsEnabled = shelf.There;
+            Word(list, "Uninstall " + shelf.Entry.name + (shelf.Tests ? " (Test)" : " (Official)"), Uninstall).IsEnabled = shelf.There;
         }
 
         if (Tool.Here && owner != null)
@@ -980,6 +1224,31 @@ sealed partial class Launcher
         Word(list, "Privacy and terms", Privacy);
         Say(list, Brand.Name + " " + Version.ToString(3), 13, true, 26);
         if (Brand.Site != "") Word(list, Brand.Site.Substring(8), () => Process.Start(Brand.Site));
+    }
+
+    void ServerInvite()
+    {
+        var list = Open("Server invite code");
+        Say(list, "Use this only if you received an invitation to a multiplayer server. For a game key, choose Redeem a code in Settings.", 16);
+        if (Mine.ended) Say(list, "Your last invite expired. Ask the host for a new one.", 15, true, 12);
+        else if (Mine.code != "") Say(list, "A code is already saved. Enter another to replace it.", 15, true, 12);
+        var code = Field(list, "", 60, "Server invite code");
+        var error = Say(list, "", 14, true, 6);
+        Button apply = null;
+        apply = Big(list, "Save server code", async () =>
+        {
+            if (Library.Tidy(code.Text) == "") { code.Focus(); return; }
+            if (IsLibraryCode(code.Text)) { error.Text = "Use Redeem a code in Settings for this game key."; return; }
+            if (Invite.From(code.Text).Wrong == "") { error.Text = "Use Multiplayer to join a friend's private game."; return; }
+            string why = await Knock(apply, code.Text);
+            if (why != "") { error.Text = why; return; }
+            code.Clear();
+            error.Text = "Server code saved.";
+            Show();
+        });
+        Enter(apply, code);
+        Word(list, "Back to Settings", Options);
+        code.Focus();
     }
 
     async void Check(Shelf shelf)
@@ -1014,7 +1283,7 @@ sealed partial class Launcher
         Mine.met = true;
         Save();
         StackPanel list = Open("Welcome");
-        Say(list, Brand.Locked ? "Pick a game to buy Official or redeem a free invitation. Test versions need separate approval." : "Pick a game and press Install. New versions come by themselves.", 15, true);
+        Say(list, Brand.Locked ? "Browse the games here for free. When a game is available, you can buy Official or redeem an invitation." : "Pick a game and press Install. New versions come by themselves.", 15, true);
         Say(list, "What should your friends call you?", 15, false, 22);
         TextBox name = Field(list, Mine.name, 20, "Your name");
         Say(list, "Your code, if you have one", 15, false, 18);
@@ -1114,6 +1383,15 @@ sealed partial class Launcher
     static bool MoveIn()
     {
         if (string.Equals(Self, Installed, StringComparison.OrdinalIgnoreCase)) return false;
+#if !LAUNCHER_INVITE
+        bool owners = File.Exists(Installed) && FileVersionInfo.GetVersionInfo(Installed).FileDescription == Brand.Name + " (Owner)";
+#if LAUNCHER_PLAYER && !LAUNCHER_INVITE
+        if (owners) return true; // the players' download, opened on the owner's PC: theirs stays
+#endif
+#endif
+#if LAUNCHER_OWNER
+        if (owners) // the owner's takes the place of the players', whatever version that is
+#endif
         if (Library.Later(Installed, Self)) return true; // an old download, opened once more: the newer one that lives here starts instead
         Directory.CreateDirectory(Home);
         string next = Installed + ".new", old = Installed + ".old";

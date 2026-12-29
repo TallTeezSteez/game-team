@@ -18,6 +18,15 @@ sealed class Install
     internal Install(Library.Entry game) : this(game.Place, game.Saves) { parts = game.parts ?? parts; }
     List<string> parts = new List<string>();
 
+    /// The list may give a game another folder for its saves while the launcher is open. True: it did.
+    internal bool Follow(Library.Entry game)
+    {
+        bool moved = saves != game.Saves;
+        saves = game.Saves;
+        parts = game.parts ?? new List<string>();
+        return moved;
+    }
+
     /// The files and folders of this game among the saves. The folder may hold other programs' things as well: on a build PC it does.
     IEnumerable<string> Own()
     {
@@ -457,23 +466,28 @@ sealed class Install
     }
 
     /// What a game is told when it starts. {who} is the number this launcher made up for itself, so a server knows who was taken out.
-    internal static string How(Library.Entry game, Way way, string slot, string saves, string who)
+    internal static string How(Library.Entry game, Way way, string slot, string who)
     {
-        return (way == Way.Join ? game.join : way == Way.Host ? game.host : way == Way.Invite ? game.invite : slot != "" ? game.play + game.open.Replace("{slot}", slot) : game.play).Replace("{saves}", saves.Replace('\\', '/')).Replace("{who}", who);
+        // The owner's Test version has a server of its own. Its file has another name than the Official one, so it is told which. Only where it lies, nothing out of it
+        string serverFile = game.Tests && !game.Preview && game.Dedicated ? " -LauncherServer=\"" + Path.Combine(Library.Root, "servers", game.Place + ".txt").Replace('\\', '/') + "\"" : "";
+        return (way == Way.Join ? game.join : way == Way.Host ? game.host : way == Way.Invite ? game.invite : slot != "" ? game.play + game.open.Replace("{slot}", slot) : game.play).Replace("{saves}", game.Saves.Replace('\\', '/')).Replace("{who}", who) + serverFile;
     }
 
     /// Alone, onto the friends' server, or to host or join a private game
     internal enum Way { Play, Join, Host, Invite }
 
-    internal Process Start(Library.Entry game, Way way, string slot = "", string ticket = null, string session = "")
+    internal Process Start(Library.Entry game, Way way, string slot = "", string ticket = null, string session = "", string door = "")
     {
         string exe = Path.Combine(Folder, game.exe.Replace('/', '\\'));
         if (!File.Exists(exe)) throw new IOException("The game's program is missing. Your virus scanner may have taken it. Choose \"Check the files\" in the settings");
+        if (game.Shared) throw new IOException("This Test version would write into your Official saves. Send it once more with launcher.py test, it says what is missing");
+        Follow(game); // the game gets the folder the window shows, and no other
         Bring(game);
         Directory.CreateDirectory(saves);
-        var how = new ProcessStartInfo(exe, How(game, way, slot, saves, Settings.Now.Who)) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false };
+        var how = new ProcessStartInfo(exe, How(game, way, slot, Settings.Now.Who)) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false };
         if (game.Granted && string.IsNullOrEmpty(ticket)) throw new IOException("Open this game from your library.");
         if (!string.IsNullOrEmpty(ticket)) how.EnvironmentVariables[Brand.Ticket] = ticket;
+        if (!string.IsNullOrEmpty(ticket) && door != "") how.EnvironmentVariables[Brand.Door] = door;
         if (game.pipe != "" && (way == Way.Host || way == Way.Invite))
             return Session.Start(how, game, way, session);
         return Process.Start(how);

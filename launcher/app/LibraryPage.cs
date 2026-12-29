@@ -10,6 +10,7 @@ sealed partial class Launcher
 {
     readonly HashSet<string> forSale = new HashSet<string>();
     readonly HashSet<string> paidGames = new HashSet<string>();
+    readonly Dictionary<string, Library.Cost> prices = new Dictionary<string, Library.Cost>(); // as the server that sells them says it
     long libraryRequest;
     static bool IsLibraryCode(string code) { return code.Trim().StartsWith(Brand.Code + "-", StringComparison.OrdinalIgnoreCase); }
     bool unavailable, sandbox;
@@ -28,20 +29,46 @@ sealed partial class Launcher
         try { answer = await GameAccess.Ask(new { action = "catalog" }, owner); }
         catch (Exception) { }
         if (request != libraryRequest) return false;
+        return ApplyCatalog(fresh, answer);
+    }
+
+    internal bool ApplyCatalog(Library fresh, GameAccess.Reply answer)
+    {
         unavailable = answer == null || answer.games == null || answer.tests == null;
         sandbox = !unavailable && answer.sandbox;
         forSale.Clear();
         paidGames.Clear();
+        prices.Clear();
         Library previews = owner == null ? null : tests;
         if (!unavailable)
         {
             foreach (string game in answer.paid ?? new List<string>()) paidGames.Add(game);
+            foreach (var one in answer.prices ?? new Dictionary<string, Library.Cost>()) prices[one.Key] = one.Value;
             foreach (string game in answer.buy ?? new List<string>()) forSale.Add(game);
             Library invited = GameAccess.Merge(fresh, answer);
             if (owner == null) previews = invited;
         }
+        AddHomeOfficial(fresh);
+        library = fresh;
+        forSale.RemoveWhere(game => Price(game) == null || Price(game).amount == 0); // nothing is for sale at a price nobody knows
         Take(fresh, previews);
         return !unavailable;
+    }
+
+    // Keep the owner's original release available while the player library is still empty.
+    // Only use metadata read directly from the trusted owner folder. A protected offer wins.
+    void AddHomeOfficial(Library fresh)
+    {
+#if LAUNCHER_OWNER
+        if (owner == null || owner.originals == null) return;
+        foreach (var original in owner.originals.games)
+        {
+            int index = fresh.games.FindIndex(g => g.id == original.id);
+            if (index < 0 || fresh.games[index].Granted || !original.HomeOfficial) continue;
+            // Keep the archived release paired with its trusted server and invite.
+            fresh.games[index] = original;
+        }
+#endif
     }
 
     async Task<bool> Permit(Library.Entry offer)
@@ -60,8 +87,21 @@ sealed partial class Launcher
             return "Select your game, then Game access and Restore a purchase.";
         try
         {
-            await GameAccess.Ask(new { action = "redeem", code = code.Trim() }, null);
-            return await RefreshLibrary(Library.Last(Words("index"))) ? "" : "Code accepted. Reconnect to load your games.";
+            var receipt = await GameAccess.Ask(new { action = "redeem", code = code.Trim() }, null);
+            if (!await RefreshLibrary(Library.Last(Words("index")))) return "Code accepted. Reconnect to load your games.";
+            var unlocked = shelves.FirstOrDefault(s => s.Entry.id == receipt.game);
+            if (unlocked != null)
+            {
+                Pick(unlocked);
+                if (receipt.test && !receipt.official && !now.Tests && now.Other != null) Switch(true);
+                if (receipt.official && !receipt.test && now.Tests && now.Other != null) Switch(false);
+            }
+            if (unlocked == null || !new[] { unlocked, unlocked.Other }.Any(s => s != null &&
+                s.Entry.Granted && (s.Tests ? receipt.test : receipt.official)))
+                return "Code accepted for " + Called(receipt.game) + " (" +
+                    (receipt.official && receipt.test ? "Official and Test" : receipt.test ? "Test" : "Official") +
+                    "). No download is available for this PC yet.";
+            return "";
         }
         catch (Exception) { return "Check your connection and code. Each code works on one PC and expires after seven days if unused."; }
     }
@@ -125,7 +165,29 @@ sealed partial class Launcher
         if (attempt == checkoutAttempt) info.Text = "Still waiting for confirmation. Choose Check access before trying to pay again.";
     }
 
-    void Unlock()
+    internal void RedeemPage()
+    {
+        var list = Open("Redeem a code");
+        Say(list, "Paste the game invitation you received. It unlocks the versions included by the owner on this PC.", 16, true);
+        Say(list, "Game invitation", 16, false, 22);
+        var field = Field(list, "", 48, "Game invitation");
+        var info = Say(list, "Enter server invitations under Multiplayer.", 14, true, 8);
+        var redeem = Big(list, "Redeem code", async () =>
+        {
+            if (!IsLibraryCode(field.Text)) { info.Text = "Enter a game code beginning with " + Brand.Code + "-."; return; }
+            list.IsEnabled = false;
+            string why = await Redeem(field.Text);
+            list.IsEnabled = true;
+            if (page != "Redeem a code" || !list.Children.Contains(info)) return;
+            if (why != "") { info.Text = why; return; }
+            Shut();
+        });
+        if (now != null) Word(list, "Restore a purchase instead", () => Recovery(now.Entry, false));
+        Enter(redeem, field);
+        field.Focus();
+    }
+
+    internal void Unlock()
     {
         var game = now.Entry;
         if (!Brand.Locked)
@@ -135,15 +197,27 @@ sealed partial class Launcher
             Big(closed, "I have a code", Code);
             return;
         }
+        if (owner != null) { OwnerAccess(game.id); return; }
         var list = Open("Game access");
         Say(list, game.name, 20);
-        Say(list, "Official is a one-time purchase for this game on this PC. A free copy or Test access takes an invitation. Multiplayer invitations are separate.", 15, true, 8);
-        var info = Say(list, unavailable ? "The library isn't answering. Try again shortly." : "", 14, true, 10);
+#if LAUNCHER_INVITE
+        Say(list, "Connect to the private library and enter your invitation. Downloads appear when the owner makes a version available.", 15, true, 8);
+#else
+        if (forSale.Contains(game.id))
+            Say(list, "Official costs " + Cost(game) + " once for this game. A purchase unlocks Official only. Each game is sold separately." + (Brand.Refund == "" ? "" : " " + Brand.Refund), 15, true, 8);
+        if (!unavailable && !forSale.Contains(game.id) && !library.games.Any(g => g.id == game.id && g.Granted))
+            Say(list, "This game is not on sale yet.", 15, false, 12);
+#endif
+        var info = Say(list, unavailable ? "Game downloads, purchases and code redemption are currently unavailable." : "", 14, true, 10);
+#if LAUNCHER_INVITE
+        if (unavailable) info.Text = "The private library is unavailable. Check your connection before redeeming a key.";
+#else
         if (owner == null)
         {
             bool paid = paidGames.Contains(game.id);
             Word(list, paid ? "Save a recovery code" : "Restore a purchase", () => Recovery(game, paid));
         }
+#endif
         if (forSale.Contains(game.id) && !library.games.Any(g => g.id == game.id && g.Granted))
             Big(list, sandbox ? "Test checkout (no charge)" : "Buy Official  ·  " + Cost(game), async () =>
             {
@@ -199,54 +273,47 @@ sealed partial class Launcher
         });
     }
 
-    static CheckBox Permission(StackPanel list, string label, bool value)
+#if LAUNCHER_OWNER
+    async void ConnectHome(TextBlock help)
     {
-        var box = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 8, 0, 2) };
-        list.Children.Add(box);
-        return box;
-    }
-
-    async void Grants(string game, object action)
-    {
-        if (owner == null) return;
-        var list = Open("Game invitations", 610);
-        Say(list, Called(game), 20);
-        Say(list, "Grant either version or both. Removing a free invitation leaves purchases and saves alone. Server access is separate.", 15, true, 6);
-        var info = Say(list, "Checking invitations…", 14, true, 10);
-        GameAccess.Reply reply;
-        try { reply = await GameAccess.Ask(action, owner); }
-        catch (Exception) { info.Text = "Could not confirm this change. Refresh the list before trying again."; return; }
-        if (page != "Game invitations" || !list.Children.Contains(info)) return;
-        info.Text = "Codes work once and expire after seven days. Make a separate one for another PC.";
-        if (!string.IsNullOrEmpty(reply.code))
+        string folder = Library.Share;
+        if (string.IsNullOrEmpty(folder))
         {
-            Say(list, "Copy this code now. It appears only once.", 15, false, 14);
-            Field(list, reply.code, 48, "New invitation").IsReadOnly = true;
-        }
-        Say(list, "New invitation", 17, false, 18);
-        var label = Field(list, "", 60, "Name for your list");
-        var official = Permission(list, "Official at no charge", false);
-        var test = Permission(list, "Test builds", false);
-        Big(list, "Create code", () =>
-        {
-            if (label.Text.Trim() == "" || (official.IsChecked != true && test.IsChecked != true))
-            { info.Text = "Enter a name and choose at least one version."; return; }
-            Grants(game, new { action = "issue", game, label = label.Text.Trim(), official = official.IsChecked == true, test = test.IsChecked == true });
-        });
-        foreach (var pass in reply.people)
-        {
-            var person = pass;
-            Say(list, person.label + "   ·   " + person.status, 17, false, 24);
-            var free = Permission(list, "Free Official", person.official);
-            var preview = Permission(list, "Test", person.test);
-            Word(list, "Save access", () => Grants(game, new { action = "change", game, person.id, official = free.IsChecked == true, test = preview.IsChecked == true }));
-            Word(list, "Remove invitation", () =>
+            using (var picker = new System.Windows.Forms.FolderBrowserDialog {
+                Description = "Select the folder your own PCs share. It is called " + Brand.Word + ".", ShowNewFolderButton = false })
             {
-                var confirm = Open("Remove invitation");
-                Say(confirm, "Remove free access to " + Called(game) + " for " + person.label + "? This ends future launcher access. Existing files stay on their PC.");
-                Big(confirm, "Remove", () => Grants(game, new { action = "remove", game, person.id }));
-                Word(confirm, "Cancel", () => Grants(game, new { action = "list", game }));
-            });
+                if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                folder = picker.SelectedPath;
+            }
         }
+        help.Text = "Checking the home folder…";
+        try
+        {
+            var keys = await Task.Run(() =>
+            {
+                var dir = new System.IO.DirectoryInfo(folder);
+                var found = Library.ReadOwner(folder);
+                if (found == null || dir.Parent == null || !dir.Name.Equals(Brand.Word, StringComparison.OrdinalIgnoreCase)
+                    || !System.IO.File.Exists(System.IO.Path.Combine(folder, "index.json"))) return null;
+                if (Library.Share == "")
+                {
+                    string note = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".game-builds");
+                    using (var file = new System.IO.FileStream(note, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write))
+                    using (var writer = new System.IO.StreamWriter(file)) writer.Write(dir.Parent.FullName);
+                }
+                return found;
+            });
+            if (keys == null) throw new System.IO.IOException();
+            var home = await Task.Run(() => Library.AskTests());
+            if (home == null) throw new System.IO.IOException();
+            owner = keys;
+            AddHomeOfficial(library);
+            Take(library, home);
+            if (page == "Settings" && Find<StackPanel>("PageList").Children.Contains(help)) Shut();
+        }
+        catch (Exception) { help.Text = "Can't open the private folder. Check your home connection and your folder access, then try again."; }
     }
+#endif
+
+    // Owner controls live in OwnerDesk.
 }

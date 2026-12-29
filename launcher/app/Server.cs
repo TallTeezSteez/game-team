@@ -9,7 +9,7 @@ using System.Threading;
 /// Asks a game's server whether it is open and how many play, in the few words the game itself uses for that.
 static class Server
 {
-    internal sealed class State { internal bool Open, Asked; internal int Players, Most; internal string Version = ""; }
+    internal sealed class State { internal bool Open, Asked; internal int Players, Most, Ping = -1; internal string Version = ""; }
 
     /// How a server stands, in the words every game uses for it. TOGETHER.md says when each of them is right.
     internal sealed class Stand { internal string Word, Why; internal string Light = Grey; internal bool In; }
@@ -53,11 +53,18 @@ static class Server
                 line.Connect(there, port);
                 for (int turn = 0; turn < 3; ++turn) // one gets lost now and then
                 {
+                    var elapsed = System.Diagnostics.Stopwatch.StartNew();
                     line.Send(call, call.Length);
                     try
                     {
                         IPEndPoint from = null;
-                        if (Hear(Encoding.UTF8.GetString(line.Receive(ref from)), word, made, game)) return made;
+                        byte[] reply = line.Receive(ref from);
+                        elapsed.Stop();
+                        if (Hear(Encoding.UTF8.GetString(reply), word, made, game))
+                        {
+                            made.Ping = Math.Max(1, (int)Math.Round(elapsed.Elapsed.TotalMilliseconds));
+                            return made;
+                        }
                     }
                     catch (SocketException) { }
                 }

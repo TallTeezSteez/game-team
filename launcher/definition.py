@@ -17,7 +17,7 @@ BUILD = re.compile(r"\d{8}-\d{6}-[0-9a-f]{7,40}")
 MODULE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 PLAIN = re.compile(r"[A-Za-z0-9-]+")
 MODES = ("server", "host", "invite")
-TAKEN = ("official", "test", "library", "launcher", "pictures", "server", "servers")
+TAKEN = ("official", "test", "library", "launcher", "pictures", "server", "server-test", "servers")
 CHANNELS = ("official", "test")
 # Keys and sign-ins that show by themselves, wherever they stand
 KEYS = re.compile(r"\b[rs]k_(?:live|test)_\w{6}|\bwhsec_\w{6}|\bgh[oprsu]_\w{20}|\bgithub_pat_\w{20}|\bglpat-[\w-]{16}|\bAKIA[0-9A-Z]{16}|\bAIza[\w-]{30}|\bxox[abeoprs]-[\w-]{10}"
@@ -30,6 +30,10 @@ SECRET = re.compile(r"passw|passwd|passphrase|passcode|secret|token|ticket|crede
                     r"|invite|friend|room|lobby|game|master|admin|session)(?:key|code)s?(?![a-z])", re.I)
 SPEAKS, LAST = {"pwd", "pw", "auth", "authorization", "jwt", "bearer", "otp", "creds", "cred"}, {"key", "keys", "code", "codes", "pass", "pin", "login"}
 AFTER = {"value", "text", "string", "file", "path", "id"}
+# Money in the smallest piece of its currency, the way Stripe counts it: 499 is 4.99 USD, but 500 is 500 JPY. https://docs.stripe.com/currencies
+WHOLE = set("bif clp djf gnf jpy kmf krw mga pyg rwf vnd vuv xaf xof xpf".split())  # these have no cents
+ROUND = {"isk", "ugx"}  # counted with two zeros behind, and never with cents
+THOUSANDTHS = set("bhd jod kwd omr tnd".split())  # not supported here
 REACH = ("home", "tailscale", "internet")
 ENGINES = ("unreal", "other")
 
@@ -105,13 +109,13 @@ def known(found, names, where):
 
 class Brand:
     """Whose launcher this is. Everything a player, a game or a server sees gets its names from here."""
-    WORDS = ("name", "company", "word", "accent", "site", "service", "releases", "code", "access", "price", "donate")
+    WORDS = ("name", "company", "word", "accent", "site", "service", "releases", "code", "access", "price", "refund", "donate")
 
     def __init__(self, found):
         known(found, self.WORDS, BRAND_FILE)
         public(found, BRAND_FILE)
-        self.found = {"company": "", "accent": "#5B8DEF", "site": "", "service": "", "releases": "", "access": "open", "price": {"amount": 0, "currency": "usd"}, "donate": "", **found}
-        need(all(isinstance(self.found.get(one, ""), str) for one in self.WORDS if one != "price"), f"Everything in {BRAND_FILE} but the price is text")
+        self.found = {"company": "", "accent": "#5B8DEF", "site": "", "service": "", "releases": "", "access": "open", "price": {"amount": 0, "currency": "usd"}, "refund": {"days": 0, "hours": 0}, "donate": "", **found}
+        need(all(isinstance(self.found.get(one, ""), str) for one in self.WORDS if one not in ("price", "refund")), f"Everything in {BRAND_FILE} but the price and the refund is text")
         self.name, self.word = self.found.get("name", ""), self.found.get("word", "")
         need(re.fullmatch(r"[^\W_][\w .'&-]{0,38}[^\W_]", self.name), "The launcher needs a name of up to 40 letters, like River Games Launcher. It becomes a file name, so no signs like : or /")
         need(re.fullmatch(r"[A-Z][A-Za-z0-9]{1,23}", self.word), "'word' is one word with a capital, like River. Folders and headers are made from it, and it never changes afterwards")
@@ -127,12 +131,18 @@ class Brand:
         self.locked = self.access == "locked"
         self.code = self.found.get("code") or self.word[:3].lower()
         need(re.fullmatch(r"[a-z][a-z0-9]{1,5}", self.code), "'code' is two to six small letters, the start of every code that unlocks a game")
-        self.found["code"], self.price = self.code, price(self.found["price"])
+        self.found["code"], self.price, self.refund = self.code, price(self.found["price"]), self.found["refund"]
+        need(isinstance(self.refund, dict) and set(self.refund) == {"days", "hours"} and number(self.refund["days"], 0, 365) and number(self.refund["hours"], 0, 1000), "A refund has the days after buying and the hours of play it is good for, 0 and 0 for no promise")
 
     @property
     def ticket(self):
         """How a start ticket reaches the game. Never on a command line, where other programs can read it."""
         return self.word.upper() + "_LAUNCH"
+
+    @property
+    def door(self):
+        """How the game hears which private server the launcher used. It believes that one only by its fingerprint, which is built into the game."""
+        return self.word.upper() + "_DOOR"
 
     def header(self, what):
         return f"X-{self.word}-{what}"
@@ -169,14 +179,37 @@ def look(found):
 
 def price(found):
     need(isinstance(found, dict) and set(found) == {"amount", "currency"}, "A price has an amount and a currency")
-    need(found["amount"] == 0 and type(found["amount"]) is int or number(found["amount"], 50, 10 ** 6), "A price is in cents: 0 for a free game, or 50 and more")
     need(isinstance(found["currency"], str) and re.fullmatch("[a-z]{3}", found["currency"]), "A currency is three small letters, like usd")
+    need(found["currency"] not in THOUSANDTHS, f"Prices in {found['currency'].upper()} aren't supported, it has three places behind the point")
+    need(found["amount"] == 0 and type(found["amount"]) is int or number(found["amount"], 50, 10 ** 8 - 1), "A price counts the smallest piece of its currency, so 499 is 4.99 USD and 500 is 500 JPY: 0 for a free game, or 50 and more")
+    need(found["currency"] not in ROUND or found["amount"] % 100 == 0, f"{found['currency'].upper()} has no cents, but is counted with two zeros behind: 500 {found['currency'].upper()} is 50000")
     return dict(found)
+
+
+def money(found):
+    """A price in words. The launcher says it the same way (Cost in Library.cs)."""
+    if not found["amount"]:
+        return "free"
+    amount = str(found["amount"]) if found["currency"] in WHOLE else str(found["amount"] // 100) if found["currency"] in ROUND else f"{found['amount'] / 100:.2f}"
+    return f"{amount} {found['currency'].upper()}"
+
+
+def priced(words, currency):
+    """What somebody typed, like free, 5 or 4.99, as a price."""
+    words = str(words).strip().lower().lstrip("$")
+    if words in ("free", "0", "no", ""):
+        return {"amount": 0, "currency": currency}
+    if currency in WHOLE or currency in ROUND:
+        need(re.fullmatch(r"\d{1,8}", words), f"The price is free or a whole amount like 500. {currency.upper()} has no cents")
+        return price({"amount": int(words) * (100 if currency in ROUND else 1), "currency": currency})
+    need(re.fullmatch(r"\d{1,6}([.]\d{1,2})?", words), "The price is free or an amount like 5 or 4.99")
+    whole, _, part = words.partition(".")
+    return price({"amount": int(whole) * 100 + int((part + "00")[:2]), "currency": currency})
 
 
 class Game:
     """One game as the launcher, the library and the game itself see it."""
-    WORDS = ("format", "id", "name", "line", "accent", "face", "story", "picture", "engine", "module", "exe", "test_exe",
+    WORDS = ("format", "id", "name", "line", "about", "accent", "face", "story", "picture", "logo", "engine", "module", "exe", "test_exe",
              "saves", "words", "open", "pipe", "multiplayer", "server", "price")
 
     def __init__(self, found, brand):
@@ -195,6 +228,9 @@ class Game:
         need(isinstance(self.face, str) and self.face and isinstance(self.story, list) and all(isinstance(one, str) for one in self.story), "The story is a list of paragraphs, the title face a font every PC has")
         self.picture = found.get("picture", "")
         need(self.picture == "" or safe(self.picture) and self.picture.lower().endswith(".jpg"), "The picture is a .jpg inside the game's folder")
+        self.about, self.logo = found.get("about", ""), found.get("logo", "")
+        need(isinstance(self.about, str) and len(self.about) <= 400 and (not self.about or self.about.isprintable()), "'about' says what one does in the game, in two or three sentences without spoilers, up to 400 letters")
+        need(self.logo == "" or safe(self.logo) and self.logo.lower().endswith(".png"), "The logo is a square .png inside the game's folder, best 128 by 128 and see-through around it")
         self.engine, self.module = found.get("engine", "unreal"), found.get("module", "")
         need(self.engine in ENGINES, f"The engine is {' or '.join(ENGINES)}")
         need(self.engine != "unreal" or isinstance(self.module, str) and MODULE.fullmatch(self.module), "An Unreal game needs its module, the name of the folder in Source")
@@ -205,14 +241,18 @@ class Game:
 
         saves = found.get("saves", {})
         need(isinstance(saves, dict), "'saves' has a folder and parts")
-        known(saves, ("folder", "parts"), "saves")
+        known(saves, ("folder", "test", "parts"), "saves")
         self.saves, self.parts = saves.get("folder", ""), saves.get("parts", [])
         need(self.saves == "" or isinstance(self.saves, str) and PLAIN.fullmatch(self.saves), "The save folder is one plain name in AppData\\Local. Leave it out when the game takes the folder the launcher gives it")
         need(isinstance(self.parts, list) and all(isinstance(one, str) and re.fullmatch(r"\*\.[A-Za-z0-9]+|[A-Za-z0-9][A-Za-z0-9 _.-]*", one) for one in self.parts), "Each part of the saves is a name or an ending like *.json")
         need(not self.saves or self.parts, "A game with its own save folder has to say which files in it are saves")
+        # The Test version never touches the saves of the Official one. A game that takes the folder it is given gets another one, any other has to name it
+        self.own_saves = saves.get("test", "")
+        need(self.own_saves == "" or self.saves and isinstance(self.own_saves, str) and PLAIN.fullmatch(self.own_saves) and self.own_saves.lower() != self.saves.lower(), "'test' under 'saves' is the folder the Test version keeps its saves in. One plain name in AppData\\Local, and another one than 'folder'")
         self.words = found.get("words", '-UserDir="{saves}/"' if self.engine == "unreal" else '--saves "{saves}"')
         need(isinstance(self.words, str) and (self.saves or "{saves}" in self.words), "The start words have to hand over {saves}, or the game names its own save folder")
         quiet(self.words, "'words'")
+        self.test_saves = self.own_saves or (self.saves + "-Test" if self.saves and "{saves}" in self.words else "")
 
         together = found.get("multiplayer", {})
         need(isinstance(together, dict), "'multiplayer' says what the game supports")
@@ -232,12 +272,17 @@ class Game:
         self.server = found.get("server", {})
         need(isinstance(self.server, dict) and bool(self.server) == ("server" in self.modes), "A game with a dedicated server describes it under 'server', any other leaves that out")
         if self.server:
-            known(self.server, ("exe", "words", "port", "asking", "name"), "server")
+            known(self.server, ("exe", "words", "port", "asking", "name", "test"), "server")
             need(safe(self.server.get("exe", "")), "The server's program is a path inside its own finished build")
             need(isinstance(self.server.get("words", []), list) and all(isinstance(one, str) for one in self.server.get("words", [])), "The server's start words are a list")
             quiet(" ".join(self.server.get("words", [])), "The server's 'words'")
             need(isinstance(self.server.get("name"), str) and 0 < len(self.server["name"].strip()) <= 40, "Players see the server's name on the button, so it needs one")
             need(all(number(self.server.get(one), 1024, 65535) for one in ("port", "asking")) and self.server["port"] != self.server["asking"], "The server needs two different ports between 1024 and 65535: port for playing, asking for \"are you open?\"")
+            trial = self.server.get("test", {})
+            need(isinstance(trial, dict), "The Test server's own ports stand under 'test'")
+            known(trial, ("exe", "port", "asking"), "server test")
+            need(not trial or all(number(trial.get(one), 1024, 65535) for one in ("port", "asking")) and safe(trial.get("exe", "x")), "The Test server needs two ports of its own, and its program is a path inside the Test build")
+            need(not trial or len(set(self.ports)) == 4, "The Test server runs beside the Official one, so all four ports have to be different")
         self.price = price(found.get("price", brand.price))
         self.open, self.pipe = found.get("open", ""), found.get("pipe", "")
         need(isinstance(self.open, str) and (self.open == "" or "{slot}" in self.open), "'open' is what is added to go straight into a save, with {slot} for its name")
@@ -254,7 +299,13 @@ class Game:
 
     @property
     def ports(self):
-        return [self.server["port"], self.server["asking"]] if self.server else []
+        return [one[key] for one in (self.server, self.server.get("test")) if one for key in ("port", "asking")]
+
+    @property
+    def test_server(self):
+        """The server for the owner's Test versions: another world with its own ports. {} without one."""
+        found = self.server.get("test", {})
+        return found and {"exe": found.get("exe") or (self.test_exe if self.server["exe"] == self.exe else self.server["exe"]), "port": found["port"], "asking": found["asking"]}
 
     def fits(self, others):
         """No two games may share an ID, a letter or a port. "others" are the entries the launcher has already."""
@@ -270,6 +321,8 @@ class Game:
     def entry(self):
         """What the launcher's list says about this game. Builds, dates and files come with each release."""
         out = {"id": self.id, "name": self.name, "line": self.line, "accent": self.accent, "face": self.face}
+        if self.about:
+            out["about"] = self.about
         if self.story:
             out["story"] = self.story
         out["exe"], out["play"] = self.exe, self.words
@@ -283,7 +336,7 @@ class Game:
         if self.saves:
             out["saves"], out["parts"] = self.saves, self.parts
         out["price"] = self.price
-        out["test"] = {"exe": self.test_exe}
+        out["test"] = {"exe": self.test_exe, **({"saves": self.test_saves} if self.test_saves else {})}
         return out
 
     def protocol(self):

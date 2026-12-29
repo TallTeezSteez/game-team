@@ -7,6 +7,8 @@
 
 In a game's folder, or with --game <its folder>:
 
+    python launcher.py new                                    asks a few questions about a new game and prepares everything it needs. --check only shows it
+    python launcher.py check                                  what is ready in this game and what isn't
     python launcher.py add [--check]                          puts the game in the launcher, or only looks what would happen
     python launcher.py test <finished build>                  a new Test version. A game the launcher doesn't know yet is added by itself
     python launcher.py official <finished build> --number 1.0 a new Official version, only when the owner said so for this one
@@ -18,6 +20,9 @@ In a game's folder, or with --game <its folder>:
     python launcher.py list                                   what is out there
     python launcher.py server --name "Long Pond" --address play.example.com:7777 --asking play.example.com:7778
     python launcher.py keeper                                 the folder a dedicated server runs from, with its own key, and the owner's own code
+    python launcher.py server --test ... / keeper --test      the same for a Test server: another world, its own ports, only for the owner's PCs
+    python launcher.py private --address https://server.your-net.ts.net:8443/library/ --fingerprint ...
+                                                              where your own server listens to you, and to nobody on the internet
     python launcher.py heard                                  who played, how long, and what they wrote
     python launcher.py gate test|official --build NAME        before the build: the start check for a locked game
 
@@ -30,22 +35,26 @@ import contextlib
 import datetime
 import fnmatch
 import hashlib
+import http.client
 import importlib.util
 import json
 import os
 import re
 import secrets
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
 
-from definition import BRAND_FILE, BUILD, GAME_FILE, KEYS, Brand, Game, Wrong, brand_in, free, look as looks, need, public, read, write
+import newgame
+from definition import BRAND_FILE, BUILD, GAME_FILE, KEYS, Brand, Game, Wrong, brand_in, free, look as looks, money, need, public, read, write
 
 HERE = Path(__file__).resolve().parent
 
@@ -61,10 +70,11 @@ def beside(name):
 holds_key = beside("keys_in").holds_key  # the same answer as for the second copy
 NOTE = Path(os.environ.get("LAUNCHER_NOTE") or Path.home() / ".game-launcher")    # where the owner's launcher folder and this file are. Every game on this PC finds them through it
 BUILDS = Path(os.environ.get("LAUNCHER_BUILDS") or Path.home() / ".game-builds")  # one line: the folder all of the owner's PCs can open. share_build.py uses it too
+PLACES = {"picture": "launcher/background.jpg", "logo": "launcher/logo.png"}  # in the game's own folder
 KEEP = 2         # so many versions in the owner's folder can still be downloaded
 NOTES = 40       # so many versions under "What's new"
 HEAD = re.compile(r"== (\S+)(?: (\d{1,3}(?:\.\d{1,3}){1,2}))?")
-LIVE = ("build", "number", "date", "files", "sha256", "size", "download", "notes", "has", "server")  # what changes from version to version
+LIVE = ("build", "number", "date", "files", "sha256", "size", "download", "notes", "has", "server", "servers")  # what changes from version to version
 SKIP = re.compile(r"(^|/)Manifest_[^/]*$|\.pdb$|\.log$|^[^/]+/Saved/|^(whats-new|checked)\.txt$")
 # What has no place in a download. By its name:
 PRIVATE = re.compile(r"(?i)(^|/)(\.env([._-][^/]*)?|\.(npmrc|yarnrc|pypirc|netrc|pgpass|git-credentials|htpasswd)|id_(rsa|dsa|ecdsa|ed25519)[^/]*|owner\.(json|part)|key\.txt|(library|people)\.sqlite)$"
@@ -175,8 +185,22 @@ class Home:
             copied(file, to)
         return f"{self.start}{folder}/{name}"
 
+    def path(self, address):
+        """Where a file of any list in the shared folder lies: the Test server's list also names files from beside its own folder."""
+        return self.root / address[len("{home}/"):] if address.startswith("{home}/") else self.folder / address[len(self.start):]
+
     def text(self, address):
-        return (self.folder / address[len(self.start):]).read_text(encoding="utf-8")
+        return self.path(address).read_text(encoding="utf-8")
+
+    def wanted(self, game):
+        """Every file of this game that a list here offers now, whichever folder it lies in."""
+        found = set()
+        for file in (self.root / one / "index.json" for one in (".", "official", "server", "server-test")):
+            for entry in read(file)["games"] if file.is_file() else []:
+                for one in (entry, entry.get("servers", {})) if entry["id"] == game else ():
+                    if one.get("files", "").startswith("{home}/") and self.path(one["files"]).is_file():
+                        found |= {self.path(one["files"]), *(self.path(pack) for pack in packs(self.text(one["files"])) if pack.startswith("{home}/"))}
+        return found
 
     def bring(self, made, game, build, title, notes):
         to = self.folder / game / build
@@ -196,15 +220,15 @@ class Home:
         except OSError as wrong:
             raise Wrong(f"Can't change {self.folder / 'index.json'}: {wrong.strerror}. When that works again, run the same command once more")
 
-    def tidy(self, game):
-        """Older versions go, except for the packs a newer one still takes pieces from."""
-        place = self.folder / game
-        builds = sorted((one for one in place.iterdir() if one.is_dir() and BUILD.fullmatch(one.name)), key=lambda one: one.name)
-        needed = set()
-        for one in builds[-KEEP:]:
+    def tidy(self, game, before=()):
+        """Older versions go, except for what a list still offers, what it offered until now (before: somebody may be in the middle of it), and
+        the packs the last versions still take pieces from. A server's build takes some from the game's, so all of the folders count."""
+        versions = lambda folder: sorted((one for one in folder.iterdir() if one.is_dir() and BUILD.fullmatch(one.name)), key=lambda one: one.name) if folder.is_dir() else []
+        needed = self.wanted(game) | set(before)
+        for one in (one for folder in (".", "official", "server", "server-test") for one in versions(self.root / folder / game)[-KEEP:]):
             if (one / "files.txt").is_file():
-                needed |= {self.folder / pack[len(self.start):] for pack in packs((one / "files.txt").read_text(encoding="utf-8")) if pack.startswith(self.start)}
-        for one in builds[:-KEEP]:
+                needed |= {self.path(pack) for pack in packs((one / "files.txt").read_text(encoding="utf-8")) if pack.startswith("{home}/")}
+        for one in versions(self.folder / game)[:-KEEP]:
             for file in one.iterdir():
                 if file not in needed:
                     try:
@@ -216,11 +240,13 @@ class Home:
 
 
 class Servers(Home):
-    """For the dedicated servers of games whose server is a program of its own. Players never see this list."""
+    """The finished builds of dedicated servers. Their list is only for what the game's own list can't say: out of a locked library, or beside
+    public releases. Players never see it. Those of the Test versions lie apart."""
 
-    def __init__(self, mine):
+    def __init__(self, mine, test=False):
         super().__init__(mine)
-        self.folder, self.start = self.root / "server", "{home}/server/"
+        name = "server-test" if test else "server"
+        self.folder, self.start = self.root / name, f"{{home}}/{name}/"
 
 
 class Locked(Home):
@@ -245,7 +271,7 @@ class Locked(Home):
             raise SystemExit("That version is there already. Give this one another build name")
         super().bring(made, game, build, title, notes)
 
-    def tidy(self, game):
+    def tidy(self, game, before=()):
         pass  # somebody may be playing or downloading any of them
 
 
@@ -334,7 +360,7 @@ class Releases:
             if self.gh("api", "-X", "PUT", f"repos/{self.repo}/contents/README.md", "--input", "-", ok=True, input=json.dumps(body)).returncode:
                 say("The games are out. Only the download page at GitHub wasn't brought up to date, the next version does it")
 
-    def tidy(self, game):
+    def tidy(self, game, before=()):
         pass  # old releases cost nothing, and newer versions take pieces from them
 
 
@@ -406,14 +432,41 @@ def fetched(mine, folder, build=None, check=False):
         old = next((one.get("letter") for one in games if one["id"] == found.get("id")), None)
         open_ = free(games)
         together["letter"] = old or next((one for one in found.get("name", "").upper() if one in open_), open_[:1])
+    for key, place in PLACES.items():  # a file in its usual place is enough
+        if not found.get(key) and (folder / place).is_file():
+            found[key] = place
     game = Game(found, mine.brand)
     game.fits(games)
-    if game.picture:
-        need((folder / game.picture).is_file(), f"The picture {game.picture} isn't in {folder}")
+    for one, what in ((game.picture, "picture"), (game.logo, "logo")):
+        need(not one or (folder / one).is_file(), f"The {what} {one} isn't in {folder}")
     if not check and (fresh or json.dumps(found) != before):
         write(file, found)
-        say(f"{'Made' if fresh else 'Added to'} {file}. The line under the name, the story and the picture go in there")
+        say(f"Made {file}. The line under the name, the story and the picture go in there" if fresh else f"Written into {file}: {', '.join(key for key in found if key not in json.loads(before)) or 'the letter for its codes'}")
     return game
+
+
+def fresh_game(mine, options):
+    newgame.make(mine, options, guess, add, say)
+
+
+def ready(mine, options):
+    """What is done for this game and what isn't. It only looks."""
+    def places(game):
+        def out_(place):
+            return any(one["id"] == game.id and one.get("build") for one in place.read()["games"])
+        yield "A Test version is out, on your own PCs", out_(Home(mine)), "launcher.py test <finished build>"
+        if "server" in game.modes:
+            folder, have = home_folder(mine.brand) / "servers", keys(mine)
+            yield "The server's folder is made", (folder / game.id / "server.json").is_file(), "launcher.py keeper"
+            if game.test_server:
+                yield "The Test server's folder is made", (folder / (game.id + "-test") / "server.json").is_file(), "launcher.py keeper --test"
+                yield "Your PCs know the Test server", bool(have.get("testServers", {}).get(game.id, {}).get("address")), "launcher.py server --test ..."
+        if options.folder:
+            folder = options.folder.resolve()
+            need(folder.is_dir(), f"There is no folder {folder}")
+            yield "The finished build has the game's program", any((one / game.exe).is_file() or (one / game.test_exe).is_file() for one in (folder, folder / "Windows")), game.exe
+            yield "Nothing private is in the finished build", not kept_back(mine, folder), "launcher.py test names it"
+    newgame.ready(mine, options, fetched, places, say)
 
 
 def add(mine, options):
@@ -422,15 +475,22 @@ def add(mine, options):
         game = fetched(mine, options.game, getattr(options, "folder", None), looking)
         entry, games = game.entry(), mine.games()
         old = next((one for one in games if one["id"] == game.id), None)
-        if game.picture:
-            file = options.game / game.picture
-            entry["picture"] = f"{game.id}-{hashlib.sha256(file.read_bytes()).hexdigest()[:12]}.jpg"
+        art = {}
+        for key, name, end in (("picture", game.picture, ".jpg"), ("logo", game.logo, ".png")):
+            if name:
+                file = options.game / name
+                data = file.read_bytes()
+                need(data[:3] == b"\xff\xd8\xff" if end == ".jpg" else data[:8] == b"\x89PNG\r\n\x1a\n", f"{name} isn't a {end[1:].upper()} inside. Save it as one, renaming isn't enough")
+                need(key == "picture" or len(data) <= 1 << 20, f"The logo is only a small mark, {name} may have up to 1 MB")
+                entry[key] = f"{game.id}{'-logo' if key == 'logo' else ''}-{hashlib.sha256(data).hexdigest()[:12]}{end}"
+                art[entry[key]] = file
         if looking:
             say(f"{game.name} fits" + (". It is in the launcher already" + ("" if old == entry else ", with something else in its entry") if old else " and is new") + ". Nothing was changed")
             return game, entry
-        if game.picture and not (mine.shared / "pictures" / entry["picture"]).is_file():
-            (mine.shared / "pictures").mkdir(exist_ok=True)
-            copied(options.game / game.picture, mine.shared / "pictures" / entry["picture"])
+        for name, file in art.items():
+            if not (mine.shared / "pictures" / name).is_file():
+                (mine.shared / "pictures").mkdir(exist_ok=True)
+                copied(file, mine.shared / "pictures" / name)
         if old != entry:
             mine.keep([entry if one["id"] == game.id else one for one in games] if old else games + [entry])
             say(f"{game.name} is {'changed' if old else 'new'} in your launcher")
@@ -462,7 +522,7 @@ def staged(folder, to):
 def own(value):
     """Every key and code in the owner's file, whatever it's called there."""
     if isinstance(value, dict):
-        return [one for each in value.values() for one in own(each)]
+        return [one for name, each in value.items() if name not in ("name", "libraryPin") for one in own(each)]  # a server's name is no secret, and gate builds that fingerprint into the game on purpose
     return [value] if isinstance(value, str) and len(value) >= 8 else []
 
 
@@ -577,11 +637,10 @@ def listed(mine, place, index, now=None):  # now: the entry of the game that com
         if isinstance(place, Locked) and place.channel == "test":
             for key in ("server", "saves"):
                 entry.pop(key, None)
-        if entry.get("picture"):
-            file = mine.shared / "pictures" / entry["picture"]
-            entry.pop("picture")
+        for key in ("picture", "logo"):
+            file = mine.shared / "pictures" / (entry.pop(key, "") or "none")
             if file.is_file():
-                entry["picture"] = place.picture(file, file.name)
+                entry[key] = place.picture(file, file.name)
         games.append(entry)
     if home:  # the others keep the look they have until the owner says so
         index = {**index, "look": shown(mine, place)}
@@ -646,13 +705,33 @@ def packed(mine, place, game, build, folder, now):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def for_servers(mine, game, build, folder):
+def for_servers(mine, game, build, folder, test=False):
     """Packs the dedicated server and lays it beside the others. Its line for the list: no server takes this version before the game is out too."""
-    place = Servers(mine)
-    now = next((one for one in place.read()["games"] if one["id"] == game.id), {})
-    with packed(mine, place, game, build, folder, now) as (facts, made):
+    place = Servers(mine, test)
+    before = [one for one in (offers(place, game), offers(Home(mine, "test" if test else "official"), game)) if one.get("files", "").startswith("{home}/") and place.path(one["files"]).is_file()]
+    with packed(mine, place, game, build, folder, max(before, key=lambda one: one["build"], default={})) as (facts, made):
         place.bring(made, game.id, build, "", "")
     return {"id": game.id, "build": build, "files": place.address(game.id, build) + "/files.txt", "sha256": facts["sha256"]}
+
+
+def offers(place, game):
+    """What a server that reads this list gets, the same way keeper.py picks it: the version with the server in it, which may be older than the game's."""
+    now = next((one for one in place.read()["games"] if one["id"] == game.id), {})
+    return now.get("servers") or now
+
+
+def last_server(place, now, exe, kept):
+    """The newest version before this one that a server can run. A list from before 1.15 doesn't say it, so its version is looked into."""
+    found = [one for one in (kept, now.get("servers", {})) if one.get("files")]
+    if now.get("files") and "servers" not in now:
+        with contextlib.suppress(OSError, SystemExit):
+            if any(line.startswith("file ") and line.split(" ", 3)[3] == exe for line in place.text(now["files"]).splitlines()):
+                found.append({key: now[key] for key in ("id", "build", "files", "sha256")})
+    if isinstance(place, Home):
+        found = [one for one in found if place.path(one["files"]).is_file()]
+    else:  # at a public address, a file in the owner's own folder is no use to anybody
+        found = [one for one in found if not one["files"].startswith("{home}/")]
+    return max(found, key=lambda one: one["build"], default=None)
 
 
 def only_sender(mine, place, game, build):
@@ -676,13 +755,13 @@ def only_sender(mine, place, game, build):
 
 
 @contextlib.contextmanager
-def together(mine, game, build, servers, place):
+def together(game, build, servers, place, shelf):
     """The dedicated server's list changes first and goes back if the game doesn't come out after all. Neither gets ahead of the other."""
     if not servers:
         yield
         return
-    old = Servers(mine).read()
-    Servers(mine).offer({**old, "games": [one for one in old["games"] if one["id"] != game.id] + [servers]}, "")
+    old = shelf.read()
+    shelf.offer({**old, "games": [one for one in old["games"] if one["id"] != game.id] + [servers]}, "")
     try:
         yield
     except BaseException:
@@ -690,7 +769,7 @@ def together(mine, game, build, servers, place):
         with contextlib.suppress(BaseException):  # only the last word didn't arrive?
             out = any(one["id"] == game.id and one.get("build") == build for one in place.read()["games"])
         if not out:
-            Servers(mine).offer(old, "")
+            shelf.offer(old, "")
         raise
 
 
@@ -702,9 +781,13 @@ def bring(mine, options):
     need(test or re.fullmatch(r"\d{1,3}(\.\d{1,3}){1,2}", number), "An Official version needs its number: --number 1.0")
     need(not (test and options.testers) or mine.brand.locked, "Invited testers need your own server. Without one, Test versions stay on your own PCs")
     game, entry = add(mine, options)
+    need(not test or not game.saves or game.test_saves, f"This game always keeps its saves in {game.saves}, so its Test version would write into the saves of the Official one. Either it takes the folder the launcher gives it, or the Test build uses another folder and {GAME_FILE} names it: \"saves\": {{\"folder\": \"{game.saves}\", \"test\": \"{game.saves}Test\", ...}}")
     need(not (test and options.testers) or "{saves}" in game.words, "This game keeps its saves in a folder of its own, so a Test for somebody else would use the saves of their Official game. Let it take the folder the launcher gives it first")
     place, folder = Home(mine) if test and not options.testers else Locked(mine, "test") if test else official(mine), options.folder
     apart = isinstance(place, Locked)
+    if not test and not apart:
+        for one in (game.price, next((each for each in place.read()["games"] if each["id"] == game.id), {}).get("price", game.price)):
+            need(not one["amount"], f"{game.name} costs {money(one)}, and this would give the whole game to everybody for free. Nothing was sent. A game that costs money needs your own server and setup --access locked (launcher/SERVER.md). To give it away, write \"price\": {{\"amount\": 0, \"currency\": \"{one['currency']}\"}} into {GAME_FILE}" + ("" if one is game.price else ", then launcher.py price"))
     program = game.test_exe if test and not apart else game.exe
     if not (folder / program).is_file() and (folder / "Windows" / program).is_file():
         folder = folder / "Windows"  # Unreal puts the finished game one folder down
@@ -717,9 +800,14 @@ def bring(mine, options):
         need(not wrong, f"{', '.join(wrong[:4])} {'is' if len(wrong) == 1 else 'are'} from a build for testing, with its menus and logs. Players get a Shipping build and nothing beside it")
     if apart and game.engine == "unreal":
         need(carries(exe, mine.brand.start_path(game.id, place.channel, build)), f"This build doesn't check who may start it. Before building: python launcher.py gate {place.channel} --build {build}")
+        pin = keys(mine).get("libraryPin", "")
+        if pin and not carries(exe, pin):
+            say("Friends in your private network can't start this one, it was built before your PC knew that server's fingerprint. Run launcher.py gate again and build it once more")
 
-    apart_server = getattr(options, "server", None)
-    for part in (folder, apart_server if "server" in game.modes else None):
+    apart_server, beside = getattr(options, "server", None), not test or not apart  # invited testers have no server
+    ours = (game.test_server if test else game.server) if "server" in game.modes and beside else {}
+    need(not apart_server or ours, f"{game.name} has no {'Test ' if test else ''}server in its {GAME_FILE}" if beside else "Invited testers play without a server")
+    for part in (folder, apart_server):
         if part and part.is_dir():
             clean(mine, options, part, not test or apart)
     index = place.read()
@@ -732,32 +820,45 @@ def bring(mine, options):
     if not test:
         notes = [one for one in notes + now.get("notes", []) if one["lines"]][:NOTES]
     public(notes, "what's new")
-    if not test and "server" in game.modes:
+    if ours:
         if apart_server:
-            need((apart_server / game.server["exe"]).is_file(), f"{game.server['exe']} isn't in {apart_server}")
-        elif not (folder / game.server["exe"]).is_file():
-            say(f"This build has no {game.server['exe']} in it, so {game.server['name']} keeps its version. Players with the new one can't join it. Add --server <finished build of the server>")
+            apart_server = apart_server.resolve()
+            if not (apart_server / ours["exe"]).is_file() and (apart_server / "WindowsServer" / ours["exe"]).is_file():
+                apart_server = apart_server / "WindowsServer"
+            need((apart_server / ours["exe"]).is_file(), f"{ours['exe']} isn't in {apart_server}")
+        elif not (folder / ours["exe"]).is_file():
+            say(f"This build has no {ours['exe']} in it, so {game.server['name']}{' Test' if test else ''} keeps its version. {'Your new one' if test else 'Players with the new one'} can't join it. Add --server <finished build of the server>")
     with packed(mine, place, game, build, folder, {} if apart else now) as (facts, made):
         say(f"{build}: {facts['size'] / 2**30:.2f} GB, {facts['fresh'] / 2**20:.0f} MB of it new, packed in {time.monotonic() - begun:.0f} s")
         place.bring(made, game.id, build, title, "\n".join(f"- **{short}** {long}" for short, long in notes[0]["lines"]) if notes else "")
     fresh = {"id": game.id, "build": build, "number": number, "date": day(build), "files": place.address(game.id, build) + "/files.txt",
              "sha256": facts["sha256"], "size": facts["size"], "download": facts["download"], "notes": notes, "has": has(exe, game, game.entry())}
-    servers = for_servers(mine, game, build, apart_server.resolve()) if not test and apart_server and "server" in game.modes else None
+    shelf, inside = Servers(mine, test), bool(ours) and (folder / ours["exe"]).is_file()
+    same = {key: fresh[key] for key in ("id", "build", "files", "sha256")}
+    alone = apart or isinstance(place, Home) and any(one["id"] == game.id for one in shelf.read()["games"])  # its server may see nothing but the folder for servers, so that one gets all of it
+    servers = for_servers(mine, game, build, apart_server, test) if apart_server else for_servers(mine, game, build, folder, test) if inside and alone else same if inside else None
     with mine.alone():
         keys(mine)  # the owner's PCs know by it that they are the owner's
         index = place.read()  # another game may have come out meanwhile, or this one's price or server changed
         now = next((one for one in index["games"] if one["id"] == game.id), {})
         need(now.get("build", "") <= build, f"{now.get('build')} came out meanwhile and is newer. This one wasn't offered")
         fresh.update({key: now[key] for key in ("server", "price") if key in now})
+        kept, before = next((one for one in shelf.read()["games"] if one["id"] == game.id), {}), shelf.wanted(game.id)
+        if ours and not apart:  # the game's own list always says which version its server takes, so a version without the server in it changes nothing for that one
+            usable = servers if servers and (isinstance(place, Home) or not servers["files"].startswith("{home}/")) else same if inside else last_server(place, now, ours["exe"], kept)
+            fresh.update({"servers": usable} if usable else {})
         index["games"] = [one for one in index["games"] if one["id"] != game.id] + [fresh]
         index = listed(mine, place, index, entry)
-        with together(mine, game, build, servers, place):
+        with together(game, build, servers if apart or kept or not isinstance(place, Home) and apart_server else None, place, shelf):
             place.offer(index, title)
         costs = next((one for one in index["games"] if one["id"] == game.id), {}).get("price", game.price)  # what the list says now, not what was meant
-    place.tidy(game.id)
-    if servers:
-        Servers(mine).tidy(game.id)
-        say(f"{game.server['name']} gets it by itself")
+    place.tidy(game.id, before)
+    if ours:
+        shelf.tidy(game.id, before)
+        lines = [one for one in (servers, fresh.get("servers"), kept) if one]
+        trouble = stuck(mine, game, test, fresh, [one for one in lines if one["build"] == max(each["build"] for each in lines)]) if lines else ""
+        if trouble or servers:
+            say(trouble or f"{game.server['name']}{' Test' if test else ''} gets it by itself")
     say(f"{title} is out: {place.name}. {time.monotonic() - begun:.0f} s")
     if not test and (costs["amount"] or game.price["amount"]):
         say(f"It costs {money(costs)}" + (f", as before. {GAME_FILE} says {money(game.price)}: python launcher.py price changes it" if costs != game.price else ""))
@@ -765,13 +866,10 @@ def bring(mine, options):
         say("In this version: " + ("private games" if {"invite", "host"} <= set(fresh["has"]) else "no private games yet"))
 
 
-def money(found):
-    return f"{found['amount'] / 100:.2f} {found['currency'].upper()}" if found["amount"] else "nothing"
-
-
 def price(mine, options):
     """The only way a game that is out gets another price. It comes from the game's launcher.json."""
     game, place = add(mine, options)[0], official(mine)
+    need(not game.price["amount"] or mine.brand.locked, f"Your games are open to everybody, so nobody could pay the {money(game.price)}. Nothing was changed. Your own server and setup --access locked come first (launcher/SERVER.md)")
     with mine.alone():
         index = place.read()
         entry = next((one for one in index["games"] if one["id"] == game.id), None)
@@ -824,17 +922,78 @@ def setup(options):
 
 
 def build(mine, options):
+    """Two programs with one look. The owner's has Manage, Test versions and the shared folder in it. The players' doesn't even have the code for that."""
     need(os.name == "nt", "The launcher is a Windows program, so it is built on a Windows PC")
-    done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "app/build.ps1"), "-Mine", str(mine.folder)])
+    invited = getattr(options, "invited", False)
+    done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "app/build.ps1"), "-Mine", str(mine.folder), *(["-Invited"] if invited else [])])
     need(not done.returncode, "It didn't build. The lines above say why")
-    exe = mine.saved / (mine.brand.name + ".exe")
-    shutil.copyfile(mine.saved / "Launcher.exe", exe)
-    say(f"Open {exe} once. It moves in, with a place on the desktop and in the start menu, and updates itself from then on")
+    exe = mine.saved / (owner_name(mine.brand) + ".exe")
+    shutil.copyfile(mine.saved / "Owner.exe", exe)
+    for_my_pcs(mine, exe, (HERE / "app/version.txt").read_text().strip())
+    say(f"Open {exe} once. It moves in, with a place on the desktop and in the start menu, and updates itself from then on. This one is only for your own PCs, never send it to anybody. Others get the players' launcher: launcher.py release")
+    if invited:
+        say(f"{mine.saved / 'Invited.exe'} is for friends in your private network. launcher/SERVER.md says what else they need")
+
+
+def owner_name(brand):
+    return brand.name + " (Owner)"
+
+
+def for_my_pcs(mine, exe, version):
+    """The owner's other PCs get the new launcher from the shared folder, never from the internet."""
+    mark = hashlib.sha256(exe.read_bytes()).hexdigest()
+    place, name = Home(mine), f"owner-{version}-{mark[:8]}.exe"
+    with mine.alone():
+        url = place.place(exe, "launcher", name)
+        place.offer({**listed(mine, place, place.read()), "launcher": {"version": version, "url": url, "sha256": mark}}, "")
+        for old in sorted((place.folder / "launcher").glob("owner-*.exe"), key=lambda one: one.stat().st_mtime)[:-KEEP]:
+            if old.name != name:
+                with contextlib.suppress(OSError):
+                    old.unlink()
+
+
+def private(mine, options):
+    """Where the owner's own server listens to the owner: on Tailscale or at home, with a certificate it made itself. The fingerprint says which one."""
+    have = keys(mine)
+    if options.address:
+        at = urllib.parse.urlsplit(options.address)
+        need(at.scheme == "https" and at.hostname and re.search("[a-z]", at.hostname) and at.path == "/library/" and not (at.query or at.fragment or at.username), "The address looks like https://server.your-net.ts.net:8443/library/ and has a name in it, no number")
+        need(re.fullmatch("[0-9a-f]{64}", options.fingerprint or ""), "--fingerprint is the 64 letters and digits that the server shows when service.py private starts. Read it there, not in a message")
+        private_ask(options.address, options.fingerprint, {mine.brand.header("Owner"): have["key"]}, "/library/access", {"action": "list", "game": "none"})
+        have.update(privateLibrary=options.address, libraryPin=options.fingerprint)
+        with mine.alone():
+            keep(home_folder(mine.brand), {**keys(mine), "privateLibrary": options.address, "libraryPin": options.fingerprint})
+        say("Your server knows you. Your launchers use it from now on")
+    else:
+        say(have.get("privateLibrary") or "Not set yet. launcher/SERVER.md says how")
+
+
+def private_ask(address, pin, headers, path, body=None, method=None):
+    """One question to that server, and only to that one: its fingerprint is looked at before a single word is said."""
+    at = urllib.parse.urlsplit(address)
+    trust = ssl.create_default_context()
+    trust.check_hostname, trust.verify_mode = False, ssl.CERT_NONE  # nobody else vouches for it. The fingerprint does
+    line = http.client.HTTPSConnection(at.hostname, at.port or 443, timeout=30, context=trust)
+    try:
+        line.connect()
+        if hashlib.sha256(line.sock.getpeercert(True)).hexdigest() != pin:
+            raise OSError("This isn't your server: its fingerprint is another one. Nothing was sent")
+        line.request(method or ("GET" if body is None else "POST"), path, None if body is None else json.dumps(body).encode(), {**headers, "Content-Type": "application/json"})
+        answer = line.getresponse()
+        data = answer.read(8 << 20)
+    except http.client.HTTPException as problem:
+        raise OSError(str(problem)) from None
+    finally:
+        line.close()
+    if answer.status != 200:
+        raise OSError("Your server doesn't know this PC's owner key. LIBRARY_OWNER_HASH there has to be its fingerprint: python launcher.py fingerprint" if answer.status in (403, 404) else f"The server says {answer.status}")
+    return json.loads(data)
 
 
 def release(mine, options):
     exe, version = mine.saved / "Launcher.exe", (HERE / "app/version.txt").read_text().strip()
     need(exe.is_file(), "Build it first: python launcher.py build")
+    need(owner_name(mine.brand).encode("utf-16-le") not in exe.read_bytes(), "That is the owner's launcher. It never goes to anybody else. Build again: python launcher.py build")
     place = official(mine)
     index = place.read()
     need(index.get("launcher", {}).get("version") != version, f"Launcher {version} is out already")
@@ -895,6 +1054,8 @@ def named(address):
 def server(mine, options):
     game, place = fetched(mine, options.game), official(mine)
     need("server" in game.modes, f"{game.name} has no dedicated server in its {GAME_FILE}")
+    if options.test:
+        return test_server(mine, options, game)
     if options.name:
         need(named(options.address) and (not options.asking or named(options.asking)), "Only a name goes on the list, like play.example.com:7777, for --address and for --asking. Everybody can read the list, and a plain number could lead to somebody's home. Nothing was changed")
     with mine.alone():
@@ -907,6 +1068,25 @@ def server(mine, options):
             entry.pop("server", None)
         place.offer(listed(mine, place, index), f"{game.name}: the server")
     say("The launchers know it within ten minutes")
+
+
+def test_server(mine, options, game):
+    """Never on a list: only the owner's own launchers know it, out of the owner's own folder. So a plain number is fine here."""
+    need(game.test_server, f'{game.name} has no Test server in its {GAME_FILE}. Under "server" it needs "test": {{"port": 7787, "asking": 7788}}')
+    need(not options.name or all(re.fullmatch(r"[A-Za-z0-9.-]+:\d{1,5}", one) for one in (options.address, options.asking)), "The Test server needs --address name:port and --asking name:port")
+    with mine.alone():
+        have = keys(mine)
+        tests = have.setdefault("testServers", {})
+        if options.name:
+            tests[game.id] = {"name": options.name, "address": options.address, "asking": options.asking, "code": tests.get(game.id, {}).get("code") or test_code()}
+        else:
+            tests.pop(game.id, None)
+        keep(home_folder(mine.brand), have)
+    say("Your own PCs know the Test server within ten minutes. Nobody else hears of it" if options.name else "The Test server is off the list")
+
+
+def test_code():
+    return "test-" + secrets.token_hex(16)
 
 
 def keys(mine):
@@ -930,6 +1110,13 @@ def keep(folder, have):
 def ask(mine, door, key, body=None):
     """Asks the owner's own server as the owner."""
     need(mine.brand.service, "This needs your own server, see launcher/README.md. Without one the launcher works for you and for free games")
+    have = keys(mine)
+    if have.get("privateLibrary"):
+        try:
+            return private_ask(have["privateLibrary"], have.get("libraryPin", ""), {mine.brand.header("Owner"): key}, f"/api/{door}", body)
+        except (OSError, ValueError) as problem:
+            raise SystemExit(f"{problem or 'The server does not answer'}. Nothing was changed there") from None
+    need(mine.brand.service.startswith("http://127.0.0.1:"), "Your server doesn't listen to its owner over the internet. Tell this PC the private way to it once: python launcher.py private --address ... --fingerprint ... (launcher/SERVER.md)")
     call = urllib.request.Request(f"{mine.brand.service}/api/{door}", data=None if body is None else json.dumps(body).encode(), headers={mine.brand.header("Owner"): key, "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(call, timeout=30) as answer:
@@ -940,17 +1127,66 @@ def ask(mine, door, key, body=None):
         raise SystemExit("The server doesn't answer. Try again in a minute")
 
 
+def listings(mine):
+    """The lists keeper.py is pointed at by itself. Any other was chosen by the owner and stays."""
+    folder = home_folder(mine.brand)
+    return {*(str(folder / one / "index.json") for one in (".", "official", "server", "server-test")), f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json"}
+
+
+def source(mine, game, test=False):
+    """The list this game's server takes its versions from. It is the game's own list, so its address stays the same for good. The one for servers
+    counts only for a locked library, whose files need a right, and while a newer build of this game's server lies nowhere else."""
+    shelf, place = Servers(mine, test), Home(mine) if test else official(mine)
+    if isinstance(place, Locked):
+        return str(shelf.folder / "index.json")
+    kept = offers(shelf, game)
+    there = next((one.get("servers", {}) for one in place.read()["games"] if one["id"] == game.id), {}) if kept else {}
+    if kept and kept["build"] >= there.get("build", "") and kept["files"] != there.get("files"):
+        return str(shelf.folder / "index.json")
+    return str(place.folder / "index.json") if isinstance(place, Home) else f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json"
+
+
+def stuck(mine, game, test, own, good):
+    """What the owner has to do before their server gets its newest version, or nothing. It looks at what the server's own folder says, as launcher.py
+    keeper made it, and into the list it reads. own: the game's line in its own list. good: the lines that lead to that version."""
+    to, address = home_folder(mine.brand) / "servers" / (game.id + ("-test" if test else "")), ""
+    if (to / "server.json").is_file():
+        address = read(to / "server.json").get("list", "")
+    if not address:
+        return ""
+    name, right, web = game.server["name"] + (" Test" if test else ""), source(mine, game, test), f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json"
+    again = f"Run launcher.py keeper{' --test' if test else ''} once more, copy"
+    moved = address in listings(mine) - {right}
+    place = f"{name} still looks for its versions in another place. {again} keeper.py and server.json from {to} to the server and start it again"
+    if moved and "https://" in address + right:
+        return place
+    knows = (to / "keeper.py").is_file() and 'get("servers")' in (to / "keeper.py").read_text(encoding="utf-8")  # the one from before 1.15 doesn't
+    leads = lambda one: any(one.get("build") == each["build"] and one.get("files") == each["files"] for each in good)
+    found = own if address == web else {} if address in listings(mine) else None
+    if not address.startswith("https://"):
+        with contextlib.suppress(OSError, ValueError, KeyError, Wrong):
+            found = next((one for one in json.loads(Path(address).read_text(encoding="utf-8-sig"))["games"] if one["id"] == game.id), {})
+    if found is None:  # a name only the server itself knows. Whatever list that is, the newer keeper.py finds its way in it
+        return "" if knows or mine.brand.locked or leads(own) else f"{name} may not find its version: its keeper.py is older than this list, and this PC can't look into {address}. {again} keeper.py from {to} to the server and start it again"
+    if leads(found if not knows else found.get("servers") or found):
+        return ""
+    if leads(found.get("servers", {})):
+        return f"{name} doesn't find its version yet, because its keeper.py is older than this list. {again} keeper.py from {to} to the server and start it again"
+    return place if moved else f"{name} reads {address}, and its version isn't in there. Its list is {right}: write the name the server has for that as \"list\" into its server.json"
+
+
 def keeper(mine, options):
     """The folder a dedicated server runs from: keeper.py, its settings and its own key. The service only keeps the key's fingerprint.
     With it the owner gets a code of their own, like every player. Safe to run again."""
     game, folder = fetched(mine, options.game), home_folder(mine.brand)
     need("server" in game.modes, f"{game.name} has no dedicated server in its {GAME_FILE}")
+    if options.test:
+        return test_keeper(mine, options, game, folder)
     to = folder / "servers" / game.id
     to.mkdir(parents=True, exist_ok=True)
     told = {"id": game.id, "word": mine.brand.word, "service": mine.brand.service, "name": game.server["name"], "exe": game.server["exe"], "words": game.server_words(), "port": game.server["port"], "asking": game.server["asking"]}
     old = read(to / "server.json") if (to / "server.json").is_file() else {}
-    apart = folder / "server" / "index.json"
-    told["list"] = old.get("list") or (str(apart) if apart.is_file() or mine.brand.locked else f"https://raw.githubusercontent.com/{mine.brand.releases}/main/index.json" if mine.brand.releases else str(folder / "official" / "index.json"))
+    told["list"] = old["list"] if old.get("list") and old["list"] not in listings(mine) else source(mine, game)
     write(to / "server.json", told)
     shutil.copyfile(HERE / "game" / "keeper.py", to / "keeper.py")
     if mine.brand.service:
@@ -967,6 +1203,32 @@ def keeper(mine, options):
         say("key.txt in there is this server's own key. It goes on the server and nowhere else. Your own code is kept on your PCs, and your launcher uses it by itself")
     say(f"Copy this folder to the server and start keeper.py there: {to}")
     say(f"It gets its versions from {told['list']}" + ("" if told["list"].startswith("https://") else ". If the server sees that folder under another name, change \"list\" in server.json"))
+
+
+def test_keeper(mine, options, game, folder):
+    """The Test server's folder: its own world, ports and code. It takes the Test versions from the owner's shared folder and never from the internet."""
+    need(game.test_server, f'{game.name} has no Test server in its {GAME_FILE}. Under "server" it needs "test": {{"port": 7787, "asking": 7788}}')
+    to, name = folder / "servers" / (game.id + "-test"), game.server["name"] + " Test"
+    rules = to / "saves" / "Saved" / "server.txt"
+    rules.parent.mkdir(parents=True, exist_ok=True)
+    with mine.alone():
+        have = keys(mine)
+        found = have.setdefault("testServers", {}).setdefault(game.id, {"name": name, "address": "", "asking": "", "code": ""})
+        if options.new or not found.get("code"):
+            found["code"] = test_code()
+        keep(folder, have)
+    old = read(to / "server.json") if (to / "server.json").is_file() else {}
+    alone = game.test_server["exe"] != game.test_exe  # a program of its own has a list of its own, launcher.py test --server fills it
+    listing = old["list"] if old.get("list") and old["list"] not in listings(mine) else source(mine, game, True)
+    write(to / "server.json", {"id": game.id, "test": True, "word": mine.brand.word, "service": "", "name": name, "words": game.server_words(), **game.test_server, "list": listing})
+    rules.write_text(f"# The Test server's own code. Only the owner's launchers have it.\npassword = {found['code']}\n# Players read this name in the game.\nname = {name}\n", encoding="utf-8")
+    shutil.copyfile(HERE / "game" / "keeper.py", to / "keeper.py")
+    say(f"Copy this folder to the server, beside the Official one and never into it, and start keeper.py there: {to}")
+    if alone:
+        say(f"Its program is one of its own, so each Test version brings it along: launcher.py test <finished build> --server <finished build of the server>")
+    say(f"It takes its versions from {listing}. If the server sees that folder under another name, change \"list\" in server.json")
+    if not found.get("address"):
+        say('Then tell your launchers where it is: launcher.py server --test --name "' + name + f'" --address <name or number>:{game.test_server["port"]} --asking <name or number>:{game.test_server["asking"]}')
 
 
 def heard(mine, options):
@@ -996,17 +1258,20 @@ def gate(mine, options):
     module = options.game / "Source" / game.module
     need(module.is_dir(), f"There is no {module}")
     path = f'#define LAUNCHER_START_PATH L"{mine.brand.start_path(game.id, options.channel, options.build)}"' if options.build else "#undef LAUNCHER_START_PATH"
-    host = re.sub(r"^https?://", "", mine.brand.service)
+    host, pin = re.sub(r"^https?://", "", mine.brand.service), keys(mine).get("libraryPin", "")
     (module / "LauncherEdition.h").write_bytes(f"""#pragma once
 // Made by launcher.py gate for one build. Keep it out of Git.
 #define LAUNCHER_HOST L"{host.partition(':')[0]}"
 #define LAUNCHER_PORT {host.partition(':')[2] or 443}
 #define LAUNCHER_FLAGS {'WINHTTP_FLAG_SECURE' if mine.brand.service.startswith('https://') else 0}
 #define LAUNCHER_HEADER L"{mine.brand.header('Launch')}"
+#define LAUNCHER_MODE_HEADER L"{mine.brand.header('Mode')}"
 #define LAUNCHER_TICKET L"{mine.brand.ticket}"
+#define LAUNCHER_DOOR L"{mine.brand.door}"
+{f'#define LAUNCHER_PIN L"{pin}"' if pin else '#undef LAUNCHER_PIN'}
 {path}
 """.encode("utf-8"))
-    say("The next build checks who may start it" if options.build else "The next build starts without a check")
+    say("The next build checks who may start it" + (". It also takes the answer from your private server, which it knows by its fingerprint. Its address isn't in the game" if pin else "") if options.build else "The next build starts without a check")
 
 
 def out(mine, options):
@@ -1034,8 +1299,12 @@ def main():
 
     text = [(f"--{one}", {}) for one in ("name", "company", "word", "accent", "site", "service", "releases", "donate")]
     job("setup", *text, ("--access", {"choices": ("open", "locked")}), ("--folder", {}), ("--builds", {}), ("--no-build", {"action": "store_true"}), game=False)
-    for name in ("build", "release", "list", "heard", "fingerprint"):
+    job("build", ("--invited", {"action": "store_true", "help": "also the launcher for friends in your private network"}), game=False)
+    for name in ("release", "list", "heard", "fingerprint"):
         job(name, game=False)
+    job("private", ("--address", {}), ("--fingerprint", {}), game=False)
+    job("new", ("--from", {"dest": "given", "type": Path, "help": "the answers in a file, for an AI that asked them already"}), ("--check", {"action": "store_true", "help": "shows what would be made and changes nothing"}))
+    job("check", ("folder", {"type": Path, "nargs": "?", "help": "a finished build, to look into as well"}))
     job("look", ("--background", {"help": "a JPG, or none"}), ("--behind", {"choices": ("empty", "all"), "help": "only where a game has no picture of its own, or behind every game"}),
         ("--accent", {"help": "the launcher's colour, like #5B8DEF"}), ("--one", {"choices": ("yes", "no"), "help": "that colour for every game too"}), ("--title", {"help": "the name at the top left"}),
         ("--message", {"help": "one line everybody sees"}), ("--link", {"action": "append", "help": 'a button: "Our Discord=https://..."'}), ("--no-links", {"action": "store_true"}),
@@ -1044,11 +1313,12 @@ def main():
     job("add", ("--check", {"action": "store_true"}))
     history = ("--history", {"type": Path})
     fine = ("--fine", {"action": "append", "metavar": "FILE", "help": "the owner looked at this file, and players may have it"})
-    job("test", ("folder", {"type": Path}), ("--build", {}), history, fine, ("--testers", {"action": "store_true", "help": "for people you invited to Test, through your own server"}))
+    job("test", ("folder", {"type": Path}), ("--build", {}), history, fine, ("--testers", {"action": "store_true", "help": "for people you invited to Test, through your own server"}),
+        ("--server", {"type": Path, "help": "the finished build of the Test server, when it is a program of its own"}))
     job("official", ("folder", {"type": Path}), ("--number", {}), ("--build", {}), history, fine, ("--server", {"type": Path, "help": "the finished build of the dedicated server, when it is a program of its own"}))
     job("price")
-    job("server", ("--name", {}), ("--address", {"default": ""}), ("--asking", {"default": ""}))
-    job("keeper", ("--new", {"action": "store_true", "help": "another key, when the old one got into wrong hands"}))
+    job("server", ("--name", {}), ("--address", {"default": ""}), ("--asking", {"default": ""}), ("--test", {"action": "store_true", "help": "the one for your Test versions"}))
+    job("keeper", ("--test", {"action": "store_true", "help": "the one for your Test versions"}), ("--new", {"action": "store_true", "help": "another key, when the old one got into wrong hands"}))
     job("gate", ("channel", {"choices": ("official", "test")}), ("--build", {}))
     options = parser.parse_args()
     if getattr(options, "game", None):
@@ -1056,7 +1326,7 @@ def main():
     try:
         if options.job == "setup":
             return setup(options)
-        work = {"build": build, "release": release, "look": look, "add": add, "test": bring, "official": bring, "price": price, "server": server, "keeper": keeper, "heard": heard, "list": out, "fingerprint": fingerprint, "gate": gate}
+        work = {"build": build, "release": release, "look": look, "add": add, "test": bring, "official": bring, "price": price, "server": server, "keeper": keeper, "heard": heard, "list": out, "fingerprint": fingerprint, "gate": gate, "private": private, "new": fresh_game, "check": ready}
         work[options.job](Mine(), options)
     except Wrong as problem:
         raise SystemExit(str(problem)) from None
