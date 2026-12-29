@@ -213,7 +213,9 @@ static class Look
         shell.Unlock(); Draw(shell, to, "x-itch"); Must(button("Buy on itch.io  ·  $5 USD") && button("Sign in with itch.io") && !button("Buy Official") && !button("Restore a purchase"), "Wrong buttons for a game on itch.io"); shell.Shut();
         shell.Pick(shell.shelves[1]); shell.Unlock(); Must(!button("Buy on") && !button("Sign in"), "A page that isn't on itch.io was offered"); shell.Shut();
         shell.ApplyCatalog(Games(index), Library.Json.Deserialize<GameAccess.Reply>(shop.Replace("\"buy\":[\"river-town\",\"bell-game\"]", "\"buy\":[]"))); shell.Pick(shell.shelves[0]);
-        shell.Unlock(); Must(!button("Buy on") && button("Sign in with itch.io"), "Paused sales still sell, or lock out who owns it"); shell.Shut();
+        shell.Unlock(); Must(!button("Buy on") && button("Sign in with itch.io"), "Paused sales still sell, or lock out who owns it"); Must(!button("Disconnect"), "Nothing to disconnect here"); shell.Shut();
+        shell.ApplyCatalog(Games(index), Library.Json.Deserialize<GameAccess.Reply>(shop.Replace("\"status\":\"\"", "\"status\":\"\",\"linked\":true"))); shell.Pick(shell.shelves[0]);
+        shell.Unlock(); Must(button("Sign in with itch.io") && button("Disconnect itch.io"), "A sign-in whose answer got lost can't be undone"); shell.Shut();
 
         // a tester sees what Official costs, also when the Test version names another price
         var selling = Games(index); selling.games[0].price = new Library.Cost { amount = 500 };

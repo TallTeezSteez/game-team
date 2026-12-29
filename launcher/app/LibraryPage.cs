@@ -193,11 +193,11 @@ sealed partial class Launcher
                 return;
             }
             if (!here()) return;
+            if (found.status == "different" && !OnThisPc()) { itch.linked = true; Word(list, "Disconnect itch.io from this PC", () => LeaveItch(list, info)); }
             if (found.status == "move") Big(list, "Sign in again and move it here", async () => await SignInItch(game, list, info, true));
             info.Text = found.status == "move" ? "This itch.io account is in use on another PC. You can move your games here, then they don't start there any more. Saves, Test and server invitations stay on the other PC." :
                 found.status == "missing" ? "This itch.io account doesn't have the game. Claim it there with the same account, then sign in again." :
                 found.status == "different" ? "This PC is signed in with another itch.io account. Disconnect that one first." :
-                found.status == "limited" ? "The owner limited this account. Ask them before you move it." :
                 found.status == "cancelled" ? "You said no on itch.io. Nothing was changed." :
                 found.status == "denied" ? "itch.io didn't accept that sign-in. Try again." : "itch.io didn't answer. Try again in a moment.";
         }
@@ -205,6 +205,9 @@ sealed partial class Launcher
         catch (Exception) { info.Text = "Couldn't sign in with itch.io. Check your connection and try again."; }
         finally { signingIn = false; list.IsEnabled = true; }
     }
+
+    /// The server may know a sign-in whose answer never got here. Then this PC has to be able to let go of it too.
+    bool OnThisPc() { return Itch.Load() != null || itch.linked; }
 
     void ItchPart(Library.Entry game, StackPanel list, TextBlock info)
     {
@@ -220,7 +223,7 @@ sealed partial class Launcher
                 catch (Exception) { info.Text = "Couldn't open your browser."; }
             });
         if (!known || itch.status != "linked") Big(list, "Sign in with itch.io", async () => await SignInItch(game, list, info, false));
-        if (known) Word(list, "Disconnect itch.io from this PC", () => LeaveItch(list, info));
+        if (OnThisPc()) Word(list, "Disconnect itch.io from this PC", () => LeaveItch(list, info));
     }
 
     /// It ends the access that came from itch.io, for all games. The games, saves and invitations on this PC stay.

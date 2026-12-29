@@ -75,15 +75,17 @@ class Itch:
             raise Unavailable()
         return found["owns"]
 
-    def look(self, token, numbers):
-        """({game: True or False} for those itch.io answered, "linked", "denied" or "unavailable"). What it says about one game, or doesn't,
-        never hides the others, and their order changes, so a slow one can't keep the same game waiting each time."""
+    def look(self, token, numbers, noes, another):
+        """({game: (True or False, turn)} for those itch.io answered, "linked", "denied" or "unavailable"). What it says about one game, or doesn't,
+        never hides the others, and their order changes, so a slow one can't keep the same game waiting each time.
+        turn: for a yes how many noes had come in when it was asked, for a no its own number among them, taken as soon as it is here."""
         found, refused, end = {}, 0, time.monotonic() + ALL
         for game, number in random.sample(list(numbers.items()), len(numbers)):
             if time.monotonic() > end:
                 break
+            before = noes()
             try:
-                found[game] = self.owns(token, number)
+                found[game] = (True, before) if self.owns(token, number) else (False, another())
             except Rejected:
                 refused += 1
             except Unavailable:

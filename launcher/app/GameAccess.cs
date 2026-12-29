@@ -45,10 +45,12 @@ static class GameAccess
         public bool paid, itch;
         public bool official, test;
     }
-    /// What the server says about the games that are sold on itch.io. status: "" nobody signed in, linked, denied, unavailable, and after a sign-in also missing, move, different, limited
+    /// What the server says about the games that are sold on itch.io. status: "" nobody signed in, linked, denied, unavailable, and after a sign-in also missing, move, different.
+    /// linked: this PC is signed in, as far as the server knows
     internal sealed class Shop
     {
         public string client = "", status = "", token = "";
+        public bool linked;
         public Dictionary<string, string> pages = new Dictionary<string, string>(); // game, and its page there
         public List<string> buy = new List<string>();
     }
