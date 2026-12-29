@@ -44,7 +44,9 @@ CREATE TABLE IF NOT EXISTS registered (fingerprint TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS limits (device TEXT, game TEXT, label TEXT NOT NULL, official INTEGER NOT NULL, test INTEGER NOT NULL, PRIMARY KEY (device, game));
 CREATE TABLE IF NOT EXISTS ticket_modes (token TEXT PRIMARY KEY, mode TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS itch_links (account TEXT PRIMARY KEY, device TEXT NOT NULL, proof TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS itch_owned (device TEXT NOT NULL, game TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (device, game));
+CREATE TABLE IF NOT EXISTS itch_owned (device TEXT NOT NULL, game TEXT NOT NULL, until INTEGER NOT NULL, turn INTEGER NOT NULL, PRIMARY KEY (device, game));
+CREATE TABLE IF NOT EXISTS itch_held (account TEXT NOT NULL, game TEXT NOT NULL, label TEXT NOT NULL, official INTEGER NOT NULL, PRIMARY KEY (account, game));
+CREATE TABLE IF NOT EXISTS itch_turns (last INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS recovery (purchase TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL);
 """
 
@@ -192,7 +194,7 @@ class Library:
     def players(self, db):
         out = []
         for device, game in db.execute("""SELECT device, game FROM passes WHERE device IS NOT NULL UNION SELECT device, game FROM orders WHERE state='paid'
-                                          UNION SELECT device, game FROM limits UNION SELECT device, game FROM itch_owned""").fetchall():
+                                          UNION SELECT device, game FROM limits UNION SELECT device, game FROM itch_owned WHERE until>0""").fetchall():
             limit = db.execute("SELECT * FROM limits WHERE device=? AND game=?", (device, game)).fetchone()
             pass_ = db.execute("SELECT label FROM passes WHERE device=? AND game=? ORDER BY rowid LIMIT 1", (device, game)).fetchone()
             one = {"person": digest(device), "game": game, "paid": self.paid(db, device, game), "itch": self.from_itch(db, device, game),
@@ -212,6 +214,7 @@ class Library:
                 player = self.player(db, ask["person"])
                 old = db.execute("SELECT official, test FROM limits WHERE device=? AND game=?", (player, game)).fetchone() or {one: None for one in RIGHTS}
                 db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?,?,?)", (player, game, self.label(ask), *(self.chosen(ask, one + "Limit", game, one, old[one]) for one in RIGHTS)))
+                self.forgive(db, player, game)
             elif action in ("issue", "give", "register", "change"):
                 rights = [ask.get(one, False) for one in RIGHTS]
                 require(all(type(one) is bool for one in rights) and (any(rights) or action == "change"))
@@ -387,7 +390,7 @@ class Library:
     def linked(self):
         """Does anybody play because of itch.io?"""
         with closing(self.connect()) as db:
-            return db.execute("SELECT 1 FROM itch_owned").fetchone() is not None
+            return db.execute("SELECT 1 FROM itch_owned WHERE until>0").fetchone() is not None
 
     def numbers(self):
         """{game: its number on itch.io}. Two games with one number would both open for one purchase, so only the first of them counts."""
@@ -401,10 +404,9 @@ class Library:
         """Games with a page on itch.io that this server doesn't ask about: LIBRARY_ITCH_CLIENT is missing, or another game has the same number."""
         return [one["id"] for one in self.shelf("official").values() if one.get("itch") and one["id"] not in self.numbers()]
 
-    def held_back(self, db, device):
-        """Did the owner switch something off for this PC, in a game from itch.io? Then a new sign-in must not be the way around it."""
-        return any(ways(held) & self.supported(game, "official") != self.supported(game, "official")
-                   for game, held in db.execute("SELECT game, official FROM limits WHERE device=?", (device,)).fetchall() if game in self.numbers())
+    def held_back(self, limits):
+        """Did the owner switch something off that shows, in a game from itch.io? Then a new sign-in must not be the way around it."""
+        return any(ways(one["official"]) & self.supported(one["game"], "official") != self.supported(one["game"], "official") for one in limits if one["game"] in self.numbers())
 
     def chained(self, db, device):
         """What was ever switched off on this PC for games from itch.io, also what this version of a game doesn't have, so that nobody sees it now."""
@@ -412,20 +414,39 @@ class Library:
         return [one for one in db.execute("SELECT * FROM limits WHERE device=?", (device,)).fetchall()
                 if one["official"] != ALL and (one["game"] not in shelf or shelf[one["game"]].get("itch"))]
 
-    def carry(self, db, old, device):
+    def chains(self, db, account, link):
+        """The same for an account: its PC's as long as it is signed in there. After that what was off when it signed out, and nothing that the
+        owner switches off later on that PC, because that is meant for somebody else."""
+        return self.chained(db, link["device"]) if link["proof"] else db.execute("SELECT * FROM itch_held WHERE account=?", (account,)).fetchall()
+
+    def forgive(self, db, device, game):
+        """What the owner switches on again on a PC counts for those who signed out there too."""
+        now = ways(db.execute("SELECT official FROM limits WHERE device=? AND game=?", (device, game)).fetchone()[0])
+        for one in db.execute("SELECT h.* FROM itch_held h JOIN itch_links l ON h.account=l.account WHERE l.device=? AND l.proof='' AND h.game=?", (device, game)).fetchall():
+            if now | ways(one["official"]) != ways(one["official"]):
+                db.execute("UPDATE itch_held SET official=? WHERE account=? AND game=?", (now | ways(one["official"]), one["account"], game))
+
+    def carry(self, db, limits, device):
         """An account that moves takes along what was switched off for it."""
-        for one in self.chained(db, old):
+        for one in limits:
             mine = db.execute("SELECT * FROM limits WHERE device=? AND game=?", (device, one["game"])).fetchone()
             here = mine["official"] if mine else ALL
             db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?,?,?)", (device, one["game"], mine["label"] if mine else one["label"], one["official"] & here & ALL | (one["official"] | here) & OFF, mine["test"] if mine else ALL))
 
-    def owned(self, db, device, found):
+    def turn(self, db):
+        """A number for each time itch.io is asked, so that an answer that was long on its way never undoes a newer one."""
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            last = (db.execute("SELECT max(last) FROM itch_turns").fetchone()[0] or 0) + 1
+            db.execute("DELETE FROM itch_turns")
+            db.execute("INSERT INTO itch_turns VALUES(?)", (last,))
+        return last
+
+    def owned(self, db, device, found, turn):
         """What itch.io said just now. A no counts at once. Where it said nothing, the last yes runs out by itself."""
         for game, right in found.items():
-            if right:
-                db.execute("INSERT OR REPLACE INTO itch_owned VALUES(?,?,?)", (device, game, int(self.clock()) + ITCH_LIFE))
-            else:
-                db.execute("DELETE FROM itch_owned WHERE device=? AND game=?", (device, game))
+            if not db.execute("SELECT 1 FROM itch_owned WHERE device=? AND game=? AND turn>?", (device, game, turn)).fetchone():
+                db.execute("INSERT OR REPLACE INTO itch_owned VALUES(?,?,?,?)", (device, game, int(self.clock()) + ITCH_LIFE if right else 0, turn))
 
     def sign_in(self, db, device, ask):
         require(self.itch and device != "owner" and self.numbers())
@@ -435,38 +456,42 @@ class Library:
             return {"status": "denied"}
         except itch.Unavailable:
             return {"status": "unavailable"}
+        turn = self.turn(db)
         found, status = self.itch.look(token, self.numbers())
         with db:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute("SELECT device, proof FROM itch_links WHERE account=?", (account,)).fetchone()
             if old and old["proof"]:  # a no counts at once, wherever this account is signed in
-                self.owned(db, old["device"], {game: right for game, right in found.items() if not right})
+                self.owned(db, old["device"], {game: right for game, right in found.items() if not right}, turn)
             if not any(found.values()):
                 return {"status": "missing" if status == "linked" else status}
             moves = bool(old and old["device"] != device)
-            if moves and self.held_back(db, old["device"]):
+            limits = self.chains(db, account, old) if moves else []
+            if self.held_back(limits):
                 return {"status": "limited"}
             if moves and old["proof"] and ask.get("move") is not True:
                 return {"status": "move"}
             others = [proof for (proof,) in db.execute("SELECT proof FROM itch_links WHERE device=? AND account<>?", (device, account))]
-            if any(others) or others and self.held_back(db, device):
+            if any(others) or others and (moves or not old) and self.held_back(self.chained(db, device)):
                 return {"status": "different" if any(others) else "limited"}
-            if moves:
-                self.carry(db, old["device"], device)
+            self.carry(db, limits, device)
+            db.execute("DELETE FROM itch_held WHERE account=?", (account,))
             if moves and old["proof"]:  # with what itch.io said before, for the games it says nothing about just now
                 db.execute("UPDATE OR REPLACE itch_owned SET device=? WHERE device=?", (device, old["device"]))
             db.execute("INSERT OR REPLACE INTO itch_links VALUES(?,?,?)", (account, device, digest(token)))
-            self.owned(db, device, found)
+            self.owned(db, device, found, turn)
         return {"status": "linked", "token": token}
 
     def sign_out(self, db, device):
         require(device != "owner")
         with db:
             db.execute("BEGIN IMMEDIATE")
-            if self.chained(db, device):  # the account isn't forgotten, so what is off for it stays off wherever it signs in next
-                db.execute("UPDATE itch_links SET proof='' WHERE device=?", (device,))
-            else:
-                db.execute("DELETE FROM itch_links WHERE device=?", (device,))
+            limits, mine = self.chained(db, device), db.execute("SELECT account FROM itch_links WHERE device=? AND proof<>''", (device,)).fetchone()
+            if limits and mine:  # the account isn't forgotten, so what is off for it stays off wherever it signs in next
+                db.executemany("INSERT OR REPLACE INTO itch_held VALUES(?,?,?,?)", [(mine["account"], one["game"], one["label"], one["official"]) for one in limits])
+                db.execute("UPDATE itch_links SET proof='' WHERE account=?", (mine["account"],))
+            elif mine:
+                db.execute("DELETE FROM itch_links WHERE account=?", (mine["account"],))
             db.execute("DELETE FROM itch_owned WHERE device=?", (device,))
         return {"status": ""}
 
@@ -479,12 +504,16 @@ class Library:
         if not mine():
             return "denied"
         fresh = {game for (game,) in db.execute("SELECT game FROM itch_owned WHERE device=? AND until>?", (device, int(self.clock()) + ITCH_LIFE - ITCH_FRESH))}
-        found, status = self.itch.look(token, {game: number for game, number in self.numbers().items() if game not in fresh})
+        asked = {game: number for game, number in self.numbers().items() if game not in fresh}
+        if not asked:
+            return "linked"
+        turn = self.turn(db)
+        found, status = self.itch.look(token, asked)
         with db:
             db.execute("BEGIN IMMEDIATE")
             if not mine():
                 return "denied"
-            self.owned(db, device, found)
+            self.owned(db, device, found, turn)
         return status
 
     # ---- starting a game

@@ -90,7 +90,7 @@ Instead of Stripe, for one game or all of them. itch.io takes the payment, and y
 - **Refunds** happen on itch.io. What you promise in `brand.json` is shown beside the button, so keep it the same as on your page.
 - `LIBRARY_SALES=paused` takes the Buy button away, and whoever owns the game still gets in. Your page on itch.io goes on selling until you stop it there.
 - **After somebody bought it there, keep the page, its number and `LIBRARY_ITCH_CLIENT`.** Without them nobody can ask itch.io any more, and those players are locked out a day later. Without the setting the game isn't sold through Stripe instead, so nobody pays twice. `service.py check` says so.
-- What is kept: a fingerprint of the itch.io account number and of the sign-in, on your server. After "Disconnect" both are deleted, unless you switched something off for that PC: then the fingerprint of the account number stays. The sign-in itself lies on the player's PC, locked by Windows. No name, no mail address, no payment. itch.io shows the player exactly what they agree to.
+- What is kept: a fingerprint of the itch.io account number and of the sign-in, on your server. After "Disconnect" both are deleted, unless you switched something off for that PC: then the fingerprint of the account number and what was off stay. The sign-in itself lies on the player's PC, locked by Windows. No name, no mail address, no payment. itch.io shows the player exactly what they agree to.
 - The launcher for friends in your private network (`--invited`) has no itch.io in it.
 
 **Not tried with a real itch.io page yet.** The tests use a pretend one, built after [what itch.io writes about signing in](https://itch.io/docs/api/oauth) and [about who owns a game](https://itch.io/docs/api/serverside).

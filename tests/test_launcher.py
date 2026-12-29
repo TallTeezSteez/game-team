@@ -1543,6 +1543,48 @@ class Served(unittest.TestCase):
         self.assertEqual("linked", self.signs_in("anna", self.ben)["status"])
         self.assertEqual((["town"], ["town"]), (self.has(), self.has(self.ben)), "what one account owns isn't taken by the other")
 
+    def test_a_later_block_is_only_for_who_is_there_then(self):
+        """Anna signed out, then Ben plays on the same PC and gets blocked. That isn't about Anna, and what was off for her before still is."""
+        self.on_itch(anna=["town"], ben=["town"])
+        self.signs_in("anna")
+        player = next(one["person"] for one in self.access("dashboard", "owner")["players"] if one["itch"])
+        limit = lambda mask: self.access("limit", "owner", person=player, label="This PC", officialLimit=mask, testLimit=7)
+        limit(13)
+        back = self.without("host")
+        self.access("itch-logout")
+        self.assertEqual("linked", self.signs_in("ben")["status"])
+        limit(4)
+        self.assertEqual("linked", self.signs_in("ben")["status"], "he may still sign in again where he is")
+        limit(0)
+        self.access("itch-logout")
+        self.assertEqual({"status": "limited"}, self.signs_in("ben", self.ben), "Ben is blocked wherever he goes")
+        self.assertEqual("linked", self.signs_in("anna", self.ben)["status"])
+        back()
+        self.assertEqual(13, next(one["accessMask"] for one in self.access("catalog", self.ben, itchToken="anna-token")["games"]))
+        limit(13)
+        limit(0)
+        self.access("itch-logout", self.ben)
+        self.assertEqual({"status": "limited"}, self.signs_in("ben", self.ben), "hosting is still off for him")
+
+    def test_an_old_answer_never_undoes_a_newer_one(self):
+        """The first look is on its way while the game is given back and a second one hears about it."""
+        for again in (lambda: self.has(token="anna-token"), lambda: self.signs_in("anna")):
+            owns, now = self.on_itch(anna=["town", "farm"]), self.library.clock() + 3600
+            self.signs_in("anna")
+            self.library.clock = lambda now=now: now
+            look = self.library.itch.look
+
+            def slow(token, numbers):
+                said = look(token, numbers)
+                self.library.itch.look = look
+                owns["anna"].remove("town")
+                self.assertEqual(["farm"], self.has(token="anna-token"))
+                return said
+            self.library.itch.look = slow
+            again()
+            self.assertEqual(["farm"], self.has())
+            self.access("itch-logout")
+
     def test_one_purchase_never_opens_two_games(self):
         self.on_itch(anna=["town"])
         file = self.root / "official/index.json"
