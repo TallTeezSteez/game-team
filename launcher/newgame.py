@@ -120,7 +120,7 @@ def checklist(game, brand):
              "- [ ] It closes politely and saves first when it is asked to",
              "- [ ] It shows its own version on the title"]
     if game.open:
-        lines += ["- [ ] Saves the launcher can list: `Saved/SaveGames/<slot>.json`. Near the top, one tab in: `\"format\"`, `\"savedAt\"` (UTC), `\"title\"`, and in saves the game makes by itself `\"home\"`, the slot they belong to. A picture `<slot>.jpg` beside it, if you like",
+        lines += ["- [ ] Saves the launcher can list: `Saved/SaveGames/<slot>.json`. Near the top, one tab in: `\"format\"`, `\"savedAt\"` (UTC), `\"title\"`, and in saves the game makes by itself `\"home\"`, the slot they belong to. A picture `<slot>.jpg` beside it, if you like. The game's own safety copies don't show when they are called `<slot>-kept-2` or `auto-before-something`",
                   "- [ ] `-Open=\"<slot>\"` goes straight into that save. A name it doesn't know leads to the menu, never to a new empty save"]
     if "host" in ways:
         lines += ["- [ ] `-HostPrivate` opens the page to host. The game makes the code, `LauncherLink.h` has the format",

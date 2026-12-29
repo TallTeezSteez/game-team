@@ -28,7 +28,7 @@ static class Saves
         {
             if (!string.Equals(Path.GetExtension(file), ".json", StringComparison.OrdinalIgnoreCase)) continue;
             string slot = Path.GetFileNameWithoutExtension(file), words;
-            if (slot == "" || slot.Contains("\"") || Regex.IsMatch(slot, @".-kept-\d+\z")) continue; // the game's own copies
+            if (slot == "" || slot.StartsWith("auto-before-", StringComparison.Ordinal) || slot.Contains("\"") || Regex.IsMatch(slot, @".-kept-\d+\z")) continue; // the game's own copies
             try
             {
                 using (var open = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))

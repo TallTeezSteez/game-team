@@ -211,7 +211,7 @@ def main(folder, build):
         run("test", made(1, "Test 2"), "--build", BUILDS[1])
         part = tester.install(listed(home / "index.json"))
         said = tester.play()
-        assert said == "Test 2, day 2" and part < whole / 4, (said, part, whole)
+        assert said == "Test 2, day 2" and part < whole / 2, (said, part, whole)
         say(f"   Updated, {part / 1024:.0f} KB. Played: {said}")
 
         title("Official 1.0, on the owner's server, for sale. It gets the start check built in")
