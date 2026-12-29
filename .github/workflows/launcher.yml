@@ -68,3 +68,16 @@ jobs:
           path: |
             ${{ runner.temp }}/out/pictures/*.png
             ${{ runner.temp }}/out/pictures/locked/*.png
+      - name: Pictures into the log
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $jpg=[Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $how=New-Object Drawing.Imaging.EncoderParameters 1; $how.Param[0]=New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality),82L
+          foreach($name in '4-ready','4-saves','4-delete-a-save','5-whats-new','6-multiplayer','7-settings','locked\x-buy','locked\x-news','locked\x-owner','locked\x-servers-both','locked\y-players','locked\y-keys','locked\y-create','locked\y-player','locked\y-limits','locked\y-servers','locked\y-give','locked\x-test-only'){
+            $file="$env:OUT\pictures\$name.png"; if(!(Test-Path $file)){continue}
+            $one=[Drawing.Image]::FromFile($file); $to=New-Object IO.MemoryStream; $one.Save($to,$jpg,$how); $one.Dispose()
+            $text=[Convert]::ToBase64String($to.ToArray()); $n=0
+            for($at=0;$at -lt $text.Length;$at+=8000){"PIC|$($name -replace '\\','_')|$n|"+$text.Substring($at,[Math]::Min(8000,$text.Length-$at)); ++$n}
+          }
