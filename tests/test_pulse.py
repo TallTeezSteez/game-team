@@ -32,6 +32,11 @@ class Pulse(GameCase):
         self.assertIn(("OK", "3 rows under Doing now, 0 waiting for a test, 1 under Done"), self.look())
         self.assertFalse([t for s, t in self.look() if "not fully checked" in t])
 
+    def test_build_session_does_not_call_for_a_check_after_five(self):
+        page = "**Session:** Building since 2026-01-31 09:05\n" + BOARD
+        row = next(line for line in page.splitlines() if line.startswith("| Doors"))
+        self.assertFalse(any("due after" in t for _, t in self.look(page.replace(row, "\n".join([row] * 6)))))
+
     def test_a_pile_of_unchecked_jobs_is_named(self):
         row = "| Doors | In play, not fully checked at abc1234 | Batch | jobs/doors | Lead |\n"
         texts = [t for s, t in self.look(BOARD.replace(row, row * 6)) if s == "LOOK"]

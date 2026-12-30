@@ -70,7 +70,8 @@ def report(root, days, page):
         parked = rows(page, board.WAITING)
         waiting = parked + [row for row in doing if WAITS.search(" ".join(row[1:3]))]
         yield "OK", f"{len(doing)} rows under Doing now, {len(parked)} waiting for a test, {len(rows(page, 'Done'))} under Done"
-        if len(waiting) > BATCH:
+        session = board.SESSION.search(page)
+        if len(waiting) > BATCH and not session:
             yield "LOOK", (f"About {len(waiting)} jobs look built but not fully checked. A check is due after {BATCH}: "
                            "faults get harder to trace the longer it waits")
     untried = sum(bool(UNTRIED.search(line)) for line in lines_of(root / "docs/known-issues.md"))

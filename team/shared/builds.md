@@ -2,12 +2,12 @@
 
 The owner keeps building while testing happens beside it. He never waits for a check to see his change or to ask for the next one. Nothing gets into the main version unchecked.
 
-**He says "build session"?** Then no full check starts until he says "test session", however many jobs wait: the `team-session` skill. The board shows which one it is.
+**During a build session** full tests start only when the owner says "test session" or hands over a PC for the night with 10 or more jobs waiting. Move built jobs from Doing now to Waiting for test before counting. "Just build tonight" skips that overnight test. See the `team-session` skill.
 
 ## Two lanes
 | | Build lane | Check lane |
 |---|---|---|
-| When | Every change he asks for | He says "check it", he stops for the day, five jobs are waiting, or before anyone else gets the build, like friends through the launcher |
+| When | Every change he asks for | During a build session use the two triggers above. Outside it, check when he says "check it", when he stops for the day, after five jobs or two days, and before anyone else gets the build, including friends through the launcher |
 | What | It compiles, starts, and each change works | Every scripted check, the odd cases, two players, speed, then whoever the batch needs (below) |
 | How long | Five minutes of checking at most | As long as it needs, without him waiting |
 | Result | In his launcher, marked as not fully checked | Problems as jobs, then one pull request for the whole batch |

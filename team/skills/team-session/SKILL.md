@@ -1,6 +1,6 @@
 ---
 name: team-session
-description: Build sessions and test sessions. Use when the owner says "build session", "just build", "no tests" or "test later", and when they say "test session", "test it now", "test tonight" or "I like it, check everything", or hand over a PC for the night while ten or more jobs wait for a test.
+description: Build sessions and test sessions. Use when the owner says "build session", "just build", "no tests" or "test later", and when they say "test session" or hand over a PC for the night while ten or more jobs wait for a test.
 ---
 
 # Build all day, test once
@@ -8,7 +8,7 @@ description: Build sessions and test sessions. Use when the owner says "build se
 Two sessions, started and ended by the owner's words. While they build, they are the tester: changes reach them quickly, they play and say what's off. When it's how they like it, everything gets one proper test.
 
 ## Build session
-**Start:** in the same turn run `.team/run.cmd board.py --session build --by NAME`. The line on the board tells every chat and PC. Say one sentence: what's being built first, and that full tests wait for "test session".
+**Start:** in the same turn run `.team/run.cmd board.py --session build --by NAME`. The line on the board tells every chat and PC. Say what comes first and when a full test can start.
 
 It stays on, also overnight and in new chats, until the owner says "test session" or "back to normal", or a free night starts the test (below). It goes before "a full check after five jobs", also where the game's own `AGENTS.md` has that rule.
 
@@ -30,10 +30,10 @@ It stays on, also overnight and in new chats, until the owner says "test session
 - Text, models and plans go on while a build runs.
 - **"I like this"?** Mark it: `git tag liked/20260131-2 COMMIT` and push the tag. "Go back to how it was" is then one step.
 - Look at `worklog.py` once an hour. Building takes longer than 15 minutes? Tell them which step, and make fixing that the next job.
-- At the end of the day, one line: how many changes are waiting for a test, and "Shall I test tonight?" No answer means no.
+- At the end of the day, give the number of jobs waiting and say that "test session" starts the test.
 
 ## Test session
-**Start:** `.team/run.cmd board.py --session test --by NAME`. Freeze what's in `play` as a batch (`.team/builds.md`, "Check lane"), and test the build they liked. New jobs wait unless they say "keep building too".
+**Start:** During a build session, start only on "test session" or the overnight handover below. Run `.team/run.cmd board.py --session test --by NAME`. Freeze what's in `play` as a batch (`.team/builds.md`, "Check lane"), and test the build they liked. New jobs wait unless they say "keep building too".
 
 1. **Make the list once,** from the rows and from what changed since main: what could each change have broken? Leave out what nothing touched, and say so.
 2. **Run it in this order,** each test once, all of them before fixing anything:
@@ -57,4 +57,4 @@ It stays on, also overnight and in new chats, until the owner says "test session
 
 **End:** `.team/run.cmd board.py --session off --by NAME`, or `--session build` when they want to go on.
 
-**A free night goes to testing first.** They hand over a PC for the night and ten or more jobs are under Waiting for test? That's their word for one test session, before anything new gets built. Tell them in one line when they hand it over: how many jobs, and that "just build tonight" skips it. Speed runs only on the PC the speed target is for. Afterwards go back to the session that was on, and build with the time that's left. Any other test needs their word, once per test.
+**A free night goes to testing first.** Move built jobs out of Doing now before counting. They hand over a PC for the night and ten or more jobs are under Waiting for test? That's their word for one test session, before anything new gets built. Tell them in one line when they hand it over: how many jobs, and that "just build tonight" skips it. Speed runs only on the PC the speed target is for. Afterwards go back to the session that was on, and build with the time that's left. Any other test needs their word, once per test.

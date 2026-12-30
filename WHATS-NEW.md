@@ -2,6 +2,10 @@
 
 The newest version first. Your games get it when you say "update the game team".
 
+## 1.18.1
+
+Finished jobs use the saved board revision. Pinned issues and jobs still linked elsewhere on the board stay open. Moving another chat's job needs a handover. The board moves older delivered jobs before counting for an overnight test.
+
 ## 1.18
 
 **Finished work gets finished:** a batch that passes its test goes into the main version right away. Official and friends still wait for your word.
