@@ -186,6 +186,12 @@ console.log('Passed: read only, limited key, saved copies');
  assert.equal(k.releases[0].tag,'v1.0');assert.equal(k.about.points.length,3);assert.equal(k.pictures.length,2);assert(k.icon&&kept.includes(k.icon));assert.equal(got.found.find(x=>x.repo==='fresh-idea').line,'A new one');
  // A second look saves no picture again, unless its file is gone.
  for(const here of [true,false]){kept.length=0;await readAll([p],got,'t',{zone:'UTC',owner:'Somebody',savePicture:n=>kept.push(n),hasPicture:()=>here},gh);assert.equal(kept.length>=3,!here)}
+ // An app that has a board keeps the rest of its page: changelog, pictures, icon and what it does. A game has its own pages for that.
+ {
+  const boarded=async(url,o)=>url.includes('/issues?state=open')||url.endsWith('/issues/7')?(x=>Response.json(url.endsWith('/7')?x:[x]))({state:'open',title:'BOARD | kit',number:7,body:board}):url.includes('/git/trees/')?Response.json({tree:[...files,F('CHANGELOG.md',900)]}):url.endsWith('/contents/CHANGELOG.md')?new Response('# Changelog\n\n## 1.1.0\n- Share a list'):gh(url,o),o={zone:'UTC',owner:'Somebody',savePicture(){}};
+  const read=async kind=>{const q={...p,kind};let f=await readAll([q],got,'t',o,boarded);f=await readAll([q],f,'t',o,boarded);return f.projects.kit},app=await read('Apps'),game=await read('Games');
+  assert(app.board&&game.board);assert.deepEqual([app.news[0][0],app.pictures.length,!!app.icon,app.about.points.length],['Share a list',2,true,3]);assert.deepEqual(game.news,[]);
+ }
  // A milestone that is closed, and a release that comes, without a push.
  {
   const plan=n=>async(url,o)=>url.includes('/milestones?')?Response.json([{number:1,title:'First trip',description:'',state:n?'closed':'open'}]):n&&url.includes('/releases?')?Response.json([{name:'Kit 2.0',tag_name:'v2.0',published_at:'2026-12-28T01:00:00Z',body:'- Draws maps'}]):gh(url,o);

@@ -231,6 +231,8 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  now.ok=true;now.saved=repo.pushed_at;now.read=new Date().toISOString();now.home=/^https:\/\/[^\s"<>]+$/.test(repo.homepage||'')?repo.homepage:'';
  // With a board, the board tells what is going on. What is expected to have one and doesn't is read again as a project without.
  const teamed=!!(old.board||p.board&&!old.todo);now.team=teamed;
+ // A game with a board has its own pages for what is new and for pictures. An app or a website with one still shows what its project holds.
+ const lean=teamed&&p.kind==='Games';now.lean=lean;
  const from=day(Date.now()-40*864e5,zone),people=Object.fromEntries(Object.entries(old.people||{}).map(([k,v])=>[k,new Set(v)])),add=(who,t)=>(people[who]??=new Set()).add(day(t,zone));
  const part=async(name,fn)=>{try{now[name]=await fn()}catch(e){if(e.message==='missing'){delete now[name]}else now.problems[name]=e.message}};
  const jobs=[];
@@ -265,7 +267,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  const fromReleases=async()=>(await releases()).filter(x=>!x.draft).slice(0,3).flatMap(x=>parseChangelog(`## ${x.tag_name}${MARK.test(even(x.name))?' (private)':''}\n${(x.body||'').replace(/^\*\*what['’]s new:?\*\*:?\s*/gim,'- ')}`)).slice(0,6);
  jobs.push(part('releases',async()=>(await releases()).filter(x=>!x.draft&&x.published_at).map(x=>({name:plain(x.name||x.tag_name),tag:plain(x.tag_name),when:x.published_at}))));
  // The rest only changes when something is saved to GitHub.
- if(old.saved!==repo.pushed_at||!old.complete||old.made!==MADE||old.team!==teamed||[...(old.pictures||[]),old.icon].some(x=>x&&!hasPicture(x))){
+ if(old.saved!==repo.pushed_at||!old.complete||old.made!==MADE||old.team!==teamed||old.lean!==lean||[...(old.pictures||[]),old.icon].some(x=>x&&!hasPicture(x))){
   // All files, only when something needs to be looked for. Also when there are too many for one answer: then it's the first part of them.
   let list;const files=()=>list??=get(`${base}/git/trees/${encodeURIComponent(repo.default_branch||'main')}?recursive=1`).then(x=>(x.tree||[]).filter(f=>f.type==='blob'));
   const text=path=>get(`${base}/contents/${path.split('/').map(encodeURIComponent).join('/')}`,'text'),maybe=x=>x.catch(e=>{if(e.message==='missing')return undefined;throw e});
@@ -281,11 +283,11 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
   // The plan: the team's own page, else GitHub's milestones, else the ticked list of a roadmap.
   jobs.push(part('milestones',async()=>{
    const own=await maybe(text('docs/milestones.md'));if(own!==undefined){now.plan='own';return parseMilestones(own)}
-   const road=!teamed&&await named(/^(docs\/)?roadmap\.md$/i);now.road=road?parseRoadmap(await text(road)):[];
+   const road=!lean&&await named(/^(docs\/)?roadmap\.md$/i);now.road=road?parseRoadmap(await text(road)):[];
    const all=await planned();now.plan='github';return all.length?all:now.road
   }));
   jobs.push(part('news',async()=>{
-   now.told='own';const own=await maybe(text('Launcher/whats-new.txt'));if(own!==undefined)return parseNews(own);if(teamed)return [];
+   now.told='own';const own=await maybe(text('Launcher/whats-new.txt'));if(own!==undefined)return parseNews(own);if(lean)return [];
    const log=await named(/^(docs\/)?(changelog|changes|whats-new)\.(md|txt)$/i),said=log?parseChangelog(await text(log)):[];if(said.length)return said;
    now.told='releases';return fromReleases()
   }));
@@ -318,12 +320,12 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
    jobs.push(part('pictures',async()=>{
     // The project's own showcase, else what looks like a screenshot, else what its website shows.
     let list=(await maybe(get(`${base}/contents/docs/showcase`))||[]).filter(x=>x.type==='file'&&/^\d\.(jpe?g|png|webp)$/.test(x.name)&&x.size<MAX).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,6).map(x=>({...x,path:'docs/showcase/'+x.name}));
-    if(!list.length&&!teamed)list=findPictures(await files(),(await readme.catch(()=>{}))?.pictures);
+    if(!list.length&&!lean)list=findPictures(await files(),(await readme.catch(()=>{}))?.pictures);
     const out=[];for(const f of list){const x=await keep(f,old.pictures);if(x)out.push(x)}
     if(!out.length&&now.home){const data=await sharePicture(now.home,request);if(data){const name=`${p.id}-${createHash('sha256').update(data).digest('hex').slice(0,12)}.${kindOf(data)}`;savePicture(name,data);out.push(name)}else out.push(...(old.pictures||[]).slice(0,1))}
     return out
    }));
-   if(!teamed)jobs.push(part('icon',async()=>{const f=findIcon(await files());return f&&keep(f,[old.icon].filter(Boolean),true)}));
+   if(!lean)jobs.push(part('icon',async()=>{const f=findIcon(await files());return f&&keep(f,[old.icon].filter(Boolean),true)}));
   }
  }else{
   if(old.plan==='github')jobs.push(part('milestones',async()=>{const all=await planned();return all.length?all:old.road||[]}));
