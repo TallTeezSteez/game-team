@@ -264,10 +264,10 @@ export const MADE=10;
 // Everything of a project that has words from GitHub in it.
 export const WORDS=['board','todo','pulls','drafts','releases','news','milestones','about','changes','made','history','words'];
 const bare=t=>word(String(t||'').replace(MARK,''));
-// All that is private: what has the mark, each pull request that names one of those in its text, and whatever names any of them in its title.
+// All that is private: what has the mark, whatever names one of those in its title or its text, whatever names that one, and so on.
 export function reach(links,marked){
- const first=new Set(marked),all=new Set(marked);for(const [n,,text] of links||[])if(text?.some(x=>first.has(x)))all.add(n);
- for(let size=-1;size<all.size;){size=all.size;for(const [n,title] of links||[])if(title.some(x=>all.has(x)))all.add(n)}
+ const all=new Set(marked);
+ for(let size=-1;size<all.size;){size=all.size;for(const [n,...more] of links||[])if(!all.has(n)&&more.some(l=>l?.some(x=>all.has(x))))all.add(n)}
  return all
 }
 // Puts the mark on everything of a project that names something private, on every list with words. A private job on the board that gets a new name there is
@@ -288,24 +288,34 @@ const marks=d=>[d.about?.line,d.about?.intro,d.board?.focus,...[...(d.news||[]),
 // The name GitHub knows a project by, for "somebody/kit#12".
 export const nameOf=(p,owner)=>p.repo?(p.repo.includes('/')?p.repo:owner+'/'+p.repo).toLowerCase():'';
 const repoOf=x=>x.slice(0,x.lastIndexOf('#'));
+// All names a project ever had on GitHub, kept for good: the first one stands for all of them.
+const naming=(feed,projects,owner)=>{
+ let all=(feed.called||[]).map(x=>[...x]);
+ const join=(...x)=>{const names=[...new Set(x.filter(Boolean))],same=all.filter(g=>g.some(x=>names.includes(x)));if(names.length)all=[...all.filter(g=>!same.includes(g)),[...new Set([...same.flat(),...names])]]};
+ for(const p of projects)if(p.repo)join(nameOf(p,owner),feed.projects?.[p.id]?.named);
+ for(const [a,b] of feed.moved||[])join(a,b);
+ return all
+};
 // One way to write a number, whichever project names it: "somebody/kit#12". What only looks like a project, as in "fix/doors#12", is a number of its own.
-// A project that got another name on GitHub is known by both.
-export const numbering=(feed,projects,owner)=>{
- const now=new Map(projects.filter(p=>p.repo&&feed.projects?.[p.id]?.named).map(p=>[feed.projects[p.id].named,nameOf(p,owner)]));
- const known=new Set([...now.keys(),...projects.map(p=>nameOf(p,owner)),...(feed.others||[]).map(x=>nameOf({repo:x},owner)),...(feed.marked||[]).map(repoOf)]);
- return (p,x)=>typeof x==='string'&&known.has(repoOf(x))?(now.get(repoOf(x))||repoOf(x))+x.slice(x.lastIndexOf('#')):nameOf(p,owner)+'#'+String(x).split('#').at(-1)
+export const numbering=(feed,projects,owner,more=[])=>{
+ const now=new Map(naming(feed,projects,owner).flatMap(g=>g.map(x=>[x,g[0]]))),mine=owner?owner.toLowerCase()+'/':'';
+ const known=new Set([...now.keys(),...[...(feed.others||[]),...more].map(x=>nameOf({repo:x},owner)),...(feed.marked||[]).map(repoOf)]),first=x=>now.get(x)||x;
+ return Object.assign((p,x)=>typeof x==='string'&&(known.has(repoOf(x))||mine&&x.startsWith(mine))?first(repoOf(x))+x.slice(x.lastIndexOf('#')):first(nameOf(p,owner))+'#'+String(x).split('#').at(-1),{first,again:x=>first(repoOf(x))+x.slice(x.lastIndexOf('#'))})
 };
 // One project can name private work of another one, so all of them are looked at together. What was private once stays so, also when its project is
 // taken off the page.
-function across(projects,out,feed,others,owner){
- const list=projects.filter(p=>p.repo&&out[p.id]),full=numbering({others,marked:feed.marked,projects:out},projects,owner),marked=new Set([...(feed.marked||[]),...list.flatMap(p=>(out[p.id].quiet||[]).map(x=>full(p,x)))]);
- const all=reach(list.flatMap(p=>(out[p.id].links||[]).map(([n,...more])=>[full(p,n),...more.map(l=>l.map(x=>full(p,x)))])),marked);for(const x of feed.near||[])all.add(x);
+function across(projects,out,feed,others,found,owner){
+ // GitHub's own number of a project never changes, so a new name is known even when the project itself doesn't answer.
+ const ids={...feed.ids},moved=[];for(const [id,name] of [...found.map(x=>[x.id,nameOf(x,owner)]),...projects.map(p=>[out[p.id]?.gid,out[p.id]?.named])])if(id&&name){if(ids[id]&&ids[id]!==name)moved.push([ids[id],name]);ids[id]??=name}
+ const called=naming({called:feed.called,projects:feed.projects,moved},projects,owner),list=projects.filter(p=>p.repo&&out[p.id]),names={others,marked:feed.marked,projects:out,called},full=numbering(names,projects,owner);
+ const marked=new Set([...(feed.marked||[]).map(full.again),...list.flatMap(p=>(out[p.id].quiet||[]).map(x=>full(p,x)))]);
+ const all=reach([...list,...Object.keys(feed.away).map(repo=>({repo}))].flatMap(p=>((p.id?out[p.id]:feed.away[p.repo]).links||[]).map(([n,...more])=>[full(p,n),...more.map(l=>l.map(x=>full(p,x)))])),[...marked,...(feed.near||[]).map(full.again)]);
  for(const p of list){
   const d=out[p.id],quiet={has:x=>x!==undefined&&x!==null&&all.has(full(p,x))};settle(d,quiet,new Set(d.names));
   // What got a mark since the last full reading goes from the lists of that one as well.
   if(d.safe){d.safe={...d.safe};settle(d.safe,quiet,new Set([...(d.names||[]),...marks(d)]))}
  }
- return {marked:[...marked],near:[...all].filter(x=>!marked.has(x))}
+ return {marked:[...marked],near:[...all].filter(x=>!marked.has(x)),called:naming(names,projects,owner),ids}
 }
 // A project's own work is a plain number in all it says: "somebody/kit#12" and its address are "#12" there.
 const atHome=(get,names)=>{
@@ -319,7 +329,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  if(!p.repo)return {...now,ok:false,problems:{repo:'none'}};
  let repo;
  try{repo=await get(base);get=atHome(get,[...new Set([nameOf(p,owner),(repo.full_name||nameOf(p,owner)).toLowerCase()])]);repo=get.one(repo)}catch(e){return {...now,ok:false,problems:{repo:e.message}}}
- now.ok=true;now.named=(repo.full_name||nameOf(p,owner)).toLowerCase();now.saved=repo.pushed_at;now.read=new Date().toISOString();now.home=/^https:\/\/[^\s"<>]+$/.test(repo.homepage||'')?repo.homepage:'';
+ now.ok=true;if(repo.id)now.gid=repo.id;now.named=(repo.full_name||nameOf(p,owner)).toLowerCase();now.saved=repo.pushed_at;now.read=new Date().toISOString();now.home=/^https:\/\/[^\s"<>]+$/.test(repo.homepage||'')?repo.homepage:'';
  // With a board, the board tells what is going on. What is expected to have one and doesn't is read again as a project without.
  const teamed=!!(old.board||p.board&&!old.todo);now.team=teamed;
  // A game with a board has its own pages for what is new and for pictures. An app or a website with one still shows what its project holds.
@@ -503,12 +513,16 @@ export async function readAll(projects,feed,token,options,request=fetch){
  const get=reader(token,request,options.known||known),out={};let owner=options.owner||feed.owner;
  if(!owner)try{owner=(await get('/user')).login}catch{}
  options={...options,owner,request};
- await Promise.all(projects.map(async p=>{out[p.id]=await readProject(p,feed.projects?.[p.id],get,options)}));
+ // What was private in a project that is taken off the page is kept, for when it comes back and for the others that name its work.
+ const full=numbering(feed,projects,owner),at=p=>full.first(nameOf(p,owner)),here=new Set(projects.filter(p=>p.repo).map(at)),away={...feed.away};
+ for(const [id,d] of Object.entries(feed.projects||{}))if(d.named&&!projects.some(p=>p.id===id)){const k=full.first(d.named);if(!here.has(k))away[k]={quiet:d.quiet||[],links:d.links||[],names:d.names||[]}}
+ await Promise.all(projects.map(async p=>{out[p.id]=await readProject(p,feed.projects?.[p.id]||(p.repo&&away[at(p)])||undefined,get,options)}));
+ for(const k of here)delete away[k];
  const pcs=await readPcs(projects,feed.pcs,get,owner);
  let others=feed.others||[],found=[];
  try{const all=(await get('/user/repos?affiliation=owner&sort=pushed&per_page=100')).filter(x=>!x.archived&&!x.fork);others=all.map(x=>x.name);
-  found=all.map(x=>({repo:x.name,line:cut(plain(x.description||''),140),saved:x.pushed_at,game:/^(GDScript|ShaderLab|HLSL)$/.test(x.language||'')||(x.topics||[]).some(t=>/game/.test(t))}))}catch{}
- const {marked,near}=across(projects,out,feed,others,owner);
+  found=all.map(x=>({...(x.id&&{id:x.id}),repo:x.name,line:cut(plain(x.description||''),140),saved:x.pushed_at,game:/^(GDScript|ShaderLab|HLSL)$/.test(x.language||'')||(x.topics||[]).some(t=>/game/.test(t))}))}catch{}
+ const {marked,near,called,ids}=across(projects,out,{...feed,away},others,found,owner);
  await readGallery(options.gallery,projects,others,out,feed,get,options);
- return {checked:new Date().toISOString(),owner,projects:out,others,found,pcs,marked,near}
+ return {checked:new Date().toISOString(),owner,projects:out,others,found,pcs,marked,near,called,ids,away}
 }

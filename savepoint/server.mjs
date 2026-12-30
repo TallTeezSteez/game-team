@@ -29,7 +29,14 @@ export function openStore(file,folder=''){
  const put=(table,id,data)=>db.prepare(`INSERT INTO ${table} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`).run(id,JSON.stringify(data));
  const store={
   feed:()=>row('feed',2,shipped.feed),
-  saveFeed(x){const s=store.settings(),kept=carry(s,store.projects(),store.feed(),x);if(kept!==s)store.saveSettings(kept);put('feed',2,x)},
+  saveFeed(x){const s=store.settings(),kept=carry(s,store.projects(),store.feed(),x);if(kept!==s)store.saveSettings(kept);put('feed',2,x);store.remember()},
+  // Writes down which work on GitHub each hidden thing is about, with the full name of its project. So it stays hidden under any name, in every
+  // project, and also when its own project is taken off the page.
+  remember(){
+   const s=store.settings();if(!s.hidden.length)return;const is=workOf(store.projects(),store.feed(),s),work={...s.work};
+   for(const id of s.hidden){const l=[...new Set([...(work[id]||[]),...(is.get(id)||[])])];if(l.length)work[id]=l}
+   if(JSON.stringify(work)!==JSON.stringify(s.work||{}))store.saveSettings({...s,work})
+  },
   settings:()=>row('settings',1,{words:shipped.words,hidden:[],projects:{}}),saveSettings:x=>put('settings',1,x),
   projects(){
    const mine=store.settings().projects,ids=new Set(shipped.projects.map(p=>p.id));
@@ -59,7 +66,7 @@ export function openStore(file,folder=''){
    // Which project it belongs to, so what is hidden in one leaves the others as they are.
    const at=x.hidden&&ownerOf(store.projects(),f)(x.id);
    const by={...s.by};if(x.hidden){for(const id of ids)set.add(id);if(ids[1])by[ids[0]]=ids.slice(1)}else show(set,by,ids);
-   store.saveSettings(kept({...s,by,where:{...s.where,...(at&&Object.fromEntries(ids.map(id=>[id,at])))}},set));return 200
+   store.saveSettings(kept({...s,by,where:{...s.where,...(at&&Object.fromEntries(ids.map(id=>[id,at])))}},set));store.remember();return 200
   },
   words(x){
    if(!Array.isArray(x?.words)||x.words.length>200||!x.words.every(w=>text(w,80)))return 400;
@@ -73,7 +80,7 @@ export function openStore(file,folder=''){
     const back=shipped.projects.find(p=>p.repo?.toLowerCase()===x.repo.toLowerCase());
     // A new project stays off the stream until the owner turns it on.
     s.skip=(s.skip||[]).filter(n=>n!==x.repo.toLowerCase());
-    s.projects[back?.id||'p'+key(x.repo.toLowerCase())]={name:x.name.trim(),kind:x.kind,repo:x.repo,line:text(x.line,140)?x.line.trim():'',stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
+    s.projects[back?.id||'p'+key(x.repo.toLowerCase())]={name:x.name.trim(),kind:x.kind,repo:x.repo,line:text(x.line,140)?x.line.trim():'',typed:true,stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
    }else{
     if(!known)return 400;
     const change={};
@@ -81,7 +88,7 @@ export function openStore(file,folder=''){
     if(x.removed===true){change.removed=true;if(known.repo)s.skip=[...new Set([...(s.skip||[]),known.repo.toLowerCase()])]}
     if(x.name!==undefined){if(!text(x.name,60))return 400;change.name=x.name.trim()}
     if(x.kind!==undefined){if(!KINDS.includes(x.kind))return 400;change.kind=x.kind}
-    if(x.line!==undefined){if(typeof x.line!=='string'||x.line.length>140)return 400;change.line=x.line.trim()}
+    if(x.line!==undefined){if(typeof x.line!=='string'||x.line.length>140)return 400;change.line=x.line.trim();change.typed=true}
     // Pictures: find them by itself or not, which one comes first, and which ones stay off the page.
     if(typeof x.find==='boolean')change.find=x.find;
     if(x.first!==undefined||x.off!==undefined){
@@ -107,26 +114,38 @@ export function openStore(file,folder=''){
   // Puts a new GitHub project on the page by itself: only when the owner wants that, only fresh ones, and never one they took off.
   auto(x){if(typeof x?.on!=='boolean')return 400;const s=store.settings();s.auto=x.on;store.saveSettings(s);if(x.on)store.addNew();return 200},
   addNew(){
-   const s=store.settings(),same=x=>String(x||'').replace(MARK,'').replace(/\W+/g,' ').trim();
-   // What GitHub says about a project isn't the owner's own line. It was saved as that once: from now on it's read again every time.
-   let old=false;for(const f of store.feed().found||[])for(const p of store.projects())if(p.line&&p.repo===f.repo&&same(f.line)===same(p.line)&&s.projects?.[p.id]?.line){s.projects[p.id].line='';old=true}
-   if(old)store.saveSettings(s);if(!(s.auto??shipped.auto))return;
-   const have=new Set([...(s.skip||[]),...(shipped.skip||[]).map(x=>x.toLowerCase()),...shipped.projects.map(p=>p.repo?.toLowerCase())]);
-   for(const f of store.feed().found||[])if(!have.has(f.repo.toLowerCase())&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
+   const s=store.settings();if(!(s.auto??shipped.auto))return;
+   const have=new Set([...(s.skip||[]),...(shipped.skip||[]).map(x=>x.toLowerCase()),...[...shipped.projects,...store.projects()].map(p=>p.repo?.toLowerCase())]),feed=store.feed(),owner=shipped.owner||feed.owner||'';
+   // One that only got another name on GitHub isn't a new one.
+   const mine=x=>x.slice(owner.length+1);for(const g of feed.called||[]){const l=g.filter(x=>x.startsWith(owner.toLowerCase()+'/')).map(mine);if(l.some(x=>have.has(x)))for(const x of l)have.add(x)}
+   for(const f of feed.found||[])if(!have.has(f.repo.toLowerCase())&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
     store.project({name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo})
   },
   close:()=>db.close()
  };
- return store
+ store.remember();return store
 }
 // The settings with these hidden things, and for each the project it is in, as far as it's known.
-const kept=(s,hidden)=>{const list=[...hidden].slice(-2000),only=m=>Object.fromEntries(list.filter(id=>m?.[id]).map(id=>[id,m[id]]));return {...s,hidden:list,where:only(s.where),by:only(s.by)}};
+const kept=(s,hidden)=>{const list=[...hidden].slice(-2000),only=m=>Object.fromEntries(list.filter(id=>m?.[id]).map(id=>[id,m[id]]));return {...s,hidden:list,where:only(s.where),by:only(s.by),work:only(s.work)}};
 // "by" says for a hidden name what it's hidden by: its issue, or the name it had before. Showing it again shows all the names of that issue,
 // and the names from before too, once nothing else is hidden by them. So nothing stays behind that keeps other work off the stream.
 function show(hidden,by,ids){
  const out=[...ids,...[...hidden].filter(id=>by[id]?.some(x=>ids.includes(x)))];
  for(const id of out){hidden.delete(id);for(const x of by[id]||[])if(hidden.has(x)&&![...hidden].some(o=>by[o]?.includes(x)))out.push(x)}
 }
+// The numbers that each thing the owner can hide is about, by its ID: all that its line names, in any column.
+const workOf=(projects,feed,set)=>{
+ const owner=shipped.owner||feed.owner||'',full=numbering(feed,projects,owner,set.skip),out=new Map(),add=(id,l)=>{if(l.length)out.set(id,[...(out.get(id)||[]),...l])},seen=new Set();
+ for(const p of projects)if(p.repo)for(const d of [feed.projects[p.id],feed.projects[p.id]?.safe])if(d){
+  const num=x=>{const y=full(p,x);seen.add(y);return y};
+  for(const x of [...(d.board?.jobs||[]),...(d.board?.asks||[])])add(idOf(p,x.title),[x.issue,...(x.of||[])].filter(Boolean).map(num));
+  for(const x of d.todo||[])if(x.issue)add(idOf(p,x.title),[num(x.issue)]);
+  for(const x of [...(d.history||[]),...(d.board?.done||[])])if(x[2])add(idOf(p,x[0]),[num(x[2])]);
+  for(const x of [...(d.pulls||[]),...(d.drafts||[])])num(x.number);for(const x of d.changes||[])if(x[2])num(x[2]);for(const x of (d.links||[]).flat(2))num(x)
+ }
+ for(const p of projects)if(p.repo){const start=full.first(repoOf(p,owner))+'#';for(const x of seen)if(x.startsWith(start))for(const kind of ['issue','pull'])add(key(p.id,kind,x.slice(start.length)),[x])}
+ return out
+};
 // Finds the project of something hidden: every ID is made from its project and a title or a number.
 const ownerOf=(projects,feed)=>{
  const all=new Map();
@@ -165,6 +184,10 @@ export function carry(set,projects,was,now){
 const idOf=(p,title)=>key(p.id,title);
 const questions=db=>{const f=db.feed();return db.projects().flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};
 
+// An older Save Point kept GitHub's description as the owner's line, and nobody can tell anymore who wrote it. So a line from then is only shown to the
+// owner, on "Edit this page", until they say it's theirs.
+const unsaid=p=>!!(p.added&&p.line&&!p.typed);
+
 // Everything the page shows. On stream, hidden things are left out here, so they never reach the browser.
 export function view(db,stream,{preview=false,guest=false,local=false,build='',pictures=()=>true,page=()=>null}={}){
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
@@ -175,17 +198,20 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  for(const id of set.hidden){const at=set.where?.[id]||found(id);if(at)any.set(at,true);else lost=true}
  // A pull request goes with its own switch, and with the job it belongs to. A commit could be any of what is hidden there: it has no number.
  // So does a pull request that names that one, and every line anywhere that names one of them, also in another project: "somebody/kit#12".
- const everyone=db.projects(),named=new Map(everyone.map(p=>[repoOf(p,owner),p])),full=numbering(feed,everyone,owner),home=x=>[named.get(x.slice(0,x.lastIndexOf('#'))),+x.split('#').at(-1)];
- const byHand=x=>{const [p,n]=home(x);return !!p&&(off(p,'issue',n)||off(p,'pull',n))};
+ const everyone=db.projects(),full=numbering(feed,everyone,owner,set.skip),site=p=>full.first(repoOf(p,owner)),from=x=>x.slice(0,x.lastIndexOf('#'));
+ const hand=new Set(set.hidden.flatMap(id=>set.work?.[id]||[]).map(full.again));
+ // Viewers get nothing about the work of another project of the owner's that isn't on stream, isn't on the page, or wasn't fully read: nobody knows then
+ // what is private there.
+ const fine=new Set(),not=new Set();for(const p of everyone)if(p.repo){const d=feed.projects[p.id];(p.stream===false||!d||d.ok===false||d.whole===false?not:fine).add(site(p))}
+ const unsure=(p,x)=>{const at=from(x);return stream&&at!==site(p)&&(!fine.has(at)||not.has(at))};
  let all;const gone=(p,n)=>{
   if(!n)return false;
   if(!all){
-   const list=!hidden.size?[]:everyone.flatMap(p=>{const d=feed.projects[p.id]||{};return [...(d.links||[]),...[...(d.pulls||[]),...(d.drafts||[])].map(x=>[x.number,x.refs]),...[...(d.changes||[]),...(d.history||[])].map(x=>[x[2],x[3]])].filter(x=>x[0]).map(([n,...more])=>[full(p,n),...[0,1].map(i=>(more[i]||[]).map(x=>full(p,x)))])});
-   all=reach(list,list.flat(2).filter(byHand))
+   const first=new Set(hand),list=!stream&&!hidden.size?[]:everyone.filter(p=>p.repo).flatMap(p=>{const d=feed.projects[p.id]||{};return [...(d.links||[]),...[...(d.pulls||[]),...(d.drafts||[])].map(x=>[x.number,x.refs]),...[...(d.changes||[]),...(d.history||[])].map(x=>[x[2],x[3]])].filter(x=>x[0]).map(([n,...more])=>{
+    const at=full(p,n),l=more.slice(0,2).map(l=>(l||[]).map(x=>full(p,x)));if(off(p,'issue',n)||off(p,'pull',n)||l.flat().some(x=>unsure(p,x)))first.add(at);return [at,...l]})});
+   all=reach(list,first)
   }
-  const x=full(p,n),[at]=home(x);if(all.has(x)||byHand(x))return true;
-  // Another project: when that one isn't on stream, or wasn't fully read, nothing about its work is said here.
-  if(!stream||!at||at.id===p.id)return false;const d=feed.projects[at.id];return at.stream===false||d?.ok===false||d?.whole===false
+  const x=full(p,n);return all.has(x)||off(p,'issue',n)||off(p,'pull',n)||unsure(p,x)
  };
  const mine=(p,n,all)=>[n,...(all||[])].some(x=>gone(p,x));
  // While GitHub answers only in part, viewers get the words of the last full reading.
@@ -202,11 +228,11 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
   // Without a board the same bench is filled from GitHub: open work, finished work that waits for a look, and the open list.
   const asPull=x=>({id:key(p.id,'pull',String(x.number)),title:x.title,hidden:mine(p,x.number,x.refs),secret:MARK.test(x.title),...(stream?{}:{pull:x.number})}),todo=!b&&items(p,(d.todo||[]).map(({busy,...x})=>({...x,state:busy?'open':'hold',secret:MARK.test(x.title)})),true);
   const bench=!b&&(d.ok||[d.drafts,d.pulls,d.todo,d.history].some(x=>x?.length))&&{jobs:[...(d.drafts||[]).map(x=>({...asPull(x),state:'open'})),...(d.pulls||[]).map(x=>({...asPull(x),state:'sent'})),...todo].filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title))};
-  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:[p.line,free(p,d.about?.lineOf)&&d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)&&free(p,x.of)).map(({of,...x})=>x),about:d.about&&{intro:clear(d.about.intro)&&free(p,d.about.of)?d.about.intro:'',points:told(p,d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
+  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:[!unsaid(p)&&p.line,free(p,d.about?.lineOf)&&d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)&&free(p,x.of)).map(({of,...x})=>x),about:d.about&&{intro:clear(d.about.intro)&&free(p,d.about.of)?d.about.intro:'',points:told(p,d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
    changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:told(p,d.news),milestones:plan(p,d.milestones),
    board:b&&{focus:clear(b.focus)&&free(p,b.of)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:plan(p,b.steps),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!gone(p,x[2])&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
-   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{},home:d.home||'',...(d.setup&&{setup:d.setup}),ownLine:p.line||'',find:p.find!==false,gallery:all.map(x=>({src:x,name:nameOf(x),mine:(p.mine||[]).includes(nameOf(x)),off:(p.off||[]).includes(nameOf(x))}))})}
+   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{},home:d.home||'',...(d.setup&&{setup:d.setup}),ownLine:unsaid(p)?'':p.line||'',...(unsaid(p)&&{oldLine:p.line}),find:p.find!==false,gallery:all.map(x=>({src:x,name:nameOf(x),mine:(p.mine||[]).includes(nameOf(x)),off:(p.off||[]).includes(nameOf(x))}))})}
  });
  const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));
  const answers=Object.fromEntries(Object.entries(db.answers()).filter(([id,a])=>shown.has(id)&&(!stream||options.has(id+a))));

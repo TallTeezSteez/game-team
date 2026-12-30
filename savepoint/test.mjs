@@ -264,6 +264,33 @@ console.log('Passed: read only, limited key, saved copies');
   const twin=on=>({kit:{issues:[{state:'open',number:12,title:'Twin'+(on?' (private)':'')}]},den:{pulls:[pull(5,'Work','Part of Somebody/kit#12'),pull(6,'Boats','Closes #12')]}});
   for(const f of [await go(twin(true)),await go(twin(false),twin(true)),await go(twin(true),twin(false))]){const [a,b]=f.projects.den.pulls;assert(is(a.title));assert(!is(b.title),'its own #12 is another one')}
   assert(!is((await go(twin(false))).projects.den.pulls[0].title));
+  // A pull request that names one that names private work, and so on, also across projects. One that names something open stays.
+  const chain=(await go({kit:{issues:[{state:'open',number:12,title:'Twin (private)'},{state:'open',number:13,title:'Boat'}],pulls:[pull(21,'One','See #12'),pull(22,'Two','After #21'),pull(23,'Boats','See #13')]},den:{pulls:[pull(5,'Three','Needs Somebody/kit#22'),pull(6,'Four','Builds on #5')]}})).projects;
+  assert.deepEqual([...chain.kit.pulls,...chain.den.pulls].map(x=>is(x.title)),[true,true,false,true,true]);
+  // Every name a project ever had, also after more than one change.
+  {const with3=(full,on,text='')=>({kit:{full,issues:[{state:'open',number:12,title:'Twin'+(on?' (private)':'')}]},den:{pulls:[pull(5,'Work',text)]}});
+   for(const x of ['kit','kit-two','kit-three'])assert(is((await go(with3('Somebody/kit',true),with3('Somebody/kit-two',true),with3('Somebody/kit-three',false,'See Somebody/'+x+'#12'))).projects.den.pulls[0].title),x)}
+  // GitHub's list has the new name while the project itself doesn't answer. It isn't added a second time, and never after the owner took it off.
+  {
+   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-name-')),db=openStore(path.join(dir,'a.db'),dir),at=(name,down)=>async(url,w)=>url.includes('/user/repos')?Response.json([{id:5,name,pushed_at:new Date().toISOString()}]):url.endsWith('/repos/Somebody/oak')?down?new Response('',{status:500}):Response.json({id:5,full_name:'Somebody/'+name,pushed_at:'2026-12-28T01:00:00Z',default_branch:'main'}):world({})(url,w);
+   const read=async(...x)=>{db.saveFeed(await readAll(db.projects(),db.feed(),'t',o,at(...x)));db.addNew();return db.projects().filter(x=>/^(oak|elm|ash)$/.test(x.repo)).map(x=>x.repo)};
+   db.auto({on:true});await read('oak');await read('oak');assert.deepEqual(await read('elm',true),['oak']);db.project({id:db.projects().find(x=>x.repo==='oak').id,removed:true});assert.deepEqual(await read('ash'),[]);db.close();fs.rmSync(dir,{recursive:true})
+  }
+  // On the page: work of a project that is off stream, was never fully read, or was taken off the page, and what is hidden by hand there.
+  {
+   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-two-')),db=openStore(path.join(dir,'a.db'),dir),ids={};for(const x of [p,q]){db.project({name:x.name,kind:x.kind,repo:x.repo});ids[x.repo]=db.projects().find(y=>y.repo===x.repo).id;db.project({id:ids[x.repo],stream:true})}
+   const read=async x=>db.saveFeed(await readAll(db.projects(),db.feed(),'t',o,world(x))),air=()=>JSON.stringify(view(db,true)),job=t=>view(db,false).projects.flatMap(x=>[...(x.board?.jobs||[]),...(x.bench?.jobs||[])]).find(x=>x.title===t);
+   const both=(down,more={})=>({kit:{issues:[{state:'open',number:12,title:'Twin'}],pulls:[pull(21,'Helper','')],down,...more},den:{pulls:[pull(5,'Work','Part of Somebody/kit#12'),pull(6,'Later','After #5'),pull(7,'Boats','')]}});
+   await read(both(['/issues?state=closed']));assert(!/"Work"|"Later"/.test(air())&&air().includes('Boats'),'not fully read');await read(both());assert(/"Work".*"Later"/.test(air()));
+   db.project({id:ids.kit,stream:false});assert(!/"Work"|"Later"/.test(air())&&air().includes('Boats'),'off stream');db.project({id:ids.kit,stream:true});assert(air().includes('"Later"'));
+   // The eye on a board job hides all that its row names, in any column, and showing it brings all of it back.
+   const boarded=both([],{board:page('| The map | working | Finish #12 | | |')});await read(boarded);assert(air().includes('"Work"'));db.hide({id:job('The map').id,hidden:true});assert(!/The map|"Work"|"Later"/.test(air())&&air().includes('Boats'));
+   await read(boarded);assert(!air().includes('"Work"'));db.hide({id:job('The map').id,hidden:false});assert(/The map/.test(air())&&air().includes('"Work"'));
+   // Hidden by hand, then its project goes: what names it stays off, also after more readings, a restart, and when the project comes back.
+   db.hide({id:job('The map').id,hidden:true});db.project({id:ids.kit,removed:true});assert(!/"Work"|"Later"/.test(air())&&air().includes('Boats'));await read(both());assert(!air().includes('"Work"'));db.close();
+   const again=openStore(path.join(dir,'a.db'),dir),now=()=>JSON.stringify(view(again,true));assert(!now().includes('"Work"'));again.project({name:'Kit',kind:'Apps',repo:'kit'});const back=again.projects().find(x=>x.repo==='kit').id;again.project({id:back,stream:true});
+   again.saveFeed(await readAll(again.projects(),again.feed(),'t',o,world(both())));assert(!/"Work"|"Twin"/.test(now())&&now().includes('Helper'));again.close();fs.rmSync(dir,{recursive:true})
+  }
   // A project with a new name on GitHub, that others name by either one.
   for(const x of ['kit','kit-two'])assert(is((await go({kit:{full:'Somebody/Kit-Two',issues:[{state:'open',number:12,title:'Twin (private)'}]},den:{pulls:[pull(5,'Work','Part of Somebody/'+x+'#12')]}})).projects.den.pulls[0].title),x);
   // Every way to write that a pull request belongs to something.
@@ -285,9 +312,12 @@ console.log('Passed: read only, limited key, saved copies');
   // First the project doesn't answer, then only its closed issues don't: viewers keep what they had.
   const open=down=>({kit:{issues:[{state:'open',number:3,title:'Boats'}],down},den:{}}),kept=(await go(open(),open(['']),open(['/issues?state=closed']))).projects.kit;assert.deepEqual([kept.whole,kept.safe.todo.map(x=>x.title)],[false,['Boats']]);
   // On the page: a project that comes by itself has no line of the owner's, and one that was saved so before loses it.
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-line-')),db=openStore(path.join(dir,'a.db'),dir),found=[{repo:'kit',line:'The twin.',saved:new Date().toISOString()}];
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-line-')),db=openStore(path.join(dir,'a.db'),dir),found=[{repo:'kit',line:'The twin.',saved:new Date().toISOString()},{repo:'den',line:'Welcome',saved:new Date().toISOString()}];
   db.saveFeed({projects:{},found,owner:'Somebody'});db.auto({on:true});const mine=()=>db.projects().find(x=>x.repo==='kit'),id=mine().id;assert(!mine().line);
-  db.project({id,line:'The twin.',stream:true});db.addNew();assert(!mine().line);db.project({id,line:'My own words'});db.addNew();assert.equal(mine().line,'My own words');db.project({id,line:''});
+  // The owner's own line is never touched, however much it looks like GitHub's. One that an older version saved by itself is only shown to the owner.
+  db.project({id,line:'The twin!',stream:true});db.addNew();assert.equal(mine().line,'The twin!');assert(JSON.stringify(view(db,true)).includes('The twin!'));
+  {const id=db.projects().find(x=>x.repo==='den').id;db.project({id,stream:true});const s=db.settings();s.projects[id].line='Queen dies in #12';delete s.projects[id].typed;db.saveSettings(s);db.addNew();assert(!JSON.stringify(view(db,true)).includes('Queen'));const me=view(db,false).projects.find(x=>x.id===id);assert.deepEqual([me.ownLine,me.oldLine],['','Queen dies in #12']);db.project({id,name:'Kit'});assert(!JSON.stringify(view(db,true)).includes('Queen'));db.project({id,line:'Queen dies in #12'});assert(JSON.stringify(view(db,true)).includes('Queen'))}
+  db.project({id,line:''});
   const live=async(...x)=>{const f=await go(...x);db.saveFeed({...f,found,projects:{[id]:f.projects.kit}});return JSON.stringify(view(db,true))};assert((await live(line('The twin.'))).includes('The twin'));assert(!(await live(line('The twin.'),line('The twin. (private)'))).includes('The twin'));
   db.close();fs.rmSync(dir,{recursive:true})
  }
