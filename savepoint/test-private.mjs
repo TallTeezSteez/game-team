@@ -3,7 +3,7 @@
 // "node test-private.mjs 5000" looks longer.
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import {readAll} from './boards.mjs';import {openStore,view} from './server.mjs';
-let seed=1,words=0,bad=0,looks=0,shown=0;
+let seed=1,words=0,bad=0,looks=0,shown=0,opened=0;
 const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/2**32},maybe=x=>random()<x,pick=list=>list[Math.floor(random()*list.length)],times=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
 // Every text gets a word of its own, so it's found wherever it comes out.
 const word=()=>'zq'+[...String(words++)].map(c=>'abcdefghij'[+c]).join('')+'x',mark=on=>on?pick([' (private)',' **(spoiler)**',' (*private*)']):'';
@@ -13,8 +13,8 @@ const from=+process.argv[3]||0,until=+process.argv[2]||100,wrong=(...x)=>{bad++;
 const called={};
 // An issue or a pull request is "kit#12" here. In a text of its own project it's written in more ways than in another one's.
 const ref=(key,at)=>{
- const [repo,n]=key.split('#'),name=pick(called[repo]),site=`https://github.com/Somebody/${name}/issues/${n}`,away=[`Somebody/${name}#${n}`,site,`[here](${site})`,`<${site}>`,`**[#${n}](${site}#issuecomment-5)**`];
- return pick(repo===at?[`#${n}`,`**#${n}**`,`GH-${n}`,`(see #${n})`,`[#${n}](../issues/${n})`,...away]:away)
+ const [repo,n]=key.split('#'),name=pick(called[repo]),site=`https://github.com/Somebody/${name}/issues/${n}`,away=[`_Somebody/${name}#${n}_`,`Somebody/${name}#${n}`,site,`[here](${site})`,`<${site}>`,`**[#${n}](${site}#issuecomment-5)**`];
+ return pick(repo===at?[`#${n}`,`**#${n}**`,`GH-${n}`,`_#${n}_`,`__see #${n}__`,`~~#${n}~~`,`(see #${n})`,`[#${n}](../issues/${n})`,...away]:away)
 };
 // What a line says: its word, and behind it, under it or above it the work it names.
 const near=(x,at)=>x.key?pick([` for ${ref(x.key,at)}`,` for ${ref(x.key,at)}`,`\n  and ${ref(x.key,at)}`,`\n  - part of ${ref(x.key,at)}`]):'',line=(x,at)=>`${x.w} thing${mark(x.on)}${near(x,at)}`,flat=(x,at)=>`${x.w} thing${x.key?' for '+ref(x.key,at):''}${mark(x.on)}`;
@@ -39,6 +39,8 @@ for(let round=from;round<until&&bad<20;round++){
    for(const x of s.pulls)if(!x.how||maybe(.4)){
     x.w=word();x.names=maybe(.6)?[pick(keys.filter(k=>k!==x.key))]:[];x.how=pick(['title','Closes: ','Text.\n\nCloses #7777, ','Fixes:\n- ','Resolves **','Part of ']);x.text=x.names.map(k=>ref(k,p.name)).join('')
    }
+   // Some issues name another one in their title.
+   for(const x of s.issues)if(!x.names||maybe(.1)){x.w=word();x.names=maybe(.12)?[pick(keys.filter(k=>k!==x.key))]:[];x.text=x.names.map(k=>' '+ref(k,p.name)).join('')}
    s.about=old&&maybe(.5)?{...old.about,on:old.about.on||maybe(.3)}:make('description');keep('intro',()=>make('intro'));keep('points',()=>lines('point',4));keep('log',()=>lines('changelog',3));keep('hasLog',()=>maybe(.4));
    keep('topic',()=>make('heading'));s.release=make('release');s.tag=make('tag');if(!s.tag.key.startsWith(p.name))s.tag.key='';s.notes=lines('release note',3);s.plan=lines('milestone',2);s.goal=make('goal');s.steps=lines('step',2);s.asks=lines('question',2);
    s.jobs=s.issues.slice(0,3).map((x,i)=>old&&maybe(.5)?{...old.jobs[i],on:old.jobs[i].on?maybe(.5):maybe(.3)}:{k:'job',key:x.key,w:word(),on:maybe(.2),where:pick([0,0,1,2,3]),link:ref(x.key,p.name),also:maybe(.25)?pick(keys):''});for(const x of s.jobs)if(x.also)x.alsoText??=' '+ref(x.also,p.name);
@@ -46,7 +48,7 @@ for(let round=from;round<until&&bad<20;round++){
    keep('pictures',()=>old?.pictures.map(x=>({...x,private:maybe(.3)?!x.private:x.private}))||['docs/screen-0.png','docs/screen-1.png','docs/screen-2.png','icon-512.png'].map((f,i)=>({f,sha:(i+'abcdef'[round%6]+'e'+p.name.length).repeat(10),private:maybe(.3)})));
    s.saved=saved?new Date(Date.now()+words*1000).toISOString():old.saved;s.readme=saved?readme(p):old.readme;s.board=board(p);p.old=s;
    s.lines=[...(p.bare?[]:[s.about]),s.intro,...s.points,...(s.hasLog?s.log:[]),...s.notes,s.release,s.tag,...s.plan,s.goal,...s.steps,...s.asks,...s.jobs,...s.done];
-   s.marks=new Set([...s.issues.filter(x=>x.private),...(p.boarded?[...s.jobs,...s.done].filter(x=>x.on):[])].flatMap(x=>[x.key,x.also]).filter(Boolean));s.ties=s.pulls.map(x=>[x.key,x.names])
+   s.marks=new Set([...s.issues.filter(x=>x.private),...(p.boarded?[...s.jobs,...s.done].filter(x=>x.on):[])].flatMap(x=>[x.key,x.also]).filter(Boolean));s.ties=[...s.pulls,...s.issues].map(x=>[x.key,x.names]);if(p.boarded)s.ties.push(...s.jobs.filter(x=>x.also&&x.where<2).map(x=>[x.key,[x.also]]))
   }
   const secret=spread(new Set([...known,...Object.values(all).flatMap(p=>[...p.now.marks])]),[...links,...Object.values(all).flatMap(p=>p.now.ties)]);
   for(const p of Object.values(all))for(const x of [...p.now.issues,...p.now.pulls,...p.now.lines]){if(!said.has(x.w)&&(x.on||secret.has(x.key)||secret.has(x.also)))hot.add(x.w);said.set(x.w,{...x,p})}
@@ -61,7 +63,7 @@ for(let round=from;round<until&&bad<20;round++){
   const s=p.now,x=url.split('/repos/Somebody/'+name)[1],page=+(x.match(/[?&]page=(\d+)/)?.[1]||1),num=x=>+x.key.split('#')[1];
   if(x==='')return down===name?new Response('',{status:500}):J({id:71+names.indexOf(name),full_name:'Somebody/'+called[name].at(-1),pushed_at:s.saved,homepage:'',description:text(p),default_branch:'main'});
   if(maybe(failing))return new Response('',{status:500});
-  const main={number:900,title:'BOARD | kit',state:'open',body:s.board},issue=x=>({number:num(x),title:x.w+mark(x.private),state:x.open?'open':'closed',state_reason:x.open?null:x.why,closed_at:'2026-12-21T01:00:00Z'});
+  const main={number:900,title:'BOARD | kit',state:'open',body:s.board},issue=x=>({number:num(x),title:x.w+mark(x.private)+x.text,state:x.open?'open':'closed',state_reason:x.open?null:x.why,closed_at:'2026-12-21T01:00:00Z'});
   const pull=x=>({number:num(x),title:x.w+(x.how==='title'?' '+x.text:''),body:!x.text||x.how==='title'?'':x.how+x.text+(x.how.endsWith('**')?'**':''),draft:x.draft,created_at:'2026-12-20T01:00:00Z',merged_at:x.state==='merged'?'2026-12-22T01:00:00Z':null}),both=x=>({...pull(x),pull_request:{},state:x.state==='open'?'open':'closed',closed_at:'2026-12-22T01:00:00Z'});
   const open=s.pulls.filter(x=>x.state==='open'),closed=s.pulls.filter(x=>x.state!=='open');
   if(x==='/issues/900'){if(p.boarded)served.add(name);return p.boarded?J(main):none()}
@@ -94,13 +96,13 @@ for(let round=from;round<until&&bad<20;round++){
   }
   const secret=spread(known,links);
   for(const [w,x] of said)if(secret.has(x.key)||secret.has(x.also))hot.add(w);else if(!x.on&&(!x.key||full(all[x.key.split('#')[0]]))&&(!x.also||full(all[x.also.split('#')[0]])))hot.delete(w);
-  for(const [w,x] of said)if(out.includes(w)){shown++;if(hot.has(w))wrong('On stream,',at(x.p),x.k||(x.names?'pull request':'issue'),w,x.key||'',x.on?'(marked)':'')}
+  for(const [w,x] of said)if(out.includes(w)){shown++;if(hot.has(w))wrong('On stream,',at(x.p),x.k||(x.how?'pull request':'issue'),w,x.key||'',x.on?'(marked)':'')}
   for(const p of Object.values(all)){
    if(got(p).ok&&!got(p).problems.about)for(const x of p.now.pictures)if(x.private&&out.includes(`${p.id}-${x.sha.slice(0,12)}`))wrong('Picture on stream,',at(p),x.f);
-   if(full(p)&&!p.boarded&&!p.many)for(const x of p.now.issues)if(x.open&&!db.feed().marked.includes('somebody/'+x.key)&&!known.has(x.key)&&!out.includes(x.w))wrong('Missing,',at(p),x.w)
+   if(full(p)&&!p.boarded&&!p.many)for(const x of p.now.issues)if(x.open&&!db.feed().marked.includes('somebody/'+x.key)&&!secret.has(x.key)&&!db.feed().near.includes('somebody/'+x.key)&&Object.values(all).every(full)&&!out.includes(x.w))wrong('Missing,',at(p),x.w)
   }
   // Not one word about a project that wasn't fully read, is off stream or was taken off the page, in the other one. What names such a line is part of that.
-  const without=(label,out,odd)=>{for(const u of odd){const not=spread(new Set([...known,...[...u.now.issues,...u.now.pulls].map(x=>x.key)]),links);for(const [w,x] of said)if(x.p!==u&&(not.has(x.key)||not.has(x.also))&&out.includes(w))wrong(label,at(x.p),x.k||(x.names?'pull request':'issue'),w,x.key,x.also||'')}};
+  const without=(label,out,odd)=>{for(const u of odd){const not=spread(new Set([...known,...[...u.now.issues,...u.now.pulls].map(x=>x.key)]),links);for(const [w,x] of said)if(x.p!==u&&(not.has(x.key)||not.has(x.also))&&out.includes(w))wrong(label,at(x.p),x.k||(x.how?'pull request':'issue'),w,x.key,x.also||'')}};
   without('Names what is not read,',out,Object.values(all).filter(p=>!full(p)));
   if(db.projects().length!==2)wrong('A project too many,',at(all.kit),db.projects().map(p=>p.repo).join(' '));
   if(maybe(.15)){const u=all[pick(names)];db.project({id:u.id,stream:false});without('Names what is off stream,',air(),[u]);db.project({id:u.id,stream:true})}
@@ -108,7 +110,7 @@ for(let round=from;round<until&&bad<20;round++){
   const p=all[pick(names)],mine=view(db,false).projects.find(x=>x.id===p.id),job=(mine.board||mine.bench)?.jobs?.find(x=>!x.hidden&&!x.secret&&x.issue);
   if(job&&maybe(.2)){
    db.hide({id:job.id,hidden:true});known.add(p.name+'#'+job.issue);for(const x of p.now.jobs)if(p.boarded&&full(p)&&!got(p).problems.board&&x.key===p.name+'#'+job.issue&&x.also)known.add(x.also);if(!Object.values(all).every(full)||failing)continue;
-   const left=air(),secret=spread(known,links);for(const p of Object.values(all))for(const x of [...p.now.lines,...p.now.issues,...p.now.pulls])if((secret.has(x.key)||secret.has(x.also))&&left.includes(x.w))wrong('On stream after hiding,',at(p),x.k||(x.names?'pull request':'issue'),x.w,x.key)
+   const left=air(),secret=spread(known,links);for(const p of Object.values(all))for(const x of [...p.now.lines,...p.now.issues,...p.now.pulls])if((secret.has(x.key)||secret.has(x.also))&&left.includes(x.w))wrong('On stream after hiding,',at(p),x.k||(x.how?'pull request':'issue'),x.w,x.key)
   }
   // Taken off the page for a while: what was hidden or private there is still so, also when it comes back.
   if(maybe(.08)){
@@ -117,7 +119,12 @@ for(let round=from;round<until&&bad<20;round++){
    db.project({name:u.name,kind:u.kind,repo:u.name});db.project({id:u.id,stream:true})
   }
  }
+ // "Show on stream" works for whatever isn't marked private, whatever hid it.
+ if(Object.values(all).every(p=>db.feed().projects[p.id]?.ok&&db.feed().projects[p.id].whole!==false)){
+  const lines=()=>view(db,false).projects.flatMap(p=>[...(p.board?.jobs||[]),...(p.board?.asks||[]),...(p.bench?.jobs||[]),...p.pulls]),off=lines().filter(x=>x.hidden&&!x.secret&&!/\((private|spoiler)\)/.test(x.title));
+  if(off.length){const x=pick(off);db.hide({id:x.id,hidden:false});opened++;const on=JSON.stringify(view(db,true));if(!on.includes(JSON.stringify(x.title)))wrong('Shown but not there,',`round ${round}:`,x.title)}
+ }
  db.close();fs.rmSync(dir,{recursive:true,force:true})
 }
 if(bad||shown<looks){console.log(`${bad} wrong in ${looks} readings, ${shown} lines shown`);process.exit(1)}
-console.log(`Passed: nothing private on stream in ${looks} readings of made-up projects, ${shown} open lines there`);
+console.log(`Passed: nothing private on stream in ${looks} readings of made-up projects, ${shown} open lines there, ${opened} hidden ones shown again`);

@@ -66,7 +66,13 @@ export function openStore(file,folder=''){
    // Which project it belongs to, so what is hidden in one leaves the others as they are.
    const at=x.hidden&&ownerOf(store.projects(),f)(x.id);
    const by={...s.by};if(x.hidden){for(const id of ids)set.add(id);if(ids[1])by[ids[0]]=ids.slice(1)}else show(set,by,ids);
-   store.saveSettings(kept({...s,by,where:{...s.where,...(at&&Object.fromEntries(ids.map(id=>[id,at])))}},set));store.remember();return 200
+   store.saveSettings(kept({...s,by,where:{...s.where,...(at&&Object.fromEntries(ids.map(id=>[id,at])))}},set));store.remember();
+   // What is hidden now goes before what was shown earlier. And showing one line always works: whatever else hides it, also a question that isn't on
+   // the board anymore, no longer counts for this one.
+   const now=store.settings(),net=netOf(store.projects(),store.feed(),now),open={...now.open};
+   if(x.hidden)for(const id of ids)for(const n of now.work?.[id]||[])delete open[net.full.again(n)];
+   else for(const n of net.nodes(x.id))for(const seed of net.behind(n))open[seed]=[...new Set([...(open[seed]||[]),n])];
+   store.saveSettings({...now,open:Object.fromEntries(Object.entries(open).filter(([seed])=>net.hand.has(seed)))});return 200
   },
   words(x){
    if(!Array.isArray(x?.words)||x.words.length>200||!x.words.every(w=>text(w,80)))return 400;
@@ -76,7 +82,9 @@ export function openStore(file,folder=''){
    const s=store.settings(),known=store.projects().find(p=>p.id===x?.id);
    if(x?.id===undefined){
     if(!text(x?.name,60)||!KINDS.includes(x.kind)||!REPO.test(x.repo||'')||/(^|\/)\.+$/.test(x.repo))return 400;
-    if(store.projects().some(p=>p.repo?.toLowerCase()===x.repo.toLowerCase()))return 409;
+    // Also under a name it had before, or got since.
+    const feed=store.feed(),owner=shipped.owner||feed.owner||'',site=numbering(feed,store.projects(),owner).first;
+    if(store.projects().some(p=>p.repo&&site(repoOf(p,owner))===site(repoOf(x,owner))))return 409;
     const back=shipped.projects.find(p=>p.repo?.toLowerCase()===x.repo.toLowerCase());
     // A new project stays off the stream until the owner turns it on.
     s.skip=(s.skip||[]).filter(n=>n!==x.repo.toLowerCase());
@@ -146,6 +154,25 @@ const workOf=(projects,feed,set)=>{
  for(const p of projects)if(p.repo){const start=full.first(repoOf(p,owner))+'#';for(const x of seen)if(x.startsWith(start))for(const kind of ['issue','pull'])add(key(p.id,kind,x.slice(start.length)),[x])}
  return out
 };
+// Everything that can be hidden and what it names: work on GitHub as "somebody/kit#12", a question or a job without an issue as "@" and its ID. Tells for
+// each whether something hidden by hand is behind it. "extra" says what else has to stay away.
+const netOf=(projects,feed,set,extra=()=>false)=>{
+ const owner=shipped.owner||feed.owner||'',full=numbering(feed,projects,owner,set.skip),again=x=>x[0]==='@'?x:full.again(x),ids=new Map(),list=[],first=new Set();
+ const hand=new Set((set.hidden||[]).flatMap(id=>set.work?.[id]||[]).map(again)),open=new Map();for(const [seed,l] of Object.entries(set.open||{}))open.set(again(seed),[...(open.get(again(seed))||[]),...l.map(again)]);
+ const node=(p,x,ask)=>x.issue&&!ask?full(p,x.issue):'@'+idOf(p,x.title);
+ for(const p of projects)for(const d of [feed.projects[p.id],feed.projects[p.id]?.safe])if(d){
+  const put=(at,...more)=>{const l=more.map(l=>(l||[]).filter(Boolean).map(x=>full(p,x)));list.push([at,...l]);if(l.flat().some(x=>extra(p,x)))first.add(at)},name=(id,at)=>ids.set(id,(ids.get(id)||new Set()).add(at));
+  if(p.repo){
+   for(const [n,...more] of d.links||[])put(full(p,n),...more);for(const x of [...(d.changes||[]),...(d.history||[])])if(x[2])put(full(p,x[2]),x[3]);
+   for(const x of [...(d.pulls||[]),...(d.drafts||[])]){put(full(p,x.number),x.refs);name(key(p.id,'pull',String(x.number)),full(p,x.number))}
+  }
+  for(const [l,ask] of [[d.board?.jobs],[d.todo],[d.board?.asks,true]])for(const x of l||[]){const at=node(p,x,ask);put(at,ask?[x.issue,...(x.of||[])]:x.of);name(idOf(p,x.title),at)}
+ }
+ let all;const names=new Map();for(const [at,...l] of list)names.set(at,[...(names.get(at)||[]),...l.flat()]);
+ return {full,hand,node,open:x=>!!open.get(x)?.includes(x),nodes:id=>[...(ids.get(id)||[])],
+  has:x=>(all??=[...open].filter(([seed])=>hand.has(seed)).reduce((out,[seed,but])=>{for(const x of reach(list,[seed],but))out.add(x);return out},reach(list,[...first,...[...hand].filter(x=>!open.has(x))]))).has(x),
+  behind:at=>{const seen=new Set([at]);for(const x of seen)for(const y of names.get(x)||[])seen.add(y);return [...seen].filter(x=>hand.has(x))}}
+};
 // Finds the project of something hidden: every ID is made from its project and a title or a number.
 const ownerOf=(projects,feed)=>{
  const all=new Map();
@@ -198,25 +225,17 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  for(const id of set.hidden){const at=set.where?.[id]||found(id);if(at)any.set(at,true);else lost=true}
  // A pull request goes with its own switch, and with the job it belongs to. A commit could be any of what is hidden there: it has no number.
  // So does a pull request that names that one, and every line anywhere that names one of them, also in another project: "somebody/kit#12".
- const everyone=db.projects(),full=numbering(feed,everyone,owner,set.skip),site=p=>full.first(repoOf(p,owner)),from=x=>x.slice(0,x.lastIndexOf('#'));
- const hand=new Set(set.hidden.flatMap(id=>set.work?.[id]||[]).map(full.again));
  // Viewers get nothing about the work of another project of the owner's that isn't on stream, isn't on the page, or wasn't fully read: nobody knows then
  // what is private there.
- const fine=new Set(),not=new Set();for(const p of everyone)if(p.repo){const d=feed.projects[p.id];(p.stream===false||!d||d.ok===false||d.whole===false?not:fine).add(site(p))}
- const unsure=(p,x)=>{const at=from(x);return stream&&at!==site(p)&&(!fine.has(at)||not.has(at))};
- let all;const gone=(p,n)=>{
-  if(!n)return false;
-  if(!all){
-   const first=new Set(hand),list=!stream&&!hidden.size?[]:everyone.filter(p=>p.repo).flatMap(p=>{const d=feed.projects[p.id]||{};return [...(d.links||[]),...[...(d.pulls||[]),...(d.drafts||[])].map(x=>[x.number,x.refs]),...[...(d.changes||[]),...(d.history||[])].map(x=>[x[2],x[3]])].filter(x=>x[0]).map(([n,...more])=>{
-    const at=full(p,n),l=more.slice(0,2).map(l=>(l||[]).map(x=>full(p,x)));if(off(p,'issue',n)||off(p,'pull',n)||l.flat().some(x=>unsure(p,x)))first.add(at);return [at,...l]})});
-   all=reach(list,first)
-  }
-  const x=full(p,n);return all.has(x)||off(p,'issue',n)||off(p,'pull',n)||unsure(p,x)
- };
- const mine=(p,n,all)=>[n,...(all||[])].some(x=>gone(p,x));
+ const everyone=db.projects(),names=numbering(feed,everyone,owner,set.skip),site=p=>names.first(repoOf(p,owner)),fine=new Set(),not=new Set();
+ for(const p of everyone)if(p.repo){const d=feed.projects[p.id];(p.stream===false||!clear(p.name)||!d||d.ok===false||d.whole===false?not:fine).add(site(p))}
+ const unsure=(p,x)=>{const at=x.slice(0,x.lastIndexOf('#'));return stream&&at!==site(p)&&(!fine.has(at)||not.has(at))},net=netOf(everyone,feed,set,unsure);
+ const gone=(p,n)=>{if(!n)return false;const x=net.full(p,n);return net.has(x)||(off(p,'issue',n)||off(p,'pull',n))&&!net.open(x)||unsure(p,x)};
+ // What has a number of its own goes by that: the net knows what it names. Anything else goes by the numbers in it.
+ const mine=(p,n,all)=>n?gone(p,n):(all||[]).some(x=>gone(p,x));
  // While GitHub answers only in part, viewers get the words of the last full reading.
  const seen=p=>{const d=feed.projects[p.id]||{};return stream&&d.whole===false?{...Object.fromEntries(Object.entries(d).filter(([k])=>!WORDS.includes(k))),...d.safe}:d};
- const items=(p,list,jobs)=>(list||[]).filter(x=>free(p,[x.issue,...(x.of||[])].filter(Boolean))).map(({issue,chat,of,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||!!jobs&&off(p,'issue',issue)})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
+ const items=(p,list,jobs)=>(list||[]).map(({issue,chat,of,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||(jobs&&issue?gone(p,issue):net.has(net.node(p,{issue,...x},!jobs)))})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
  const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1])).map(x=>stream?x.slice(0,2):x);
  // News, points, steps and milestones that name something hidden go with it. The numbers themselves never leave.
  const free=(p,n)=>!stream||!mine(p,0,n),told=(p,l)=>pairs((l||[]).filter(x=>free(p,x[2])).map(x=>x.slice(0,2))),plan=(p,l)=>(l||[]).filter(x=>free(p,x.of)&&clear(x.title)&&clear(x.can)).map(({of,...x})=>x);
@@ -239,7 +258,7 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const known=new Set(shipped.projects.map(p=>p.repo).concat(db.projects().map(p=>p.repo)).filter(Boolean).map(x=>x.toLowerCase()));
  const away=new Set(shipped.projects.filter(p=>p.repo&&!db.projects().some(x=>x.id===p.id)).map(p=>p.repo.toLowerCase()));
  return {stream,guest,preview,local,build,checked:feed.checked,every:EVERY,zone:shipped.zone,projects,answers,
-  ...(stream?{}:{me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,auto:!!(set.auto??shipped.auto),notes:db.notes(),others:(feed.others||[]).filter(x=>!known.has(x.toLowerCase())||away.has(x.toLowerCase()))})}
+  ...(stream?{}:{me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,auto:!!(set.auto??shipped.auto),notes:db.notes(),others:(feed.others||[]).filter(x=>(!known.has(x.toLowerCase())||away.has(x.toLowerCase()))&&!everyone.some(p=>p.repo&&site(p)===names.first(repoOf({repo:x},owner))))})}
 }
 const TYPES={'.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon'};
 // Signed in with Cloudflare Access: every request brings a note signed by Cloudflare. Gives the e-mail address in it, or nothing.

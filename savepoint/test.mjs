@@ -267,6 +267,11 @@ console.log('Passed: read only, limited key, saved copies');
   // A pull request that names one that names private work, and so on, also across projects. One that names something open stays.
   const chain=(await go({kit:{issues:[{state:'open',number:12,title:'Twin (private)'},{state:'open',number:13,title:'Boat'}],pulls:[pull(21,'One','See #12'),pull(22,'Two','After #21'),pull(23,'Boats','See #13')]},den:{pulls:[pull(5,'Three','Needs Somebody/kit#22'),pull(6,'Four','Builds on #5')]}})).projects;
   assert.deepEqual([...chain.kit.pulls,...chain.den.pulls].map(x=>is(x.title)),[true,true,false,true,true]);
+  // A chain through an issue: its title names the private one, or its row on the board does. And numbers in bold, italics or struck out.
+  const row=(await go({kit:{board:page('| New scene #13 | working | Finish #12 | | |'),issues:[{state:'open',number:12,title:'Twin (private)'}],pulls:[pull(5,'Queen','Closes #13')]},den:{}})).projects.kit;assert(is(row.pulls[0].title));
+  const title=(await go({kit:{issues:[{state:'open',number:12,title:'Twin (private)'},{state:'open',number:13,title:'New scene for #12'},{state:'open',number:14,title:'Boat'}],pulls:[pull(5,'Queen','Closes #13'),pull(6,'Sail','Closes #14')]},den:{}})).projects.kit;assert.deepEqual(title.pulls.map(x=>is(x.title)),[true,false]);
+  for(const x of ['_See #12_','__See #12__','***#12***','~~#12~~','`#12`','_#12_','_GH-12_','_Somebody/kit#12_','__https://github.com/Somebody/kit/issues/12__','_issue 12_'])
+   assert(is((await go({kit:{issues:[{state:'open',number:12,title:'Twin (private)'}],pulls:[pull(5,'Work',x)]},den:{}})).projects.kit.pulls[0].title),x);
   // Every name a project ever had, also after more than one change.
   {const with3=(full,on,text='')=>({kit:{full,issues:[{state:'open',number:12,title:'Twin'+(on?' (private)':'')}]},den:{pulls:[pull(5,'Work',text)]}});
    for(const x of ['kit','kit-two','kit-three'])assert(is((await go(with3('Somebody/kit',true),with3('Somebody/kit-two',true),with3('Somebody/kit-three',false,'See Somebody/'+x+'#12'))).projects.den.pulls[0].title),x)}
@@ -274,7 +279,7 @@ console.log('Passed: read only, limited key, saved copies');
   {
    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-name-')),db=openStore(path.join(dir,'a.db'),dir),at=(name,down)=>async(url,w)=>url.includes('/user/repos')?Response.json([{id:5,name,pushed_at:new Date().toISOString()}]):url.endsWith('/repos/Somebody/oak')?down?new Response('',{status:500}):Response.json({id:5,full_name:'Somebody/'+name,pushed_at:'2026-12-28T01:00:00Z',default_branch:'main'}):world({})(url,w);
    const read=async(...x)=>{db.saveFeed(await readAll(db.projects(),db.feed(),'t',o,at(...x)));db.addNew();return db.projects().filter(x=>/^(oak|elm|ash)$/.test(x.repo)).map(x=>x.repo)};
-   db.auto({on:true});await read('oak');await read('oak');assert.deepEqual(await read('elm',true),['oak']);db.project({id:db.projects().find(x=>x.repo==='oak').id,removed:true});assert.deepEqual(await read('ash'),[]);db.close();fs.rmSync(dir,{recursive:true})
+   db.auto({on:true});await read('oak');await read('oak');assert.deepEqual(await read('elm',true),['oak']);assert(!view(db,false).others.includes('elm'));assert.equal(db.project({name:'Elm',kind:'Apps',repo:'elm'}),409,'not by hand either');db.project({id:db.projects().find(x=>x.repo==='oak').id,removed:true});assert.deepEqual(await read('ash'),[]);db.close();fs.rmSync(dir,{recursive:true})
   }
   // On the page: work of a project that is off stream, was never fully read, or was taken off the page, and what is hidden by hand there.
   {
@@ -286,6 +291,15 @@ console.log('Passed: read only, limited key, saved copies');
    // The eye on a board job hides all that its row names, in any column, and showing it brings all of it back.
    const boarded=both([],{board:page('| The map | working | Finish #12 | | |')});await read(boarded);assert(air().includes('"Work"'));db.hide({id:job('The map').id,hidden:true});assert(!/The map|"Work"|"Later"/.test(air())&&air().includes('Boats'));
    await read(boarded);assert(!air().includes('"Work"'));db.hide({id:job('The map').id,hidden:false});assert(/The map/.test(air())&&air().includes('"Work"'));
+   // A secret word that keeps a project off stream keeps what names its work off too.
+   await read(both());db.words({words:['kit']});assert(!/"Work"|"Later"/.test(air())&&air().includes('Boats'));db.words({words:[]});assert(air().includes('"Later"'));
+   // "Show on stream" always works, for a pull request and for a job, also when what hid it is gone or still there. What is hidden after that counts again.
+   const asks=x=>both([],{board:page('| The map #12 | working | | | |').replace('None',x)}),pr=t=>view(db,false).projects.flatMap(x=>x.pulls).find(x=>x.title===t);
+   await read(asks('- [ ] Approve #12?'));const ask=()=>view(db,false).projects.flatMap(x=>x.board?.asks||[])[0];db.hide({id:ask().id,hidden:true});assert(!/The map|"Work"|"Later"/.test(air()));assert(job('The map').hidden&&pr('Work').hidden,'the owner sees that they are off');
+   await read(asks('None'));assert(!/The map|"Work"/.test(air()));db.hide({id:pr('Work').id,hidden:false});assert(/"Work"/.test(air())&&/"Later"/.test(air())&&!/The map/.test(air()));
+   await read(asks('None'));assert(air().includes('"Work"')&&!pr('Work').hidden,'and stays');db.hide({id:job('The map').id,hidden:false});assert(air().includes('The map'));
+   await read(asks('- [ ] Finish #12?'));assert(air().includes('"Work"'));db.hide({id:ask().id,hidden:true});assert(!/The map|"Work"|"Later"/.test(air()));db.hide({id:job('The map').id,hidden:false});db.hide({id:pr('Work').id,hidden:false});assert(/The map/.test(air())&&/"Work"/.test(air())&&!air().includes('Finish'));
+   db.hide({id:ask().id,hidden:false});await read(boarded);
    // Hidden by hand, then its project goes: what names it stays off, also after more readings, a restart, and when the project comes back.
    db.hide({id:job('The map').id,hidden:true});db.project({id:ids.kit,removed:true});assert(!/"Work"|"Later"/.test(air())&&air().includes('Boats'));await read(both());assert(!air().includes('"Work"'));db.close();
    const again=openStore(path.join(dir,'a.db'),dir),now=()=>JSON.stringify(view(again,true));assert(!now().includes('"Work"'));again.project({name:'Kit',kind:'Apps',repo:'kit'});const back=again.projects().find(x=>x.repo==='kit').id;again.project({id:back,stream:true});
