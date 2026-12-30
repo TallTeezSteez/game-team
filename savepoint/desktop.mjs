@@ -26,15 +26,28 @@ async function start(){
  for(let i=0;i<40;i++){await wait(400);if(await up())return true}
  return false
 }
-function show(){
- const run=(file,args)=>spawn(file,args,{detached:true,stdio:'ignore'}).on('error',()=>{}).unref(),app='--app='+url;
+// The browser people chose themselves, when it can open a page in a window of its own. Links in that window open in the same browser, so never another one just because it's there.
+const OWN=/^(?:google-chrome(?:-stable)?|(?:chrome|chromium|brave|msedge|vivaldi|microsoft-edge)(?:-browser|-stable)?(?:\.exe)?|com\.(?:google\.chrome|brave\.browser|microsoft\.edgemac|vivaldi\.vivaldi)|org\.chromium\.chromium)$/i;
+function chosen(){
+ const out=(file,args)=>spawnSync(file,args,{encoding:'utf8',windowsHide:true,timeout:5000}).stdout||'';
  if(system==='win32'){
-  const places=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean),found=['Microsoft\\Edge\\Application\\msedge.exe','Google\\Chrome\\Application\\chrome.exe','BraveSoftware\\Brave-Browser\\Application\\brave.exe'].flatMap(x=>places.map(p=>path.join(p,x))).find(x=>fs.existsSync(x));
-  return found?run(found,[app]):run('explorer.exe',[url])
+  const reg=(key,...more)=>out('reg.exe',['query',key,...more]),https='HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\';
+  // Newer Windows keeps the choice in the first place, older Windows in the second.
+  const kind=['UserChoiceLatest\\ProgId','UserChoice'].map(x=>reg(https+x,'/v','ProgId').match(/REG_SZ\s+(\S+)/)?.[1]).find(Boolean)||'';
+  return /^[\w.-]+$/.test(kind)?reg('HKCR\\'+kind+'\\shell\\open\\command','/ve').match(/REG_\w+\s+"?(.+?\.exe)/i)?.[1]||'':''
  }
- if(system==='darwin'){const found=['Google Chrome','Microsoft Edge','Brave Browser'].find(x=>fs.existsSync(`/Applications/${x}.app`));return found?run('open',['-na',found,'--args',app]):run('open',[url])}
- const found=['google-chrome','chromium','chromium-browser','microsoft-edge','brave-browser'].find(x=>spawnSync('which',[x]).status===0);return found?run(found,[app]):run('xdg-open',[url])
+ if(system==='darwin')return out('defaults',['read',path.join(home,'Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure'),'LSHandlers']).match(/LSHandlerRoleAll = "?([\w.-]+)"?;[^{}]*LSHandlerURLScheme = https;/)?.[1]||'';
+ if(system==='linux'){const name=out('xdg-settings',['get','default-web-browser']).trim().replace(/\.desktop$/,'');return /^[\w.-]+$/.test(name)?name:''}
+ return ''
 }
+// What opens the page: a program and what to tell it.
+function opener(){
+ const mine=chosen(),own=OWN.test(mine.split(/[\\/]/).pop()),app='--app='+url;
+ if(system==='win32')return own&&fs.existsSync(mine)?[mine,[app]]:['explorer.exe',[url]];
+ if(system==='darwin')return own?['open',['-nb',mine,'--args',app]]:['open',[url]];
+ return own&&spawnSync('which',[mine]).status===0?[mine,[app]]:['xdg-open',[url]]
+}
+const show=()=>spawn(...opener(),{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
 // The icon of a Mac program: one file with our picture in it.
 function macIcon(){
  const png=fs.readFileSync(path.join(root,'icon-512.png')),head=(name,size)=>{const b=Buffer.alloc(8);b.write(name,0,'latin1');b.writeUInt32BE(size,4);return b};
@@ -78,6 +91,7 @@ function install(remove){
 }
 try{
  if(has('--serve'))await serve();
+ else if(has('--browser'))console.log(JSON.stringify(opener()));
  else if(has('--remove')){install(true);console.log('The icons are gone, and it no longer starts by itself. Your data is still in this folder.')}
  else{
   if(has('--install')){install();console.log('\n Save Point is on your desktop and in your start menu now.\n It starts by itself with the computer, without a window.\n')}
