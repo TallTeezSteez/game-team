@@ -163,11 +163,11 @@ def pull_request(root, number):
 
 
 def on_board(root, branch, gate=False):
-    """Is this branch under Doing now on the game's board? Before a merge (gate), it has to be."""
+    """Is this branch on an unfinished job on the game's board? Before a merge (gate), it has to be."""
     import board  # it needs this file first
     try:
         page = board.find(root)
-        if page and branch not in [board.branch_of(row) for _, row in board.table(page["body"], "Doing now")]:
+        if page and branch not in [board.branch_of(row) for _, row in board.jobs(page["body"])]:
             return [("FAIL" if gate else "LOOK", f"{branch} isn't on the board. Add it: .team/run.cmd board.py --take JOB ...")]
     except SystemExit as problem:
         return [("FAIL" if gate else "LOOK", f"Couldn't check the board. {problem}")]

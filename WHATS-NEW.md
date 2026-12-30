@@ -2,6 +2,18 @@
 
 The newest version first. Your games get it when you say "update the game team".
 
+## 1.18
+
+**Finished work gets finished:** a batch that passes its test goes into the main version right away. Official and friends still wait for your word.
+
+**[A free night tests first](team/skills/team-session/SKILL.md):** hand over a PC for the night while ten or more jobs wait for a test, and the test goes before anything new. "Just build tonight" skips it.
+
+**[A cleaner board](team/shared/board.md):** Doing now only holds what's being built. Built jobs move to their own list, Waiting for test. A job that's in the main version closes its own page.
+
+**The scoreboard is gone.** It was meant to show which AI is best at what, but whole batches never told. A game that has one keeps the file, and nothing reads it any more.
+
+**The launcher and Save Point** only get repairs for now.
+
 ## 1.17
 
 **[Team settings](README.md) for any game:** pick several computers and several AIs, Windows, Mac and Linux each on their own, a launcher or none, and what your game is: kind, look, view, players, controls, size and more. Four ready ways of working, your own numbers for the fine-tuning, and your taps are still there tomorrow. Opened from Save Point, it shows how each game is set now.

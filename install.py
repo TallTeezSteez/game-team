@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TEAM = HERE / "team"
 MANIFEST = ".team/manifest.json"
-SEEDS = (".team/my-words.md", ".team/tools.md", ".team/scoreboard.md", ".team/lessons.md", ".team/my-team.md", "t3.json")  # made once, then they're the game's
+SEEDS = (".team/my-words.md", ".team/tools.md", ".team/lessons.md", ".team/my-team.md", "t3.json")  # made once, then they're the game's
 STARTER = HERE / "starter"
 RENAME = {"gitignore.txt": ".gitignore", "gitattributes.txt": ".gitattributes"}
 BEGIN = "<!-- game-team:begin -->"
@@ -102,8 +102,8 @@ def models_page(roster):
     for name, level in roster["levels"].items():
         out.append(f"| {name} | {level['use_for']} | {cell(level['claude'])} | {cell(level['codex'])} |")
     out += ["| free | First drafts, lists, names, shortening logs | local model | local model |",
-            "", "The Lead picks with the steps in `.team/lead.md`. This table is only the first guess, for when the",
-            "scoreboard has no winner yet and both sides have usage.", "",
+            "", "The Lead picks with the steps in `.team/lead.md`. This table is the first guess, for when both",
+            "sides have usage.", "",
             "| Role | Level | First try | Why |", "|---|---|---|---|",
             "| lead | best | either | Whichever has usage; the repo holds the memory |"]
     out += [f"| {r['name']} | {r['level']} | {FIRST[r['first']]} | {r['why']} |" for r in roster["roles"]]

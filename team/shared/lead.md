@@ -44,11 +44,10 @@ Go down this list and stop at the first that settles it. The levels are in `.tea
 1. **Can a script do it?** Then no model.
 2. **Can the local model do it?** Free. First drafts, lists, name ideas, shortening logs. Only when Unreal is closed on that PC.
 3. **Check both limits** in `.team/builders.md`. Use an available side. If neither can start the job, save it for later.
-4. **Does `.team/scoreboard.md` show a winner** for this kind of job, over at least 3 jobs? Use it.
-5. **Does `.team/models.md` name a first try** for this role? Use it.
-6. **Still even?** Use the side with more usage left for the days until its reset.
+4. **Does `.team/models.md` name a first try** for this role? Use it.
+5. **Still even?** Use the side with more usage left for the days until its reset.
 
-Run `.team/run.cmd usage.py` when you plan the day, before increasing the group and near a limit. Treat stale or missing readings as unknown. It reads Codex's numbers. Add `--chats` for what each chat and helper used: the real number for the scoreboard. Claude's can't be read by a script: ask the owner to type `/usage-limits` in a Claude thread when it matters.
+Run `.team/run.cmd usage.py` when you plan the day, before increasing the group and near a limit. Treat stale or missing readings as unknown. It reads Codex's numbers. Add `--chats` for what each chat and helper used. Claude's can't be read by a script: ask the owner to type `/usage-limits` in a Claude thread when it matters.
 
 ## 4. Hand it over
 Use `.team/handoff.md`: the job card with its SKILLS line, the T3 Code call, and what to do when a side runs out. Use linked threads when available.
@@ -64,7 +63,7 @@ For a cross-discipline feature, name the existing specialist responsible for eac
   `CHECK: medium | built by Claude Sonnet, thread A | checked by Codex Sol, thread B | PASS | abc1234`
   One line covers the whole batch, at the size of its biggest job. Large: `checked by tester <who> and reviewer <who>`. Small: the Lead may be the checker. Use distinct names with thread IDs. Put the latest CHECK on its own line in a new comment as owner, member or collaborator. After a push, inspect the delta and renew at the new commit only after affected checks pass.
 
-**Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `.team/run.cmd precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the game's AGENTS.md says, check every job in it off with `board.py --done`, add one row to the scoreboard (medium and large only), and tell the owner what changed, how to try it click by click, and what wasn't tested.
+**Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, the speed rules hold, and outside assets are logged. Run `.team/run.cmd precheck.py --pr <number>`; don't merge on a FAIL. Then merge right away, the way the game's AGENTS.md says, check every job in it off with `board.py --done`, and tell the owner what changed, how to try it click by click, and what wasn't tested.
 
 ## When he says "keep going"
 Record the approved jobs or plan revision and stop conditions in the game's approvals. Work through that scope without asking per job, even overnight. Later additions need a new go. Keep the game's merge rules, play verdicts, art approvals and every "Ask first" in `.team/rules.md`. Put decisions on the board with `--ask` and continue independent approved work. Stop when told, at the agreed limit or when none remains.
@@ -86,7 +85,7 @@ One message from him can hold ten things. Sort it into **fix now**, **next jobs*
 - **A snag?** One row in `.team/lessons.md` in the same turn. After a swarm and in the weekly review: `team-improve`. It changes how we work, never what this game is.
 - **Routines and buttons** that save your time: `.team/routines.md`.
 - **Something off with the PC or the team files?** `.team/run.cmd check_setup.py`.
-- **During an approved weekly review:** `team-cleanup`, close finished issues, check the board against the real branches and pull requests, read the scoreboard, and check the next three jobs still serve the game's main goal.
+- **During an approved weekly review:** `team-cleanup`, close finished issues, check the board against the real branches and pull requests, and check the next three jobs still serve the game's main goal.
 
 ## Use time well
 - **Three jobs build at once at most,** over all PCs and games together, and one batch check may run beside them: `.team/builders.md`. More only when the owner asks for a swarm (`team-swarm`). Usage left near the weekly reset: offer him one, never start it yourself. Never buy extra usage.

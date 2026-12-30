@@ -1,6 +1,6 @@
 ---
 name: team-session
-description: Build sessions and test sessions. Use when the owner says "build session", "just build", "no tests" or "test later", and when they say "test session", "test it now", "test tonight" or "I like it, check everything".
+description: Build sessions and test sessions. Use when the owner says "build session", "just build", "no tests" or "test later", and when they say "test session", "test it now", "test tonight" or "I like it, check everything", or hand over a PC for the night while ten or more jobs wait for a test.
 ---
 
 # Build all day, test once
@@ -10,11 +10,11 @@ Two sessions, started and ended by the owner's words. While they build, they are
 ## Build session
 **Start:** in the same turn run `.team/run.cmd board.py --session build --by NAME`. The line on the board tells every chat and PC. Say one sentence: what's being built first, and that full tests wait for "test session".
 
-It stays on, also overnight and in new chats, until the owner says "test session" or "back to normal". It goes before "a full check after five jobs", also where the game's own `AGENTS.md` has that rule.
+It stays on, also overnight and in new chats, until the owner says "test session" or "back to normal", or a free night starts the test (below). It goes before "a full check after five jobs", also where the game's own `AGENTS.md` has that rule.
 
 **For each change, only this, five minutes at most:**
 1. `precheck.py`, compile, start, and try the one thing that changed, once.
-2. Send the quick build. Update the row: "In play, not fully checked", the commit, and what this could have broken, in a few words. That list becomes the test.
+2. Send the quick build. Move the row to Waiting for test: `board.py --built JOB --by NAME --stands "In play at COMMIT" --next "what this could have broken"`. That list becomes the test.
 3. Tell them what to try, in three lines. Start the next thing while they play.
 
 **Not now:** the whole test list, speed runs, a tester or reviewer, a pull request to main, more than one proof picture.
@@ -51,8 +51,10 @@ It stays on, also overnight and in new chats, until the owner says "test session
 4. **Don't change what they liked.** A fix or a speed-up that alters the look or feel is a question with two pictures or numbers, not a decision.
 5. Large jobs in it? One reviewer, for those only. Then sign off the way `.team/lead.md` says.
 
-**Report, in one message:** ready or not, the speed before and now, what was broken and is fixed, what's still open, what nobody tested, and the question "Shall I merge it?" where the game's rules ask for one.
+**Report, in one message:** ready or not, the speed before and now, what was broken and is fixed, what's still open, and what nobody tested.
+
+**Passed? Merge it to main** the way `.team/builds.md` says, and tell them it's in. Something they'd like different is a new job, not a reason to wait.
 
 **End:** `.team/run.cmd board.py --session off --by NAME`, or `--session build` when they want to go on.
 
-**At night:** fine on a PC they left free (`team-second-pc`). Starting it needs their word, once per test.
+**A free night goes to testing first.** They hand over a PC for the night and ten or more jobs are under Waiting for test? That's their word for one test session, before anything new gets built. Tell them in one line when they hand it over: how many jobs, and that "just build tonight" skips it. Speed runs only on the PC the speed target is for. Afterwards go back to the session that was on, and build with the time that's left. Any other test needs their word, once per test.

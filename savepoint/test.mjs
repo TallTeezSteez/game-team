@@ -43,6 +43,7 @@ assert.equal(b.focus,'Try a second computer');assert.deepEqual(b.steps.map(x=>x.
 assert(b.asks[0].all.startsWith('Keep the barn'));assert.deepEqual({...b.asks[0],all:undefined},{all:undefined,title:'Keep the barn?',detail:'It came first.',options:['Keep it','Change it','You pick'],secret:false,issue:4,chat:'https://app.t3.codes/threads/env-1/abc-2'});
 assert.equal(b.asks.length,3);assert.equal(b.lead,'https://app.t3.codes/threads/env-1/abc-2');for(const x of ['https://evil.com/threads/a/b','https://app.t3.codes/new?prompt=x','javascript:1'])assert.equal(chat(x),undefined);assert.equal(b.asks[1].secret,true);assert(!b.asks[1].title.includes('spoiler'));assert.deepEqual(b.asks[2].options,['You pick']);
 assert.deepEqual(b.jobs.map(x=>[x.title,x.state]),[['Goat pen','sent'],['Sound','hold'],['Map','open']]);
+{const w=parseBoard(board.replace('## Next','## Waiting for test\n| Job | Where it stands | Next step | Branch | Thread |\n|---|---|---|---|---|\n| Fog (#6) | In play at 22fbaaf0 | Night | b | c |\n## Next'));assert.deepEqual(w.jobs.map(x=>[x.title,x.state,x.issue]).at(-1),['Fog','sent',6]);assert.equal(w.jobs.length,4)}
 assert(!/secret\/branch|22fbaaf0|Unreal|Lead/.test(JSON.stringify(b)));assert.throws(()=>parseBoard('nope'));
 assert.equal(parseBoard(board.replace('## Doing now','## Doing now\n**Paused since Friday.** Start no job.')).paused,true);
 assert.deepEqual(parseAsk('Yes to all?').options,['Yes','No','You pick']);assert.equal(plain('Sent 509b2fd1 in #42, 2026 see [here](https://x.y)'),'Sent, 2026 see here');

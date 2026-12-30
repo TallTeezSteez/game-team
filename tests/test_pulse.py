@@ -29,23 +29,27 @@ class Pulse(GameCase):
     def test_counts_only_rows_that_wait_for_a_check(self):
         waiting = [r for r in pulse.rows(BOARD, "Doing now") if pulse.WAITS.search(" ".join(r[1:3]))]
         self.assertEqual([r[0] for r in waiting], ["Doors", "Trees"])
-        self.assertIn(("OK", "3 rows under Doing now, 1 under Done"), self.look())
+        self.assertIn(("OK", "3 rows under Doing now, 0 waiting for a test, 1 under Done"), self.look())
         self.assertFalse([t for s, t in self.look() if "not fully checked" in t])
 
     def test_a_pile_of_unchecked_jobs_is_named(self):
         row = "| Doors | In play, not fully checked at abc1234 | Batch | jobs/doors | Lead |\n"
         texts = [t for s, t in self.look(BOARD.replace(row, row * 6)) if s == "LOOK"]
-        self.assertTrue(any(t.startswith("About 7 of them") for t in texts), texts)
+        self.assertTrue(any(t.startswith("About 7 jobs") for t in texts), texts)
+
+    def test_jobs_in_their_own_waiting_part_count_too(self):
+        part = "## Waiting for test\n\n| Job | A | B | C | D |\n|---|---|---|---|---|\n" + "| Mill | Any words | x | b | Lead |\n" * 4
+        texts = self.look(BOARD.replace("## Done", part + "\n## Done"))
+        self.assertIn(("OK", "3 rows under Doing now, 4 waiting for a test, 1 under Done"), texts)
+        self.assertTrue(any(t.startswith("About 6 jobs") for _, t in texts), texts)
 
     def test_empty_game_and_missing_board_still_answer(self):
         self.assertIn(("LOOK", "Couldn't read the board"), self.look(None))
 
-    def test_scoreboard_and_lessons(self):
+    def test_a_scoreboard_from_before_stays_with_the_game(self):
+        self.put(".team/scoreboard.md", "mine")
         install.install(self.game)
-        self.assertEqual(pulse.scores(self.game), (0, 0, 0))
-        with (self.game / ".team/scoreboard.md").open("a", encoding="utf-8") as page:
-            page.write("| 2026-01-02 | Prop | A | B | 0 | low | yes |\n| 2026-01-03 | Prop | A | B | 1 round | unmeasured | yes |\n")
-        self.assertEqual(pulse.scores(self.game), (2, 1, 1))
+        self.assertEqual((self.game / ".team/scoreboard.md").read_text(encoding="utf-8"), "mine")
         self.assertIn(("OK", "0 snags written down in .team/lessons.md"), self.look())
 
     def test_a_file_many_branches_changed_is_named(self):

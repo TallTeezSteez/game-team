@@ -7,7 +7,9 @@ One line each, safe while other threads update too. NAME is your thread's name:
     --take JOB --by NAME                   start a job. It also needs --branch, --stands and --next
     --take JOB --by NAME --from "THEIRS"   pick up a job another chat left, naming that chat
     --update JOB --by NAME --stands "..." --next "..."
-    --done JOB --by NAME --where "#12"     check it off: moves it from Doing now to Done
+    --built JOB --by NAME --stands "In play at COMMIT" --next "what it could break"
+                                           it's built and sent: moves it from Doing now to Waiting for test
+    --done JOB --by NAME --where "#12"     it's in main: moves it to Done and closes the job's own issue
     --ask "question" --by NAME             something only the owner can answer
     --answered "words from it" --by NAME   check that question off
     --goal "words from it" --by NAME       check off a step of the goal
@@ -36,6 +38,8 @@ from cleanup import git  # noqa: E402
 from precheck import SECRET  # noqa: E402
 
 COLUMNS = ["Job", "Where it stands", "Next step", "Branch", "Thread"]
+WAITING = "Waiting for test"  # a part that older boards get with their first --built
+PILE = 10  # jobs waiting for a test before a night on a free PC goes to testing first (team-session)
 
 
 class Page(NamedTuple):
@@ -49,10 +53,10 @@ class Page(NamedTuple):
 
 
 BOARD = Page("BOARD |", "Start here: goal, doing now, next, done", "board.py",
-             ("Goal", "Waiting on the owner", "Doing now", "Next", "Done", "Watch out"), {"Doing now": COLUMNS, "Done": None},
+             ("Goal", "Waiting on the owner", "Doing now", "Next", "Done", "Watch out"), {"Doing now": COLUMNS, WAITING: COLUMNS, "Done": None},
              "--edit and --save")
 PAGE = BOARD  # directions.py puts its own page here
-LIMIT = 12_000
+LIMIT = 13_000
 LONGEST = 400
 QUIET = 12  # hours without a commit before a job gets a second look
 STAMP = re.compile(r"^Last updated:.*$", re.M)
@@ -151,6 +155,11 @@ def table(text, name):
     return rows[2:] if len(rows) >= 2 else []
 
 
+def jobs(text):
+    """The rows of every job that isn't finished: the ones being built, then the ones waiting for a test."""
+    return table(text, "Doing now") + (table(text, WAITING) if heads(text, WAITING) else [])
+
+
 def branch_of(row):
     return row[3].strip("`") if len(row) == len(COLUMNS) else ""
 
@@ -188,11 +197,11 @@ def names(title):
 
 
 def job(text, name):
-    """The one job in Doing now that this name means exactly, as (line number, cells), or None."""
+    """The one unfinished job that this name means exactly, as (line number, cells), or None."""
     want = key(name)
     if not want:
         sys.exit("Name the job")
-    hits = [(i, row) for i, row in table(text, "Doing now") if len(row) == len(COLUMNS)
+    hits = [(i, row) for i, row in jobs(text) if len(row) == len(COLUMNS)
             and (want[1:] in own_issues(row[0]) if ISSUE.fullmatch(want) else want in names(row[0]) | {key(branch_of(row))})]
     if len(hits) > 1:
         sys.exit(f"'{name}' could mean: {'; '.join(r[1][0] for r in hits)}. Use more of its name.")
@@ -202,15 +211,15 @@ def job(text, name):
 def must_have(text, name):
     found = job(text, name)
     if not found:
-        listed = "; ".join(row[0] for _, row in table(text, "Doing now")) or "nothing"
-        sys.exit(f"'{name}' isn't under Doing now. Use a job's number or its exact name. That has: {listed}")
+        listed = "; ".join(row[0] for _, row in jobs(text)) or "nothing"
+        sys.exit(f"'{name}' isn't under Doing now or {WAITING}. Use a job's number or its exact name. There is: {listed}")
     return found
 
 
 def problems(text):
     """Why this text can't be the board. An empty list means it's fine."""
     found = [f"The part called '## {part}' is missing" for part in PAGE.parts if not heads(text, part)]
-    found += [twice(text, part) for part in PAGE.parts if twice(text, part)]
+    found += [twice(text, part) for part in dict.fromkeys((*PAGE.parts, *PAGE.tables)) if twice(text, part)]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
     size = len(CHATS.sub("", STAMP.sub("", text)))
@@ -223,6 +232,8 @@ def problems(text):
     if found:
         return found
     for part, columns in PAGE.tables.items():
+        if not heads(text, part):  # only a part that isn't there yet, like WAITING on an older board
+            continue
         lines, start, end = span(text, part)
         bars = [line.strip() for line in lines[start:end] if line.strip().startswith("|")]
         columns = columns and [heads(text, part)[0][1] if column == part else column for column in columns]  # with the same name
@@ -241,7 +252,7 @@ def problems(text):
         return found
     seen, names = set(), set()
     part, columns = next(iter(PAGE.tables.items()))
-    for _, row in table(text, part):
+    for _, row in jobs(text) if PAGE is BOARD else table(text, part):
         branch = branch_of(row) if columns is COLUMNS else ""
         if key(row[0]) in names:
             found.append(f"Two rows are called {row[0]}. One {columns[0].lower()}, one row")
@@ -258,7 +269,7 @@ def stale(root, text):
     """What the board doesn't say, compared with the real pull requests."""
     pulls = ask_gh(root, "pr", "list", "--state", "all", "--limit", "200", "--json", "number,headRefName,state")
     open_, merged = ({p["headRefName"]: p["number"] for p in reversed(pulls) if p["state"] == state} for state in ("OPEN", "MERGED"))
-    rows = {branch_of(row): row[0] for _, row in table(text, "Doing now")}
+    rows = {branch_of(row): row[0] for _, row in jobs(text)}
     found = [f"{name}: pull request #{merged[branch]} is merged. Finished? Check it off with --done"
              for branch, name in rows.items() if branch in merged and branch not in open_]
     return found + [f"Pull request #{number} on {branch} isn't under Doing now. Add it with --take"
@@ -336,7 +347,7 @@ def with_chat(text, by):
     if PAGE is not BOARD or not link:
         return text
     by = " ".join(re.sub(r"[\[\]|]", " ", by).split())
-    threads = [row[4] for _, row in table(text, "Doing now") if len(row) == len(COLUMNS)]
+    threads = [row[4] for _, row in jobs(text) if len(row) == len(COLUMNS)]
     old = re.findall(r"\[([^\]]+)\]\((https:[^)\s]+)\)", "".join(CHATS.findall(text)))
     links = [(name, url) for name, url in old if not same(name, by) and any(same(name, thread) for thread in threads)] + [(by, link)]
     line = "Chats: " + " · ".join(f"[{name}]({url})" for name, url in links)
@@ -480,9 +491,9 @@ def title_of(line):
 def twin(text, name):
     """Stop when a job that isn't in Next looks like one that's already being done, or is finished."""
     mine, number = names(name), re.match(r"\d+(?= |$)", key(name))
-    for _, row in table(text, "Doing now"):
+    for _, row in jobs(text):
         if set(own_issues(name)) & set(own_issues(row[0])) or number and number.group() in names(row[0]):
-            sys.exit(f"Doing now already has {row[0]}, by {row[4]}. If that's the job, use its name. "
+            sys.exit(f"The board already has {row[0]} under way, by {row[4]}. If that's the job, use its name. "
                      "If it's another job, give yours a name without that number.")
     issues = {f"#{n}" for n in own_issues(name)}
     if re.search(r"\bpart \w+", key(name)):  # a next part keeps the number and the issue
@@ -510,6 +521,35 @@ def fill(text, line, row, by, stands, following, branch):
     return "\n".join(lines)
 
 
+def add_row(text, part, row):
+    """The page with this row at the end of a part's table."""
+    lines, start, end = span(text, part)
+    last = max((i for i in range(start, end) if lines[i].strip().startswith("|")), default=None)
+    if last is None:
+        sys.exit(f"The {part} table is missing")
+    lines.insert(last + 1, row_text(row))
+    return "\n".join(lines)
+
+
+def move(text, line, part):
+    """The page with the row on this line moved to another part."""
+    lines = text.split("\n")
+    row = cells(lines.pop(line))
+    return add_row("\n".join(lines), part, row)
+
+
+def built(text, name, by, stands, following):
+    """Built and sent to the owner, so it waits for the test. An older board gets the part for it here."""
+    line, row = must_have(text, name)
+    mine_only(row, by)
+    text = fill(text, line, row, row[4], stands, following, None)
+    if not heads(text, WAITING):
+        lines, _, end = span(text, "Doing now")
+        lines[end:end] = [f"## {WAITING}", "", row_text(COLUMNS), "|---|---|---|---|---|", ""]
+        text = "\n".join(lines)
+    return text if any(i == line for i, _ in table(text, WAITING)) else move(text, line, WAITING)
+
+
 def take(text, name, by, stands=None, following=None, branch=None, giver=None):
     found, queued = job(text, name), waiting(text, name)
     if found and queued:
@@ -519,9 +559,11 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
         line, row = found
         if giver is None or not same(row[4], giver):
             mine_only(row, by)
-        return fill(text, line, row, by, stands, following, branch)
+        page = fill(text, line, row, by, stands, following, branch)
+        parked = heads(text, WAITING) and any(i == line for i, _ in table(text, WAITING))
+        return move(page, line, "Doing now") if parked and stands else page  # someone works on it again
     if giver:
-        sys.exit(f"'{name}' isn't under Doing now, so there's nothing to take over. To start it, leave out --from.")
+        sys.exit(f"'{name}' isn't under way, so there's nothing to take over. To start it, leave out --from.")
     if not (stands and following and branch):
         sys.exit(f"'{name}' isn't under Doing now. To add it, also give --stands, --next and --branch.")
     lines, start, end = span(text, "Next")
@@ -551,12 +593,7 @@ def take(text, name, by, stands=None, following=None, branch=None, giver=None):
         numbered = [i for i in range(start, end - 1) if re.match(r"\d+\. ", lines[i])]
         for count, i in enumerate(numbered, 1):
             lines[i] = re.sub(r"^\d+", str(count), lines[i])
-    lines, start, end = span("\n".join(lines), "Doing now")
-    last = max((i for i in range(start, end) if lines[i].strip().startswith("|")), default=None)
-    if last is None:
-        sys.exit("The Doing now table is missing")
-    lines.insert(last + 1, row_text([title, cell(stands), cell(following), cell(branch), cell(by)]))
-    return "\n".join(lines)
+    return add_row("\n".join(lines), "Doing now", [title, cell(stands), cell(following), cell(branch), cell(by)])
 
 
 def update(text, name, by, stands=None, following=None, branch=None):
@@ -578,6 +615,23 @@ def done(text, name, by, where, what=None):
         sys.exit("The Done table is missing")
     lines.insert(top[1] + 1, row_text([f"{datetime.now():%Y-%m-%d}", cell(what) if what else row[0], cell(where)]))
     return "\n".join(lines)
+
+
+def close(root, title, where):
+    """Close the finished job's own issue. Left open: one the board still names outside Done, a pinned page like this one,
+    and a pull request. Never undoes the --done before it."""
+    for number in own_issues(title):
+        try:
+            text = need(root)["body"]
+            lines, start, end = span(text, "Done")
+            issue = ask_gh(root, "issue", "view", number, "--json", "title,url,state")
+            if re.search(rf"#{number}(?!\d)", "\n".join(lines[:start] + lines[end:])):
+                print(f"#{number} stays open: the board still names it.")
+            elif "/pull/" not in issue["url"] and not re.match(r"[A-Z][A-Z ]* \|", issue["title"]) and issue["state"] == "OPEN":
+                gh(root, "issue", "close", number, "--comment", f"Finished: {cell(where)}")
+                print(f"Closed #{number}.")
+        except SystemExit as problem:
+            print(f"The job is checked off, but #{number} may still be open. {problem}")
 
 
 def ask(text, question):
@@ -687,8 +741,8 @@ def save(root, path, by):
         print("Nothing changed, so nothing was saved.")
         return
     mine = ready(mine, by)
-    kept = [row for _, row in table(mine, "Doing now")]
-    for _, row in table(before, "Doing now"):
+    kept = [row for _, row in jobs(mine)]
+    for _, row in jobs(before):
         if len(row) == len(COLUMNS) and not same(row[4], by) and row not in kept:
             mine_only(row, by)
     saved, newer = put(root, before, mine)
@@ -732,6 +786,10 @@ def show(root):
         rule = now and SAYS.get(now.group(1).split()[0])
         if rule:
             print(f"{now.group(1).split(',')[0].upper()}: {rule} (the team-session skill)\n")
+        parked = table(board["body"], WAITING) if heads(board["body"], WAITING) else []
+        if len(parked) >= PILE:
+            print(f"{len(parked)} JOBS WAIT FOR A TEST. Tell the owner the number. The next PC they hand over for the night "
+                  "tests these before it builds anything new (the team-session skill)\n")
         import pcs  # only here: it uses this script itself
         try:
             near = pcs.brief(root)
@@ -754,7 +812,7 @@ def title_now(root, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     what = parser.add_mutually_exclusive_group()
-    for flag in ("take", "update", "done"):
+    for flag in ("take", "update", "built", "done"):
         what.add_argument(f"--{flag}", metavar="JOB")
     what.add_argument("--ask", metavar="QUESTION")
     what.add_argument("--answered", metavar="WORDS")
@@ -779,7 +837,7 @@ def main():
     if not top:
         sys.exit("Run this inside the game's folder.")
     root, by = Path(top), (args.by or "").strip()
-    writes = any(value is not None for value in (args.take, args.update, args.done, args.ask, args.answered, args.goal, args.save, args.session))
+    writes = any(value is not None for value in (args.take, args.update, args.built, args.done, args.ask, args.answered, args.goal, args.save, args.session))
     if writes and not by:
         parser.error("add --by with your thread's name")
     if len(by) > 100:
@@ -796,13 +854,21 @@ def main():
                lambda text: about_job(text, args.update))
         if args.stands:
             pcs.mark(root, title_now(root, args.update), args.stands)
+    elif args.built is not None:
+        if not args.stands or not args.next:
+            parser.error('--built needs --stands "In play at COMMIT" and --next "what it could break", so the test knows what to try')
+        title = title_now(root, args.built)
+        change(root, by, lambda text: built(text, args.built, by, args.stands, args.next),
+               lambda text: about_job(text, args.built))
+        pcs.mark(root, title, "Ready")
     elif args.done is not None:
         if not args.where:
             parser.error("--done needs --where, like \"#12\", so anyone can see the proof")
-        title = title_now(root, args.done)
+        title = must_have(need(root)["body"], args.done)[1][0]
         change(root, by, lambda text: done(text, args.done, by, args.where, args.what),
                lambda text: about_job(text, args.done))
         pcs.mark(root, title, "Ready")
+        close(root, title, args.where)
     elif args.ask is not None:
         change(root, by, lambda text: ask(text, args.ask))
     elif args.answered is not None:
