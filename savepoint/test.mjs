@@ -215,9 +215,37 @@ console.log('Passed: read only, limited key, saved copies');
  // The second hundred open issues don't come: what the first said counts, and on stream a new pull request that belongs to one waits.
  {
   const first=Array.from({length:100},(_,i)=>({state:'open',title:i===5?'Twin (private)':'Job '+i,number:200+i})),pull=(number,n)=>({number,title:'Work '+number,body:n?'Closes #'+n:'',created_at:'2026-12-20T01:00:00Z'}),o={zone:'UTC',owner:'Somebody'},half=ok=>async(url,x)=>url.includes('/issues?state=open')?url.endsWith('page=1')?Response.json(first):ok?Response.json([]):new Response('',{status:500}):url.includes('/pulls?state=open')?Response.json([pull(500,205),pull(501,206),...(ok?[]:[pull(502,390),pull(503)])]):gh(url,x);
-  const was=await readAll([p],{projects:{}},'t',o,half(true)),now=await readAll([p],was,'t',o,half(false)),d=now.projects.kit;assert.deepEqual([d.listed,d.sure.includes(501),d.pulls[0].title],[false,true,'Work 500 (private)']);
+  const was=await readAll([p],{projects:{}},'t',o,half(true)),now=await readAll([p],was,'t',o,half(false)),d=now.projects.kit;assert.deepEqual([d.whole,d.safe.pulls.length,d.pulls[0].title],[false,2,'Work 500 (private)']);
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-half-')),db=openStore(path.join(dir,'a.db'),dir);db.auto({on:true});db.saveFeed(now);const id=db.projects().find(x=>x.repo==='kit')?.id;
-  if(id){db.saveFeed({...now,projects:{[id]:d}});db.project({id,stream:true});const air=JSON.stringify(view(db,true));assert(air.includes('Work 501')&&air.includes('Work 503')&&!air.includes('Work 500')&&!air.includes('Work 502'));assert(JSON.stringify(view(db,false)).includes('Work 502'))}else assert.fail('no project')
+  if(id){db.saveFeed({...now,projects:{[id]:d}});db.project({id,stream:true});const air=JSON.stringify(view(db,true));assert(air.includes('Work 501')&&!air.includes('Work 503')&&!air.includes('Work 500')&&!air.includes('Work 502'));assert(JSON.stringify(view(db,false)).includes('Work 502'))}else assert.fail('no project')
+ }
+ // An issue or pull request can be named in many ways, all of them count.
+ const link='https://github.com/Somebody/kit/issues/12',o={zone:'UTC',owner:'Somebody',savePicture(){}},twice=async(q,a,b)=>{const was=await readAll([q],{projects:{}},'t',o,a);return (await readAll([q],was,'t',o,b)).projects.kit};
+ for(const x of ['#12','GH-12','Somebody/kit#12',link,`[the scene](${link})`,`[#12](${link})`,`<${link}>`,`#7, ${link}`]){
+  const on=body=>async(url,w)=>url.includes('/issues?state=open')||url.endsWith('/issues/7')?(y=>Response.json(url.endsWith('/7')?y:[y]))({state:'open',title:'BOARD | kit',number:7,body}):url.includes('/pulls?state=open')?Response.json([{number:44,title:'Last page',body:'Text.\n\nCloses '+x,created_at:'2026-12-20T01:00:00Z'}]):url.includes('/releases?')?Response.json([{name:'2',tag_name:'v2',published_at:'2026-12-28T01:00:00Z',body:'- A new last page in #44'}]):url.endsWith('/readme')?new Response('# Kit\n\nReveal the winner in '+x+'.'):gh(url,w);
+  const page=(name,done='')=>`## Goal\nGo\n\n## Waiting on you\nNone\n\n## Doing now\n| Job | State | A | B | Chat |\n|---|---|---|---|---|\n| ${name} ${x.replace('#7, ','')} | working | | | |\n\n## Next\n1. None\n\n## Done\n| When | What | Link |\n|---|---|---|\n${done}`,d=await twice(p,on(page('Ending (private)')),on(page('Final reveal',`| 2026-12-20 | The last scene | ${x} |\n`)));
+  assert(d.board.jobs[0].secret&&shut([[d.pulls[0].title],[d.news[0][0]],[d.about.intro],[d.about.line]])&&shut(d.history.filter(h=>/last scene/.test(h[0]))),x)
+ }
+ // A hidden job takes its pull request along, and that one the news about it.
+ {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-tied-')),db=openStore(path.join(dir,'a.db'),dir),d=(await readAll([p],{projects:{}},'t',o,async(url,w)=>url.includes('/issues?state=open')?Response.json([{number:12,title:'The scene',state:'open'}]):url.includes('/pulls?state=open')?Response.json([{number:44,title:'Work',body:'Closes #12',created_at:'2026-12-20T01:00:00Z'}]):url.includes('/releases?')?Response.json([{name:'2',tag_name:'v2',published_at:'2026-12-28T01:00:00Z',body:'- New page in #44\n- New boats'}]):gh(url,w)));
+  db.saveFeed(got);db.auto({on:true});const id=db.projects().find(x=>x.repo==='kit').id;db.saveFeed({...got,projects:{[id]:d.projects.kit}});db.project({id,stream:true});
+  const air=()=>JSON.stringify(view(db,true));assert(air().includes('New page'));db.hide({id:view(db,false).projects.find(x=>x.id===id).bench.jobs.find(x=>x.title==='The scene').id,hidden:true});assert(!/New page|"Work"|The scene/.test(air())&&air().includes('New boats'))
+ }
+ // A private picture goes, even when the list of the showcase doesn't come. A private icon goes, also in a game with a board.
+ {
+  const list=[...files.filter(f=>!/\.(png|ico)$/.test(f.path)),F('docs/screen.png'),F('icon-512.png',9000)],read=(said,down)=>async(url,w)=>url.endsWith('/readme')?new Response(said):url.endsWith('/docs/showcase')&&down?new Response('',{status:500}):url.includes('/git/trees/')?Response.json({tree:list}):gh(url,w),end='# Kit\n\n## End (private)\n![x](docs/screen.png) ![x](icon-512.png)';
+  const was=(await readAll([p],{projects:{}},'t',o,read('# Kit\n\nHello.'))).projects.kit;assert(was.pictures.length&&was.icon);
+  assert.deepEqual((await readAll([p],{projects:{kit:{...was,complete:false}}},'t',o,read(end,true))).projects.kit.pictures,[]);
+  const game=said=>async(url,w)=>url.includes('/issues?state=open')||url.endsWith('/issues/7')?(x=>Response.json(url.endsWith('/7')?x:[x]))({state:'open',title:'BOARD | kit',number:7,body:board}):read(said)(url,w),q={...p,kind:'Games'};
+  let f=await readAll([q],{projects:{}},'t',o,game('# Kit\n\nHello.'));assert(f.projects.kit.icon);f=await readAll([q],f,'t',o,game('# Kit\n\nHello.'));assert(f.projects.kit.icon);f.projects.kit.complete=false;assert(!(await readAll([q],f,'t',o,game(end))).projects.kit.icon)
+ }
+ // A pull request that gets a new name and a private issue while the second hundred issues don't come. And a private issue on page eleven.
+ {
+  const list=[...Array.from({length:1050},(_,i)=>({state:'open',title:'Job '+i,number:2000+i})),{state:'open',title:'Twin (private)',number:110}],read=(title,body,last)=>async(url,w)=>{const n=+url.match(/[?&]page=(\d+)/)?.[1];return url.includes('/issues?state=open')?n>last?new Response('',{status:500}):Response.json(list.slice(100*n-100,100*n)):url.includes('/pulls?state=open')?Response.json([{number:500,title,body,created_at:'2026-12-20T01:00:00Z'}]):gh(url,w)};
+  const d=await twice(p,read('Boats','',99),read('Twin model','Closes #110',5));assert.deepEqual([d.whole,d.pulls[0].title,d.safe.pulls[0].title],[false,'Twin model (private)','Boats (private)']);
+  assert.equal((await readAll([p],{projects:{}},'t',o,read('Twin model','Closes #110',99))).projects.kit.pulls[0].title,'Twin model (private)');
+  list.pop();const e=await twice(p,read('Boats','',99),read('Twin model','Closes #110',5));assert.deepEqual([e.whole,e.pulls[0].title,e.safe.pulls[0].title],[false,'Twin model','Boats'],'the owner sees it, viewers wait')
  }
  // An app that has a board keeps the rest of its page: changelog, pictures, icon and what it does. A game has its own pages for that.
  {

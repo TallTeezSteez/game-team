@@ -26,6 +26,12 @@ class SavePoint(unittest.TestCase):
         done = subprocess.run([node(), "--no-warnings", "test.mjs"], cwd=PAGE, capture_output=True, text=True, encoding="utf-8", timeout=90)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    @unittest.skipUnless(node(), "needs Node")
+    def test_nothing_private_on_stream(self):
+        """Hundreds of made-up projects that change at random, while GitHub answers only now and then."""
+        done = subprocess.run([node(), "--no-warnings", "test-private.mjs"], cwd=PAGE, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_the_settings_page_knows_the_same_settings(self):
         """It writes the message for the AI, so a name or choice that my_team.py doesn't know would be lost."""
         text = (PAGE / "team-settings.html").read_text(encoding="utf-8")
