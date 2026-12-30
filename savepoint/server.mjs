@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readAll,works,key,chat,kindOf,nameOf as repoOf,numbering,reach,MARK,MADE,WORDS} from './boards.mjs';
+import {readAll,works,key,chat,kindOf,nameOf as repoOf,numbering,reach,bare,word,MARK,MADE,WORDS} from './boards.mjs';
 import {locate,readPage,readPicture,frameArt} from './pages.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
@@ -33,9 +33,9 @@ export function openStore(file,folder=''){
   // Writes down which work on GitHub each hidden thing is about, with the full name of its project. So it stays hidden under any name, in every
   // project, and also when its own project is taken off the page.
   remember(){
-   const s=store.settings();if(!s.hidden.length)return;const is=workOf(store.projects(),store.feed(),s),work={...s.work};
-   for(const id of s.hidden){const l=[...new Set([...(work[id]||[]),...(is.get(id)||[])])];if(l.length)work[id]=l}
-   if(JSON.stringify(work)!==JSON.stringify(s.work||{}))store.saveSettings({...s,work})
+   const s=store.settings();if(!s.hidden.length)return;const is=workOf(store.projects(),store.feed(),s),work={...s.work},title=titlesOf(store.projects(),store.feed()),label={...s.label};
+   for(const id of s.hidden){const l=[...new Set([...(work[id]||[]),...(is.get(id)||[])])];if(l.length)work[id]=l;if(title.has(id))label[id]=title.get(id)}
+   if(JSON.stringify([work,label])!==JSON.stringify([s.work||{},s.label||{}]))store.saveSettings({...s,work,label})
   },
   settings:()=>row('settings',1,{words:shipped.words,hidden:[],projects:{}}),saveSettings:x=>put('settings',1,x),
   projects(){
@@ -61,6 +61,8 @@ export function openStore(file,folder=''){
   hide(x){
    if(!/^[0-9a-f]{16}$/.test(x?.id)||typeof x.hidden!=='boolean')return 400;
    const s=store.settings(),set=new Set(s.hidden);
+   // Something that isn't on the page anymore: all that was hidden together with it is let go.
+   if(x.left===true&&!x.hidden){for(const id of together(s).find(l=>l.includes(x.id))||[])set.delete(id);store.saveSettings(kept(s,set));return 200}
    // A job's issue goes along: once it's finished it may come back under the issue's own name.
    const ids=[x.id],f=store.feed().projects;for(const p of store.projects())for(const j of [...(f[p.id]?.board?.jobs||[]),...(f[p.id]?.todo||[])])if(j.issue&&idOf(p,j.title)===x.id)ids.push(key(p.id,'issue',String(j.issue)));
    // Which project it belongs to, so what is hidden in one leaves the others as they are.
@@ -134,7 +136,9 @@ export function openStore(file,folder=''){
  store.remember();return store
 }
 // The settings with these hidden things, and for each the project it is in, as far as it's known.
-const kept=(s,hidden)=>{const list=[...hidden].slice(-2000),only=m=>Object.fromEntries(list.filter(id=>m?.[id]).map(id=>[id,m[id]]));return {...s,hidden:list,where:only(s.where),by:only(s.by),work:only(s.work)}};
+const kept=(s,hidden)=>{const list=[...hidden].slice(-2000),only=m=>Object.fromEntries(list.filter(id=>m?.[id]).map(id=>[id,m[id]]));return {...s,hidden:list,where:only(s.where),by:only(s.by),work:only(s.work),label:only(s.label)}};
+// The hidden IDs in groups: a name, its issue, and the names it had before.
+const together=s=>{let all=[];for(const id of s.hidden){const l=[id,...(s.by?.[id]||[]).filter(x=>s.hidden.includes(x))],same=all.filter(g=>g.some(x=>l.includes(x)));all=[...all.filter(g=>!same.includes(g)),[...new Set([...same.flat(),...l])]]}return all};
 // "by" says for a hidden name what it's hidden by: its issue, or the name it had before. Showing it again shows all the names of that issue,
 // and the names from before too, once nothing else is hidden by them. So nothing stays behind that keeps other work off the stream.
 function show(hidden,by,ids){
@@ -173,6 +177,15 @@ const netOf=(projects,feed,set,extra=()=>false)=>{
   has:x=>(all??=[...open].filter(([seed])=>hand.has(seed)).reduce((out,[seed,but])=>{for(const x of reach(list,[seed],but))out.add(x);return out},reach(list,[...first,...[...hand].filter(x=>!open.has(x))]))).has(x),
   behind:at=>{const seen=new Set([at]);for(const x of seen)for(const y of names.get(x)||[])seen.add(y);return [...seen].filter(x=>hand.has(x))}}
 };
+// The words of everything that can be hidden, by its ID.
+const titlesOf=(projects,feed)=>{
+ const out=new Map(),add=(id,t)=>{if(t&&!out.has(id))out.set(id,String(t).replace(MARK,'').trim().slice(0,140))};
+ for(const p of projects){const d=feed.projects[p.id]||{},b=d.board;
+  for(const x of [...(b?.jobs||[]),...(b?.asks||[]),...(d.todo||[])]){add(idOf(p,x.title),x.title);if(x.issue)add(key(p.id,'issue',String(x.issue)),x.title)}
+  for(const x of [...(d.pulls||[]),...(d.drafts||[])])add(key(p.id,'pull',String(x.number)),x.title);
+  for(const x of [...(d.history||[]),...(b?.done||[])]){add(idOf(p,x[0]),x[0]);if(x[2])add(key(p.id,'issue',String(x[2])),x[0])}}
+ return out
+};
 // Finds the project of something hidden: every ID is made from its project and a title or a number.
 const ownerOf=(projects,feed)=>{
  const all=new Map();
@@ -196,7 +209,10 @@ export function carry(set,projects,was,now){
    const gone=old.filter(x=>!left.has(x.title)&&(hidden.has(idOf(p,x.title))||part==='jobs'&&x.issue&&hidden.has(issue(p,x.issue))));
    for(const x of fresh){const from=there.has(x.title)?[]:gone.filter(g=>!g.issue||g.issue===x.issue);if(from.length){hidden.add(idOf(p,x.title));link(idOf(p,x.title),...from.map(g=>idOf(p,g.title)))}}
    // A hidden job that has an issue by now is known by it from here on.
-   if(part==='jobs'){for(const x of [...old,...fresh])if(x.issue&&hidden.has(idOf(p,x.title))){hidden.add(issue(p,x.issue));link(idOf(p,x.title),issue(p,x.issue))}lost=gone.some(g=>!g.issue)}
+   if(part==='jobs'){for(const x of [...old,...fresh])if(x.issue&&hidden.has(idOf(p,x.title))){hidden.add(issue(p,x.issue));link(idOf(p,x.title),issue(p,x.issue))}lost=gone.some(g=>!g.issue);
+    // One with an issue, and no finished row has its number or its name: any new row without a number can be it.
+    const had=names((a?.board?.done||[]).map(x=>({title:x[0]}))),rows=(b?.board?.done||[]).filter(x=>!had.has(x[0]));
+    if(gone.some(g=>g.issue&&!fresh.some(x=>x.issue===g.issue)&&!rows.some(x=>bare(x[0])===bare(g.title)||[x[2],...(x[3]||[])].includes(g.issue))))for(const x of rows)if(!x[2])hidden.add(idOf(p,x[0]))}
   }
   // An open issue of a project without a board: the same, by its number.
   for(const x of [...(a?.todo||[]),...(b?.todo||[])])if(x.issue&&hidden.has(idOf(p,x.title))){hidden.add(issue(p,x.issue));link(idOf(p,x.title),issue(p,x.issue))}
@@ -218,7 +234,8 @@ const unsaid=p=>!!(p.added&&p.line&&!p.typed);
 // Everything the page shows. On stream, hidden things are left out here, so they never reach the browser.
 export function view(db,stream,{preview=false,guest=false,local=false,build='',pictures=()=>true,page=()=>null}={}){
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
- const clear=x=>!stream||!MARK.test(x||'')&&!words.some(w=>String(x||'').toLowerCase().includes(w));
+ // The parts of one line are looked at together, and signs don't matter: "Mr. Black" is found where a sentence was cut after "Mr".
+ const flat=words.map(word),clear=(...x)=>{if(!stream)return true;const t=x.filter(Boolean).join(' ');return !MARK.test(t)&&!words.some((w,i)=>t.toLowerCase().includes(w)||flat[i].length>2&&word(t).includes(flat[i]))};
  const off=(p,kind,n)=>n!==undefined&&hidden.has(key(p.id,kind,String(n)));
  // Is anything hidden in this project? What was hidden before this page wrote down where could be in any.
  const found=ownerOf(db.projects(),feed.projects),any=new Map();let lost=false;
@@ -232,13 +249,15 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const unsure=(p,x)=>{const at=x.slice(0,x.lastIndexOf('#'));return stream&&at!==site(p)&&(!fine.has(at)||not.has(at))},net=netOf(everyone,feed,set,unsure);
  const gone=(p,n)=>{if(!n)return false;const x=net.full(p,n);return net.has(x)||(off(p,'issue',n)||off(p,'pull',n))&&!net.open(x)||unsure(p,x)};
  // What has a number of its own goes by that: the net knows what it names. Anything else goes by the numbers in it.
+ // The names of hidden issues, for finished work and commits that have no number.
+ const called=new Map(),same=(p,t)=>{if(!stream||!hidden.size)return false;if(!called.has(p.id))called.set(p.id,new Set(Object.entries(feed.projects[p.id]?.titles||{}).filter(([n])=>gone(p,+n)).map(x=>x[1])));return called.get(p.id).has(bare(t))};
  const mine=(p,n,all)=>n?gone(p,n):(all||[]).some(x=>gone(p,x));
  // While GitHub answers only in part, viewers get the words of the last full reading.
  const seen=p=>{const d=feed.projects[p.id]||{};return stream&&d.whole===false?{...Object.fromEntries(Object.entries(d).filter(([k])=>!WORDS.includes(k))),...d.safe}:d};
- const items=(p,list,jobs)=>(list||[]).map(({issue,chat,of,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||(jobs&&issue?gone(p,issue):net.has(net.node(p,{issue,...x},!jobs)))})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
- const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1])).map(x=>stream?x.slice(0,2):x);
+ const items=(p,list,jobs)=>(list||[]).map(({issue,chat,of,all,...x})=>({...x,...(stream?{}:{issue,chat}),open:clear(all),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||(jobs&&issue?gone(p,issue):net.has(net.node(p,{issue,...x},!jobs)))})).filter(x=>!stream||!x.hidden&&!x.secret&&x.open&&clear(x.title,x.detail)&&(x.options||[]).every(o=>clear(o))).map(({open,...x})=>x);
+ const pairs=list=>(list||[]).filter(x=>clear(x[0],x[1])).map(x=>stream?x.slice(0,2):x);
  // News, points, steps and milestones that name something hidden go with it. The numbers themselves never leave.
- const free=(p,n)=>!stream||!mine(p,0,n),told=(p,l)=>pairs((l||[]).filter(x=>free(p,x[2])).map(x=>x.slice(0,2))),plan=(p,l)=>(l||[]).filter(x=>free(p,x.of)&&clear(x.title)&&clear(x.can)).map(({of,...x})=>x);
+ const free=(p,n)=>!stream||!mine(p,0,n),told=(p,l)=>pairs((l||[]).filter(x=>free(p,x[2])).map(x=>x.slice(0,2))),plan=(p,l)=>(l||[]).filter(x=>free(p,x.of)&&clear(x.title,x.can)).map(({of,...x})=>x);
  const projects=db.projects().filter(p=>!stream||p.stream!==false&&clear(p.name)).map(p=>{
   const d=seen(p),b=d.board,asks=items(p,b?.asks);
   // The owner's own pictures, then what was found. The last word is the owner's: which one is first, and which ones aren't shown.
@@ -249,16 +268,18 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
   const bench=!b&&(d.ok||[d.drafts,d.pulls,d.todo,d.history].some(x=>x?.length))&&{jobs:[...(d.drafts||[]).map(x=>({...asPull(x),state:'open'})),...(d.pulls||[]).map(x=>({...asPull(x),state:'sent'})),...todo].filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title))};
   return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:[!unsaid(p)&&p.line,free(p,d.about?.lineOf)&&d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)&&free(p,x.of)).map(({of,...x})=>x),about:d.about&&{intro:clear(d.about.intro)&&free(p,d.about.of)?d.about.intro:'',points:told(p,d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
-   changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:told(p,d.news),milestones:plan(p,d.milestones),
-   board:b&&{focus:clear(b.focus)&&free(p,b.of)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:plan(p,b.steps),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!gone(p,x[2])&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
+   changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]||!same(p,x[0]))&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:told(p,d.news),milestones:plan(p,d.milestones),
+   board:b&&{focus:clear(b.focus)&&free(p,b.of)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:plan(p,b.steps),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!gone(p,x[2])&&(x[2]||!same(p,x[0]))&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
    ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{},home:d.home||'',...(d.setup&&{setup:d.setup}),ownLine:unsaid(p)?'':p.line||'',...(unsaid(p)&&{oldLine:p.line}),find:p.find!==false,gallery:all.map(x=>({src:x,name:nameOf(x),mine:(p.mine||[]).includes(nameOf(x)),off:(p.off||[]).includes(nameOf(x))}))})}
  });
+ // What is still hidden, but isn't on the page with an eye of its own anymore. Settings has a way back for each.
+ const eyes=stream?null:new Set(projects.flatMap(p=>[...(p.board?.jobs||[]),...(p.board?.asks||[]),...(p.bench?.jobs||[]),...p.pulls].map(x=>x.id))),left=stream?[]:together(set).filter(l=>!l.some(id=>eyes.has(id))).map(l=>({id:l[0],title:l.map(id=>set.label?.[id]).find(Boolean)||'',from:projects.find(p=>l.some(id=>set.where?.[id]===p.id))?.name||''}));
  const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));
  const answers=Object.fromEntries(Object.entries(db.answers()).filter(([id,a])=>shown.has(id)&&(!stream||options.has(id+a))));
  const known=new Set(shipped.projects.map(p=>p.repo).concat(db.projects().map(p=>p.repo)).filter(Boolean).map(x=>x.toLowerCase()));
  const away=new Set(shipped.projects.filter(p=>p.repo&&!db.projects().some(x=>x.id===p.id)).map(p=>p.repo.toLowerCase()));
  return {stream,guest,preview,local,build,checked:feed.checked,every:EVERY,zone:shipped.zone,projects,answers,
-  ...(stream?{}:{me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,auto:!!(set.auto??shipped.auto),notes:db.notes(),others:(feed.others||[]).filter(x=>(!known.has(x.toLowerCase())||away.has(x.toLowerCase()))&&!everyone.some(p=>p.repo&&site(p)===names.first(repoOf({repo:x},owner))))})}
+  ...(stream?{}:{me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,left,auto:!!(set.auto??shipped.auto),notes:db.notes(),others:(feed.others||[]).filter(x=>(!known.has(x.toLowerCase())||away.has(x.toLowerCase()))&&!everyone.some(p=>p.repo&&site(p)===names.first(repoOf({repo:x},owner))))})}
 }
 const TYPES={'.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon'};
 // Signed in with Cloudflare Access: every request brings a note signed by Cloudflare. Gives the e-mail address in it, or nothing.

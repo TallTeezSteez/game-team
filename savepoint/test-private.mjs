@@ -22,7 +22,7 @@ const near=(x,at)=>x.key?pick([` for ${ref(x.key,at)}`,` for ${ref(x.key,at)}`,`
 for(let round=from;round<until&&bad<20;round++){
  seed=round*7919+1;
  called.kit=['kit'];called.den=['den'];const names=['kit','den'],all=Object.fromEntries(names.map(name=>[name,{name,boarded:maybe(.5),kind:pick(['Apps','Games']),many:maybe(.2),bare:maybe(.3)}]));
- const said=new Map(),hot=new Set(),known=new Set(),links=new Map();let failing=0,down='',served=new Set(),p1=false;
+ const seen=new Set(),told=new Set(),wait=new Map(),said=new Map(),hot=new Set(),known=new Set(),links=new Map();let failing=0,down='',served=new Set(),p1=false;
  // All that is private with these marks: a pull request that names something private is private too, and one that names that one, and so on.
  const spread=(marks,ties)=>{const out=new Set(marks);for(let size=-1;size<out.size;){size=out.size;for(const [key,list] of ties)if(list.some(x=>out.has(x)))out.add(key)}return out};
  // A new day on GitHub. Files only change when something is saved.
@@ -44,14 +44,14 @@ for(let round=from;round<until&&bad<20;round++){
    s.about=old&&maybe(.5)?{...old.about,on:old.about.on||maybe(.3)}:make('description');keep('intro',()=>make('intro'));keep('points',()=>lines('point',4));keep('log',()=>lines('changelog',3));keep('hasLog',()=>maybe(.4));
    keep('topic',()=>make('heading'));s.release=make('release');s.tag=make('tag');if(!s.tag.key.startsWith(p.name))s.tag.key='';s.notes=lines('release note',3);s.plan=lines('milestone',2);s.goal=make('goal');s.steps=lines('step',2);s.asks=lines('question',2);
    s.jobs=s.issues.slice(0,3).map((x,i)=>old&&maybe(.5)?{...old.jobs[i],on:old.jobs[i].on?maybe(.5):maybe(.3)}:{k:'job',key:x.key,w:word(),on:maybe(.2),where:pick([0,0,1,2,3]),link:ref(x.key,p.name),also:maybe(.25)?pick(keys):''});for(const x of s.jobs)if(x.also)x.alsoText??=' '+ref(x.also,p.name);
-   s.done=times(2,()=>{const key=pick(keys);return {k:'finished',key,w:word(),on:maybe(.2),link:ref(key,p.name)}});
+   s.done=times(2,()=>{const key=pick(keys);const x=maybe(.2)&&pick(s.issues);return x&&!x.text?{k:'finished',key:x.key,w:x.w,on:false,link:'main',loose:true}:{k:'finished',key,w:word(),on:maybe(.2),link:ref(key,p.name)}});
    keep('pictures',()=>old?.pictures.map(x=>({...x,private:maybe(.3)?!x.private:x.private}))||['docs/screen-0.png','docs/screen-1.png','docs/screen-2.png','icon-512.png'].map((f,i)=>({f,sha:(i+'abcdef'[round%6]+'e'+p.name.length).repeat(10),private:maybe(.3)})));
    s.saved=saved?new Date(Date.now()+words*1000).toISOString():old.saved;s.readme=saved?readme(p):old.readme;s.board=board(p);p.old=s;
    s.lines=[...(p.bare?[]:[s.about]),s.intro,...s.points,...(s.hasLog?s.log:[]),...s.notes,s.release,s.tag,...s.plan,s.goal,...s.steps,...s.asks,...s.jobs,...s.done];
    s.marks=new Set([...s.issues.filter(x=>x.private),...(p.boarded?[...s.jobs,...s.done].filter(x=>x.on):[])].flatMap(x=>[x.key,x.also]).filter(Boolean));s.ties=[...s.pulls,...s.issues].map(x=>[x.key,x.names]);if(p.boarded)s.ties.push(...s.jobs.filter(x=>x.also&&x.where<2).map(x=>[x.key,[x.also]]))
   }
   const secret=spread(new Set([...known,...Object.values(all).flatMap(p=>[...p.now.marks])]),[...links,...Object.values(all).flatMap(p=>p.now.ties)]);
-  for(const p of Object.values(all))for(const x of [...p.now.issues,...p.now.pulls,...p.now.lines]){if(!said.has(x.w)&&(x.on||secret.has(x.key)||secret.has(x.also)))hot.add(x.w);said.set(x.w,{...x,p})}
+  for(const p of Object.values(all))for(const x of [...p.now.issues,...p.now.pulls,...p.now.lines]){if(!said.has(x.w)){if(x.on&&x.k!=='job')told.add(x.w);wait.set(x.w,new Set([x.key,x.also].filter(Boolean).map(k=>k.split('#')[0])))}if(!said.has(x.w)&&(x.on||secret.has(x.key)||secret.has(x.also)))hot.add(x.w);said.set(x.w,{...x,p})}
  };
  const cell=(x,at)=>x.where===at?' '+x.link:'';
  const board=({name,now:s})=>`## Goal\nGoal for now: ${flat(s.goal,name)}\n${s.steps.map(x=>'- [ ] '+line(x,name)).join('\n')}\n\n## Waiting on you\n${s.asks.map(x=>'- [ ] '+line(x,name).replace(' thing',' thing?')).join('\n')}\n\n## Doing now\n| Job | State | Next step | Branch | Chat |\n|---|---|---|---|---|\n${s.jobs.map(x=>`| ${x.w}${mark(x.on)}${cell(x,0)} | working${cell(x,1)} | go on${cell(x,2)}${x.alsoText||''} | main${cell(x,3)} | |`).join('\n')}\n\n## Next\n1. None\n\n## Done\n| When | What | Link |\n|---|---|---|\n${s.done.map(x=>`| 2026-12-20 | ${x.w}${mark(x.on)} | ${x.link} |`).join('\n')}\n`;
@@ -92,18 +92,22 @@ for(let round=from;round<until&&bad<20;round++){
   for(const p of Object.values(all)){
    if(full(p)){for(const x of p.now.marks)known.add(x);for(const [key,list] of p.now.ties)links.set(key,[...new Set([...(links.get(key)||[]),...list])])}
    if(got(p).ok&&served.has(p.name))for(const x of p.now.jobs)if(x.also&&x.where<2)links.set(x.key,[...new Set([...(links.get(x.key)||[]),x.also])]);
-   if(got(p).ok&&served.has(p.name))for(const x of [...p.now.jobs,...p.now.done])if(x.on){known.add(x.key);if(x.also)known.add(x.also);hot.add(x.w)}
-   if(got(p).ok&&p.now.about.on)hot.add(p.now.about.w)
+   if(got(p).ok&&served.has(p.name))for(const x of [...p.now.jobs,...p.now.done])if(x.on){known.add(x.key);if(x.also)known.add(x.also);hot.add(x.w);told.add(x.w)}
+   if(got(p).ok&&p.now.about.on){hot.add(p.now.about.w);told.add(p.now.about.w)}
   }
+  // A finished line without a number is only known by the name of its issue, once both were read.
+  for(const p of Object.values(all))if(full(p))for(const x of p.now.issues)seen.add(x.w);
   const secret=spread(known,links);
-  for(const [w,x] of said)if(secret.has(x.key)||secret.has(x.also))hot.add(w);else if(!x.on&&(!x.key||full(all[x.key.split('#')[0]]))&&(!x.also||full(all[x.also.split('#')[0]])))hot.delete(w);
-  for(const [w,x] of said)if(out.includes(w)){shown++;if(hot.has(w))wrong('On stream,',at(x.p),x.k||(x.how?'pull request':'issue'),w,x.key||'',x.on?'(marked)':'')}
+  // What was private from its first day on only counts until the project it's in was fully read once: it may not be private anymore by then.
+  for(const p of Object.values(all))if(full(p))for(const l of wait.values())l.delete(p.name);
+  for(const [w,x] of said)if(secret.has(x.key)||secret.has(x.also))hot.add(w);else if(!told.has(w)&&!wait.get(w).size)hot.delete(w);
+  for(const [w,x] of said)if(out.includes(w)&&!(x.loose&&!seen.has(w))){shown++;if(hot.has(w))wrong('On stream,',at(x.p),x.k||(x.how?'pull request':'issue'),w,x.key||'',x.on?'(marked)':'')}
   for(const p of Object.values(all)){
    if(got(p).ok&&!got(p).problems.about)for(const x of p.now.pictures)if(x.private&&out.includes(`${p.id}-${x.sha.slice(0,12)}`))wrong('Picture on stream,',at(p),x.f);
    if(full(p)&&!p.boarded&&!p.many)for(const x of p.now.issues)if(x.open&&!db.feed().marked.includes('somebody/'+x.key)&&!secret.has(x.key)&&!db.feed().near.includes('somebody/'+x.key)&&Object.values(all).every(full)&&!out.includes(x.w))wrong('Missing,',at(p),x.w)
   }
   // Not one word about a project that wasn't fully read, is off stream or was taken off the page, in the other one. What names such a line is part of that.
-  const without=(label,out,odd)=>{for(const u of odd){const not=spread(new Set([...known,...[...u.now.issues,...u.now.pulls].map(x=>x.key)]),links);for(const [w,x] of said)if(x.p!==u&&(not.has(x.key)||not.has(x.also))&&out.includes(w))wrong(label,at(x.p),x.k||(x.how?'pull request':'issue'),w,x.key,x.also||'')}};
+  const without=(label,out,odd)=>{for(const u of odd){const not=spread(new Set([...known,...[...u.now.issues,...u.now.pulls].map(x=>x.key)]),links);for(const [w,x] of said)if(x.p!==u&&(not.has(x.key)||not.has(x.also))&&out.includes(w)&&!(x.loose&&!seen.has(w)))wrong(label,at(x.p),x.k||(x.how?'pull request':'issue'),w,x.key,x.also||'')}};
   without('Names what is not read,',out,Object.values(all).filter(p=>!full(p)));
   if(db.projects().length!==2)wrong('A project too many,',at(all.kit),db.projects().map(p=>p.repo).join(' '));
   if(maybe(.15)){const u=all[pick(names)];db.project({id:u.id,stream:false});without('Names what is off stream,',air(),[u]);db.project({id:u.id,stream:true})}

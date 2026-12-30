@@ -65,11 +65,13 @@ export function parseAsk(raw){
 // Every issue and pull request a text names, however it's written: "#12", "GH-12", "issue 12", "somebody/kit#12" or its address. One with a project in
 // front is given as "somebody/kit#12": it can be in another project than the one that names it.
 const NAMED=/(?:(?<![A-Za-z0-9])github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/|(?<![A-Za-z0-9./-])_*([A-Za-z0-9.-][\w.-]*\/[\w.-]+)#|#|(?<![A-Za-z0-9])GH-|\/(?:issues|pull)\/|(?<![A-Za-z0-9])(?:issues?|PRs?|pull requests?)\s+(?=\d))(\d+)(?![A-Za-z0-9])/gi;
-const numbers=x=>[...new Set([...String(x||'').matchAll(NAMED)].map(m=>m[1]||m[2]?(m[1]||m[2]).toLowerCase()+'#'+m[3]:+m[3]))];
+// The words of a link to another project say the same number as its address: "[#12](https://github.com/somebody/kit/issues/12)".
+const TWICE=/\[[*_`~]*#(\d+)[*_`~]*\](?=\(\s*<?[^)\s]*github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/\1(?!\d))/gi;
+const numbers=x=>[...new Set([...String(x||'').replace(TWICE,'').matchAll(NAMED)].map(m=>m[1]||m[2]?(m[1]||m[2]).toLowerCase()+'#'+m[3]:+m[3]))];
 const number=x=>numbers(x).find(n=>typeof n==='number');
 // Puts numbers behind a line as "(#12)", for what is said above it or under it. They never show.
 const behind=(line,all)=>{const has=numbers(line),more=all.filter(x=>!has.includes(x));return more.length?`${line} (${more.map(x=>typeof x==='number'?'#'+x:x).join(', ')})`:line};
-const word=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+export const word=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 // A T3 Code thread link, as its "Copy link" gives it.
 export const chat=x=>/^https:\/\/app\.t3\.codes\/(?:threads\/)?[\w.~%-]+\/[\w.~%-]+$/.test(x||'')?x:undefined;
 export function parseBoard(raw){
@@ -94,7 +96,7 @@ export function parseBoard(raw){
  const quiet=[...new Set([...all.quiet,...raw.split('\n').filter(x=>MARK.test(x)).flatMap(numbers)])],aim=numbers(goal.split('\n').filter(x=>!/^\s*[-*] /.test(x)).join('\n'));
  return {focus,...(aim.length&&{of:aim}),...(quiet.length&&{quiet}),...(session&&{session}),...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
   steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2]),...of(m[2])})),
-  asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(x=>[parseAsk(x),x]).map(([a,x])=>({...a,...link(a.issue,where(a.issue)),...of(x,a.issue)})),
+  asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(x=>[parseAsk(x),x]).map(([a,x])=>({...a,all:plain(x),...link(a.issue,where(a.issue)),...of(x,a.issue)})),
   jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:marked(r),...of(r.join(' '),number(r[0])||number(r[1]))})),
   next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
   done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[withMark(jobName(r[1]),marked(r)),plain(r[0]),...(n=>n.length>1?[n[0],n]:n)(numbers([...r.slice(1),r[0]].join(' ')))])}
@@ -263,7 +265,7 @@ export async function sharePicture(home,request=fetch){
 export const MADE=11;
 // Everything of a project that has words from GitHub in it.
 export const WORDS=['board','todo','pulls','drafts','releases','news','milestones','about','changes','made','history','words'];
-const bare=t=>word(String(t||'').replace(MARK,''));
+export const bare=t=>word(String(t||'').replace(MARK,''));
 // All that is private: what has the mark, whatever names one of those in its title or its text, whatever names that one, and so on.
 export function reach(links,marked,but=[]){
  const no=new Set(but),all=new Set([...marked].filter(x=>!no.has(x)));
@@ -311,6 +313,8 @@ function across(projects,out,feed,others,found,owner){
  const marked=new Set([...(feed.marked||[]).map(full.again),...list.flatMap(p=>(out[p.id].quiet||[]).map(x=>full(p,x)))]);
  const all=reach([...list,...Object.keys(feed.away).map(repo=>({repo}))].flatMap(p=>((p.id?out[p.id]:feed.away[p.repo]).links||[]).map(([n,...more])=>[full(p,n),...more.map(l=>l.map(x=>full(p,x)))])),[...marked,...(feed.near||[]).map(full.again)]);
  for(const p of list){
+  // The name of a private issue is private too, also on a line that doesn't have its number.
+  const at=out[p.id];at.names=[...new Set([...(at.names||[]),...Object.entries(at.titles||{}).filter(([n,t])=>t&&all.has(full(p,+n))).map(x=>x[1])])];
   const d=out[p.id],quiet={has:x=>x!==undefined&&x!==null&&all.has(full(p,x))};settle(d,quiet,new Set(d.names));
   // What got a mark since the last full reading goes from the lists of that one as well.
   if(d.safe){d.safe={...d.safe};settle(d.safe,quiet,new Set([...(d.names||[]),...marks(d)]))}
@@ -339,7 +343,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  // hushed: the numbers of all issues with the owner's mark, open or closed, for whatever reason.
  // links: what each pull request names, in its title and in its text. GitHub has pull requests in its lists of issues too.
  const jobs=[],hushed=[],links=[];let listed=false;
- const note=list=>{for(const x of list){if(MARK.test(even(x.title)))hushed.push(x.number);if(x.pull_request)link(x);else if(!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title))links.push([x.number,numbers(x.title),[]])}},link=x=>{if(MARK.test(even(x.title)))hushed.push(x.number);links.push([x.number,numbers(x.title),numbers(x.body)])};
+ const titles={},note=list=>{for(const x of list){if(MARK.test(even(x.title))){hushed.push(x.number);heard.push(changeName(even(x.title)))}if(x.pull_request)link(x);else if(!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title))titles[x.number]=bare(changeName(x.title)),links.push([x.number,numbers(x.title),[]])}},link=x=>{if(MARK.test(even(x.title)))hushed.push(x.number);links.push([x.number,numbers(x.title),numbers(x.body)])};
  // The marks on a board count from the moment it's here, whatever fails after that.
  const heard=[],hear=raw=>{const all=carryMarks(raw||'');hushed.push(...all.quiet,...all.raw.split('\n').filter(x=>MARK.test(x)).flatMap(numbers));try{const b=parseBoard(raw||'');for(const x of b.jobs)if(x.issue)links.push([x.issue,[],x.of||[]]);for(const x of b.done)if(x[2])links.push([x[2],[],x[3]||[]]);heard.push(...[...b.jobs,...b.asks].filter(x=>x.secret).map(x=>x.title),...b.done.map(x=>x[0]).filter(t=>MARK.test(t)))}catch{}};
  // Every project may have a board. One that had it and lost it says so, one that never had it shows what GitHub knows instead: its open issues.
@@ -448,9 +452,15 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
   if(old.told==='releases')jobs.push(part('news',fromReleases))
  }
  await Promise.all(jobs);
+ // A private job that left the board, and nothing finished has its name or its number: it can be any of the new finished rows without a number.
+ if(now.board&&now.board!==old.board){
+  const had=new Set((old.board?.done||[]).map(x=>bare(x[0]))),fresh=now.board.done.filter(x=>!had.has(bare(x[0]))),left=x=>now.board.jobs.some(j=>x.issue?j.issue===x.issue:bare(j.title)===bare(x.title));
+  if((old.board?.jobs||[]).some(x=>x.secret&&!left(x)&&!fresh.some(f=>bare(f[0])===bare(x.title)||x.issue&&[f[2],...(f[3]||[])].includes(x.issue)))){
+   now.board.done=now.board.done.map(x=>x[2]||!fresh.includes(x)?x:[withMark(x[0],true),...x.slice(1)]);heard.push(...fresh.filter(x=>!x[2]).map(x=>x[0]))}
+ }
  if(now.problems.activity&&repo.pushed_at)add(owner,repo.pushed_at);
  // Everything finished so far. It only grows, so what the board drops stays here.
- const past=new Set(),today=day(Date.now(),zone);
+ const today=day(Date.now(),zone);
  // "Dec 20" on a board means the last one there was.
  const iso=d=>{if(!/^[A-Z][a-z]{2,8} \d{1,2}$/.test(d))return d;const at=y=>{const t=new Date(`${d} ${y} 12:00 UTC`);return isNaN(t)?d:t.toISOString().slice(0,10)},x=at(+today.slice(0,4));return x>today&&x!==d?at(today.slice(0,4)-1):x};
  // What was marked private once stays private: when its issue is closed, whatever that one is called, and in the pull requests that belong to it.
@@ -467,12 +477,16 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  now.links=[...tied].map(([n,x])=>[n,[...x[0]],[...x[1]]]);
  // Without a number it's known by its name, with or without the mark.
  now.names=[...new Set([...(old.names||[]),...[...heard,...boards.flatMap(b=>(b.jobs||[]).filter(j=>j.secret).map(j=>j.title)),...kept.map(x=>x[0])].map(bare).filter(Boolean)])];
- now.history=[...(now.board?.done||[]).map(([t,d,...x])=>[t,iso(d),...x]),...(now.closed||[]),...(now.past||[]),...(old.history||[])].filter(([t,d])=>t&&!past.has(bare(t))&&past.add(bare(t))).sort((a,b)=>String(b[1]).localeCompare(String(a[1]))).slice(0,5000);delete now.closed;delete now.past;
+ // Two lines with one name are the same work. The first one stays, with the numbers of both. A line without a number gets that of the issue with its name.
+ const byName=new Map(Object.entries({...old.titles,...titles}).map(([n,t])=>[t,+n]));
+ const lines=new Map();for(const [t,d,n,r] of [...(now.board?.done||[]).map(([t,d,...x])=>[t,iso(d),...x]),...(now.closed||[]),...(now.past||[]),...(old.history||[])].map(x=>x[2]||!byName.has(bare(x[0]))?x:[x[0],x[1],byName.get(bare(x[0]))]))if(t){
+  const was=lines.get(bare(t));if(!was)lines.set(bare(t),r?[t,d,n,r]:n?[t,d,n]:[t,d]);else if(n&&!was[2])was.splice(2,2,n,...(r?[r]:[]));else if(n&&n!==was[2])was[3]=[...new Set([...(was[3]||[]),n,...(r||[])])].filter(x=>x!==was[2])}
+ now.history=[...lines.values()].sort((a,b)=>String(b[1]).localeCompare(String(a[1]))).slice(0,5000);delete now.closed;delete now.past;
  // What GitHub says the project is counts at every reading, it changes without a push. Without it the README's first sentence is used.
  now.words=repo.description||'';if(now.about||plain(now.words))now.about={intro:'',points:[],...now.about,...(plain(now.words)?{line:plain(now.words),lineOf:numbers(now.words)}:now.about?.head!==undefined?{line:now.about.head,lineOf:now.about.of||[]}:{})};
  // Without all issues, open and closed, nobody knows which of the new things are private. So until a full reading works again, viewers get these
  // lists as they were at the last one: "safe". The owner always sees the newest. When there never was one, viewers get none of them.
- now.whole=listed&&!now.back&&!now.problems.closed;
+ now.whole=listed&&!now.back&&!now.problems.closed;now.titles=now.whole?titles:{...old.titles,...titles};
  if(now.whole)delete now.safe;else{
   now.safe={...(old.whole===false?old.safe:Object.fromEntries(WORDS.filter(k=>k in old).map(k=>[k,old[k]])))};
   // What GitHub says it is has changed since: that is known, whatever else didn't come.

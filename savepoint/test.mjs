@@ -40,7 +40,7 @@ A game.
 - Save game`;
 const b=parseBoard(board);
 assert.equal(b.focus,'Try a second computer');assert.deepEqual(b.steps.map(x=>x.done),[true,false]);assert.equal(b.paused,false);assert.equal(b.session,'Building since 2026-12-28 09:10');
-assert.deepEqual(b.asks[0],{title:'Keep the barn?',detail:'It came first.',options:['Keep it','Change it','You pick'],secret:false,issue:4,chat:'https://app.t3.codes/threads/env-1/abc-2'});
+assert(b.asks[0].all.startsWith('Keep the barn'));assert.deepEqual({...b.asks[0],all:undefined},{all:undefined,title:'Keep the barn?',detail:'It came first.',options:['Keep it','Change it','You pick'],secret:false,issue:4,chat:'https://app.t3.codes/threads/env-1/abc-2'});
 assert.equal(b.asks.length,3);assert.equal(b.lead,'https://app.t3.codes/threads/env-1/abc-2');for(const x of ['https://evil.com/threads/a/b','https://app.t3.codes/new?prompt=x','javascript:1'])assert.equal(chat(x),undefined);assert.equal(b.asks[1].secret,true);assert(!b.asks[1].title.includes('spoiler'));assert.deepEqual(b.asks[2].options,['You pick']);
 assert.deepEqual(b.jobs.map(x=>[x.title,x.state]),[['Goat pen','sent'],['Sound','hold'],['Map','open']]);
 assert(!/secret\/branch|22fbaaf0|Unreal|Lead/.test(JSON.stringify(b)));assert.throws(()=>parseBoard('nope'));
@@ -254,9 +254,9 @@ console.log('Passed: read only, limited key, saved copies');
   const world=all=>async(url,w)=>{
    const name=url.match(/\/repos\/Somebody\/(kit|den)(?=\/|$)/)?.[1],x=all[name];if(!x)return gh(url,w);const at=url.split('/Somebody/'+name)[1];if((x.down||[]).some(t=>t?at.startsWith(t):!at))return new Response('',{status:500});
    const main=x.board&&{state:'open',title:'BOARD | '+name,number:7,body:x.board};
-   if(!at)return Response.json({pushed_at:'2026-12-28T01:00:00Z',homepage:'',full_name:x.full,description:x.said??'Hello.',default_branch:'main'});if(at==='/issues/7')return main?Response.json(main):new Response('',{status:404});
+   if(!at)return Response.json({pushed_at:x.saved||'2026-12-28T01:00:00Z',homepage:'',full_name:x.full,description:x.said??'Hello.',default_branch:'main'});if(at==='/issues/7')return main?Response.json(main):new Response('',{status:404});
    if(at.startsWith('/issues?state=open')){const n=+at.match(/&page=(\d+)/)[1];return x.last&&n>x.last?new Response('',{status:500}):Response.json([...(main?[main]:[]),...(x.issues||[])].slice(100*n-100,100*n))}
-   if(at.startsWith('/pulls?state=open'))return Response.json(x.pulls||[]);if(at.startsWith('/releases?'))return Response.json(x.releases||[]);if(at==='/readme')return x.readme?new Response(x.readme):new Response('',{status:404});
+   if(at.startsWith('/pulls?state=open'))return Response.json(x.pulls||[]);if(at.startsWith('/releases?'))return Response.json(x.releases||[]);if(at.startsWith('/commits?'))return Response.json((x.commits||[]).map(message=>({parents:[1],commit:{message,committer:{date:'2026-12-26T01:00:00Z'}}})));if(at==='/readme')return x.readme?new Response(x.readme):new Response('',{status:404});
    return /[?]/.test(at)?Response.json([]):new Response('',{status:404})
   };
   const go=async(...steps)=>{let f={projects:{}};for(const x of steps)f=await readAll([p,q],f,'t',o,world(x));return f},is=t=>/\((private|spoiler)\)/.test(t);
@@ -272,6 +272,11 @@ console.log('Passed: read only, limited key, saved copies');
   // Such a row that comes while the issues after the first hundred don't: it counts at once, and at the next reading.
   {const at=(row,last)=>({kit:{board:page(row),issues:[{state:'open',number:12,title:'Twin (private)'},...Array.from({length:150},(_,i)=>({state:'open',number:1000+i,title:'Filler '+i}))],pulls:[pull(5,'Queen','Closes #13')],last},den:{pulls:[pull(6,'King','Part of Somebody/kit#13')]}}),bad=at('| New scene #13 | working | Finish #12 | | |',1),was=at('| New scene #13 | working | go on | | |');
    for(const f of [await go(was,bad),await go(was,bad,was),await go(bad)]){assert(is(f.projects.kit.pulls[0].title));if(f.projects.kit.safe?.pulls)assert(is(f.projects.kit.safe.pulls[0].title));assert(is(f.projects.den.pulls[0].title))}}
+  // Without a number, private work is known by the name of its issue, on the board, in a pull request and in finished work.
+  const queen=(on='')=>[{state:'open',number:3,title:'The queen dies'+on}],named=f=>{const d=f.projects.kit;return [...(d.board?.jobs||[]).map(x=>x.secret),...(d.pulls||[]).map(x=>is(x.title)),...(d.history||[]).map(x=>is(x[0]))]};
+  assert.deepEqual(named(await go({kit:{board:page('| The queen dies | working | | | |','| 2026-12-28 | The queen dies | main |'),issues:queen(' (private)'),pulls:[pull(5,'feat: the queen dies',''),pull(6,'Boats','')]},den:{}})),[true,true,false,true]);
+  for(const name of ['The queen dies','The end of the hall'])assert.deepEqual(named(await go({kit:{board:page('| Big scene (private) (#3) | working | | | |'),issues:queen()},den:{}},{kit:{board:page('',`| 2026-12-28 | ${name} | main |`),issues:queen()},den:{}})),[true],name);
+  assert.deepEqual(named(await go({kit:{board:page('| Big scene (private) (#3) | working | | | |'),issues:queen()},den:{}},{kit:{board:page('','| 2026-12-28 | Big scene (#3) | main |\n| 2026-12-28 | Boats | main |'),issues:queen()},den:{}})),[true,false]);
   const title=(await go({kit:{issues:[{state:'open',number:12,title:'Twin (private)'},{state:'open',number:13,title:'New scene for #12'},{state:'open',number:14,title:'Boat'}],pulls:[pull(5,'Queen','Closes #13'),pull(6,'Sail','Closes #14')]},den:{}})).projects.kit;assert.deepEqual(title.pulls.map(x=>is(x.title)),[true,false]);
   for(const x of ['_See #12_','__See #12__','***#12***','~~#12~~','`#12`','_#12_','_GH-12_','_Somebody/kit#12_','__https://github.com/Somebody/kit/issues/12__','_issue 12_'])
    assert(is((await go({kit:{issues:[{state:'open',number:12,title:'Twin (private)'}],pulls:[pull(5,'Work',x)]},den:{}})).projects.kit.pulls[0].title),x);
@@ -296,6 +301,9 @@ console.log('Passed: read only, limited key, saved copies');
    await read(boarded);assert(!air().includes('"Work"'));db.hide({id:job('The map').id,hidden:false});assert(/The map/.test(air())&&air().includes('"Work"'));
    // A secret word that keeps a project off stream keeps what names its work off too.
    await read(both());db.words({words:['kit']});assert(!/"Work"|"Later"/.test(air())&&air().includes('Boats'));db.words({words:[]});assert(air().includes('"Later"'));
+   // Secret words with a full stop or an apostrophe in them, also where a line was cut in two.
+   await read({kit:{saved:'2026-12-29T01:00:00Z',board:page('').replace('None','- [ ] Should Mr. Black die?\n- [ ] More boats?'),readme:'# Kit\n\nHello.\n\n## Features\n- Follow the trail of Mr. Black through the town at night\n- The Queen\'s gate at night\n- Sail away at dawn\n'},den:{}});
+   assert(/Black/.test(air()));db.words({words:['Mr. Black','Queen’s gate']});assert(!/Mr\.|Black|Queen/.test(air())&&/More boats/.test(air())&&/Sail/.test(air()));db.words({words:[]});await read(both());
    // "Show on stream" always works, for a pull request and for a job, also when what hid it is gone or still there. What is hidden after that counts again.
    const asks=x=>both([],{board:page('| The map #12 | working | | | |').replace('None',x)}),pr=t=>view(db,false).projects.flatMap(x=>x.pulls).find(x=>x.title===t);
    await read(asks('- [ ] Approve #12?'));const ask=()=>view(db,false).projects.flatMap(x=>x.board?.asks||[])[0];db.hide({id:ask().id,hidden:true});assert(!/The map|"Work"|"Later"/.test(air()));assert(job('The map').hidden&&pr('Work').hidden,'the owner sees that they are off');
@@ -303,6 +311,18 @@ console.log('Passed: read only, limited key, saved copies');
    await read(asks('None'));assert(air().includes('"Work"')&&!pr('Work').hidden,'and stays');db.hide({id:job('The map').id,hidden:false});assert(air().includes('The map'));
    await read(asks('- [ ] Finish #12?'));assert(air().includes('"Work"'));db.hide({id:ask().id,hidden:true});assert(!/The map|"Work"|"Later"/.test(air()));db.hide({id:job('The map').id,hidden:false});db.hide({id:pr('Work').id,hidden:false});assert(/The map/.test(air())&&/"Work"/.test(air())&&!air().includes('Finish'));
    db.hide({id:ask().id,hidden:false});await read(boarded);
+   // Everything hidden has a way back, also when none of it is open anymore: the question left, its issue and its pull request are finished.
+   const left=()=>view(db,false).left,end=(asks,done)=>({kit:{board:page(done?'':'| Sails (#12) | working | | | |',done).replace('Go\n','Finish the sails (#12)\n\n- [ ] Hoist them (#12)\n').replace('None',asks),issues:done?[]:[{state:'open',number:12,title:'Sails'}]},den:{}});
+   const sails='| 2026-12-28 | Sails (#12) | main |';for(const x of left())assert.equal(db.hide({id:x.id,hidden:false,left:true}),200);await read(end('- [ ] Red sails (#12)?'));assert(/Finish the sails.*Hoist them/.test(air()));assert.deepEqual(left(),[]);db.hide({id:ask().id,hidden:true});assert(!/ails|Hoist/.test(air()));assert.deepEqual(left(),[],'its own eye does it');
+   await read(end('None',sails));await read(end('None',sails));assert(!/ails|Hoist/.test(air()));assert.deepEqual(left().map(x=>[x.title,x.from]),[['Red sails?',view(db,false).projects.find(x=>x.id===ids.kit).name]]);assert(!('left' in view(db,true)));
+   assert.equal(db.hide({id:left()[0].id,hidden:false,left:true}),200);assert.deepEqual(left(),[]);assert(/Finish the sails/.test(air())&&/Hoist them/.test(air())&&/"Sails"/.test(air()));
+   // A commit has no number, so while something is hidden there nobody knows if it's that. With the hidden thing let go, it's back.
+   const work=x=>({kit:{board:page('').replace('None',x),commits:['Fix fence']},den:{}}),fence=()=>/Fix fence/.test(air());await read(both([],{saved:'2026-12-29T02:00:00Z',commits:['Fix fence']}));assert(fence());
+   await read(work('- [ ] Who falls?'));db.hide({id:ask().id,hidden:true});assert(!fence());await read(work('None'));assert(!fence());db.hide({id:left()[0].id,hidden:false,left:true});assert(fence());
+   // Finished work without a number: under the name of a hidden issue, or under any new name when its job is gone.
+   const scene=(jobs,done='',more={})=>({kit:{board:page(jobs,done),issues:[{state:'open',number:3,title:'The queen dies'}],...more},den:{}}),big='| Big scene (#3) | working | | | |';
+   for(const [name,seen] of [['The queen dies',false],['The queen dies in the hall',false]]){await read(scene(big));db.hide({id:job('Big scene').id,hidden:true});await read(scene('',`| 2026-12-28 | ${name} | main 1a2b3c4d |`));await read(scene('',`| 2026-12-28 | ${name} | main 1a2b3c4d |`));assert.equal(/queen/i.test(air()),seen,name);assert(left().length);for(const x of left())db.hide({id:x.id,hidden:false,left:true});assert(/queen/i.test(air()),'and back')}
+   db.hide({id:view(db,false).projects[0].id,hidden:false});await read(boarded);
    // Hidden by hand, then its project goes: what names it stays off, also after more readings, a restart, and when the project comes back.
    db.hide({id:job('The map').id,hidden:true});db.project({id:ids.kit,removed:true});assert(!/"Work"|"Later"/.test(air())&&air().includes('Boats'));await read(both());assert(!air().includes('"Work"'));db.close();
    const again=openStore(path.join(dir,'a.db'),dir),now=()=>JSON.stringify(view(again,true));assert(!now().includes('"Work"'));again.project({name:'Kit',kind:'Apps',repo:'kit'});const back=again.projects().find(x=>x.repo==='kit').id;again.project({id:back,stream:true});
