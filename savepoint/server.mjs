@@ -171,9 +171,12 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const found=ownerOf(db.projects(),feed.projects),any=new Map();let lost=false;
  for(const id of set.hidden){const at=set.where?.[id]||found(id);if(at)any.set(at,true);else lost=true}
  // A pull request goes with its own switch, and with the job it belongs to. A commit could be any of what is hidden there: it has no number.
- const mine=(p,n,all)=>off(p,'pull',n)||[n,...(all||[])].some(x=>x&&(off(p,'issue',x)||off(p,'pull',x)));
- const items=(p,list,jobs)=>(list||[]).map(({issue,chat,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||!!jobs&&off(p,'issue',issue)})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
+ const unsure=(p,n,all)=>{const d=feed.projects[p.id];return stream&&d?.listed===false&&(all||[]).some(x=>x!==n)&&!(d.sure||[]).includes(n)};
+ const mine=(p,n,all)=>unsure(p,n,all)||off(p,'pull',n)||[n,...(all||[])].some(x=>x&&(off(p,'issue',x)||off(p,'pull',x)));
+ const items=(p,list,jobs)=>(list||[]).filter(x=>free(p,[x.issue,...(x.of||[])].filter(Boolean))).map(({issue,chat,of,...x})=>({...x,...(stream?{}:{issue,chat}),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||!!jobs&&off(p,'issue',issue)})).filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title)&&clear(x.detail)&&(x.options||[]).every(clear));
  const pairs=list=>(list||[]).filter(x=>clear(x[0])&&clear(x[1])).map(x=>stream?x.slice(0,2):x);
+ // News, points, steps and milestones that name something hidden go with it. The numbers themselves never leave.
+ const free=(p,n)=>!stream||!(n||[]).some(x=>off(p,'issue',x)||off(p,'pull',x)),told=(p,l)=>pairs((l||[]).filter(x=>free(p,x[2])).map(x=>x.slice(0,2))),plan=(p,l)=>(l||[]).filter(x=>free(p,x.of)&&clear(x.title)&&clear(x.can)).map(({of,...x})=>x);
  const projects=db.projects().filter(p=>!stream||p.stream!==false&&clear(p.name)).map(p=>{
   const d=feed.projects[p.id]||{},b=d.board,asks=items(p,b?.asks);
   // The owner's own pictures, then what was found. The last word is the owner's: which one is first, and which ones aren't shown.
@@ -182,10 +185,10 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
   // Without a board the same bench is filled from GitHub: open work, finished work that waits for a look, and the open list.
   const asPull=x=>({id:key(p.id,'pull',String(x.number)),title:x.title,hidden:mine(p,x.number,x.refs),secret:MARK.test(x.title),...(stream?{}:{pull:x.number})}),todo=!b&&items(p,(d.todo||[]).map(({busy,...x})=>({...x,state:busy?'open':'hold',secret:MARK.test(x.title)})),true);
   const bench=!b&&(d.ok||[d.drafts,d.pulls,d.todo,d.history].some(x=>x?.length))&&{jobs:[...(d.drafts||[]).map(x=>({...asPull(x),state:'open'})),...(d.pulls||[]).map(x=>({...asPull(x),state:'sent'})),...todo].filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title))};
-  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:[p.line,d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)),about:d.about&&{intro:clear(d.about.intro)?d.about.intro:'',points:pairs(d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
+  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:[p.line,d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)),about:d.about&&{intro:clear(d.about.intro)?d.about.intro:'',points:told(p,d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
-   changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
-   board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2])&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
+   changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:told(p,d.news),milestones:plan(p,d.milestones),
+   board:b&&{focus:clear(b.focus)&&free(p,b.of)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:plan(p,b.steps),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2])&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
    ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{},home:d.home||'',...(d.setup&&{setup:d.setup}),ownLine:p.line||'',find:p.find!==false,gallery:all.map(x=>({src:x,name:nameOf(x),mine:(p.mine||[]).includes(nameOf(x)),off:(p.off||[]).includes(nameOf(x))}))})}
  });
  const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));

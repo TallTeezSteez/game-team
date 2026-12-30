@@ -51,6 +51,6 @@ Settings starts with every PC on your list: working, ready, yours or offline, wh
 
 ## Good to know
 - Your own things live in `data/`, `art/` and `snapshot.json`. Git ignores them. Never put them in a public repo. In `snapshot.json` you can also set `"gallery": {"repo": "your-website", "folder": "images"}` for pictures that live in one place (`<project>-1.webp`), and `"skip": ["repo"]` for GitHub projects that should never show up.
-- A line shows on stream unless you hid it, used one of your secret words, or it says `(spoiler)` or `(private)` on the board. Look at Settings once before the first stream. A project with a secret word in its name stays off too. What's in a picture isn't checked, but viewers only get pictures of projects that are on stream.
+- A line shows on stream unless you hid it, used one of your secret words, or it says `(spoiler)` or `(private)` on the board. Look at Settings once before the first stream. A project with a secret word in its name stays off too. What had the mark once stays off, also after you take the mark away or give it another name: to show it after all, make a new issue for it. A picture in a README isn't taken when the part it's in has the mark. What else is in a picture isn't checked, but viewers only get pictures of projects that are on stream.
 - Update: copy `data/` somewhere safe and replace the other files. A copy started as a program or with Docker notices and starts again by itself.
 - `node savepoint/test.mjs` checks it with made-up boards.

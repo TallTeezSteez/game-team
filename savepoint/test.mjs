@@ -189,7 +189,7 @@ console.log('Passed: read only, limited key, saved copies');
  // A private release says nothing, whatever headings its text has.
  for(const it of [{name:'2.0 (private)',tag_name:'v2'},{name:'2.0',tag_name:'v2 (private)'}]){const f=await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody'},async(url,o)=>url.includes('/releases?')?Response.json([{...it,published_at:'2026-12-28T01:00:00Z',body:"Intro\n\n## What's Changed\n- The twist\n\n# More\n- And more"}]):gh(url,o));assert(f.projects.kit.news.length>1&&shut(f.projects.kit.news))}
  // Pictures in the README's private parts are never taken, however they are written, nor when they'd be found by their name.
- for(const x of ['## Reveal (private)\n\n![x](docs/home.png)','Reveal (private)\n---\nText\n\n![x](./docs/home.png)','<h2>Reveal (private)</h2>\n\n<img src="docs/home.png">','The end (spoiler) ![x](docs/home.png)','- The end (private)\n\n  ![x](docs/home.png)','## Reveal (private)\n![x][end]\n\n## Links\n[end]: docs/home.png']){
+ for(const x of ['## Reveal (private)\n\n![x](docs/home.png)','Reveal (private)\n---\nText\n\n![x](./docs/home.png)','<h2>Reveal (private)</h2>\n\n<img src="docs/home.png">','## More\nThe end (spoiler) ![x](docs/home.png)','## More\n- The end (private)\n\n  ![x](docs/home.png)','## Reveal (private)\n\n| Scene | Picture |\n|---|---|\n| One | a |\n| Two | ![x](docs/home.png) |','## More\n| Scene (private) | Picture |\n|---|---|\n| Two | ![x](docs/home.png) |','## More\n\nReveal (private)\nof it all\n---\n![x](docs/home.png)','<h2>\nReveal (private)\n</h2>\n\n<img src="docs/home.png">','## Reveal (private)\n~~~\n# Not a heading\n~~~\n![x](home.png)','## Reveal (private)\n![x][end]\n\n## Links\n[end]: docs/home.png']){
   const said='# Kit\n\nHello.\n\n![ok](assets/screenshot-2.png)\n\n'+x+'\n',f=async(url,o)=>url.endsWith('/readme')?new Response(said):gh(url,o),o={zone:'UTC',owner:'Somebody',savePicture(){}},pics=(await readAll([p],{projects:{}},'t',o,f)).projects.kit.pictures;
   assert.deepEqual([parseReadme(said).pictures,pics.length],[['assets/screenshot-2.png'],1],x)}
  {const o={zone:'UTC',owner:'Somebody',savePicture(){}},f=(await readAll([p],{projects:{kit:{...k,complete:false,pictures:['kit-old.png']}}},'t',o,async(url,o)=>url.endsWith('/readme')?new Response('',{status:500}):gh(url,o))).projects.kit;assert.deepEqual(f.pictures,['kit-old.png'],'without the README the old ones stay')}
@@ -198,6 +198,27 @@ console.log('Passed: read only, limited key, saved copies');
  for(const own of [false,true]){
   const list=[...(own?[{state:'open',title:'BOARD | kit',number:900,body:board}]:[]),...Array.from({length:130},(_,i)=>({state:'open',title:i===120?'Twin (private)':'Job '+i,number:200+i}))],f=await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody'},async(url,o)=>url.includes('/issues?state=open')?Response.json(list.slice(100*(+url.match(/&page=(\d+)/)[1]-1)).slice(0,100)):url.includes('/pulls?state=open')?Response.json([{number:500,title:'Brother model',body:'Closes #320',created_at:'2026-12-20T01:00:00Z'}]):gh(url,o));
   assert.equal(f.projects.kit.pulls[0].title,'Brother model (private)');if(!own)assert.equal(f.projects.kit.todo.length,60)}
+ // What was private once stays so on the board as well, under a new name: its job, a question, the goal, a step, and a line in the news.
+ {
+  const page=(a,rest)=>`## Goal\nGoal for now: ${rest?'Finish #12':'Build it'}\n${rest?'- [ ] Record #12\n- [ ] Paint':''}\n\n## Waiting on you\n${rest?'- [ ] Which last scene for #12?':'None'}\n\n## Doing now\n| Job | State | A | B | Chat |\n|---|---|---|---|---|\n| ${a} #12 | working | | | |\n| Boats #13 | working | | | |\n\n## Next\n1. None\n\n## Done\n| When | What | Link |\n|---|---|---|\n`;
+  const on=body=>async(url,o)=>url.includes('/issues?state=open')||url.endsWith('/issues/7')?(x=>Response.json(url.endsWith('/7')?x:[x]))({state:'open',title:'BOARD | kit',number:7,body}):url.includes('/releases?')?Response.json([{name:'2',tag_name:'v2',published_at:'2026-12-28T01:00:00Z',body:'- Final scene by @a in https://github.com/a/kit/pull/12\n- New boats #13'}]):gh(url,o),o={zone:'UTC',owner:'Somebody'};
+  const was=await readAll([p],{projects:{}},'t',o,on(page('Ending (private)'))),now=(await readAll([p],was,'t',o,on(page('Final reveal',true)))).projects.kit;
+  assert(!now.problems.board,now.problems.board);assert.deepEqual(now.board.jobs.map(x=>!!x.secret),[true,false]);assert.deepEqual([now.board.asks[0].secret,now.board.focus,...now.board.steps.map(x=>x.title)],[true,'Finish (private)','Record (private)','Paint']);assert(shut([now.news[0]])&&!shut([now.news[1]]));
+ }
+ // A picture or an icon that is private by now goes, also when it was here before and there's nothing else to show.
+ {
+  const o={zone:'UTC',owner:'Somebody',savePicture(){}},list=[...files.filter(f=>!/\.(png|ico|jpg|webp)$/.test(f.path)),F('docs/screen.png'),F('icon-512.png',9000)],read=(said,site)=>async(url,x)=>url.endsWith('/readme')?said===null?new Response('',{status:500}):new Response(said):url.includes('/git/trees/')?Response.json({tree:list}):gh(url,x);
+  const was=await readAll([p],{projects:{}},'t',o,read('# Kit\n\nHello.')),q=was.projects.kit,again=async said=>(await readAll([p],{projects:{kit:{...q,complete:false}}},'t',o,read(said))).projects.kit;assert(q.pictures.length===1&&q.icon);
+  let f=await again('# Kit\n\n## End (private)\n![x](docs/screen.png)\n\n| ![i](icon-512.png) |\n|---|');assert.deepEqual([f.pictures,f.icon],[[],undefined]);
+  f=await again(null);assert.deepEqual([f.pictures,f.icon],[q.pictures,q.icon],'without an answer all stays');
+ }
+ // The second hundred open issues don't come: what the first said counts, and on stream a new pull request that belongs to one waits.
+ {
+  const first=Array.from({length:100},(_,i)=>({state:'open',title:i===5?'Twin (private)':'Job '+i,number:200+i})),pull=(number,n)=>({number,title:'Work '+number,body:n?'Closes #'+n:'',created_at:'2026-12-20T01:00:00Z'}),o={zone:'UTC',owner:'Somebody'},half=ok=>async(url,x)=>url.includes('/issues?state=open')?url.endsWith('page=1')?Response.json(first):ok?Response.json([]):new Response('',{status:500}):url.includes('/pulls?state=open')?Response.json([pull(500,205),pull(501,206),...(ok?[]:[pull(502,390),pull(503)])]):gh(url,x);
+  const was=await readAll([p],{projects:{}},'t',o,half(true)),now=await readAll([p],was,'t',o,half(false)),d=now.projects.kit;assert.deepEqual([d.listed,d.sure.includes(501),d.pulls[0].title],[false,true,'Work 500 (private)']);
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-half-')),db=openStore(path.join(dir,'a.db'),dir);db.auto({on:true});db.saveFeed(now);const id=db.projects().find(x=>x.repo==='kit')?.id;
+  if(id){db.saveFeed({...now,projects:{[id]:d}});db.project({id,stream:true});const air=JSON.stringify(view(db,true));assert(air.includes('Work 501')&&air.includes('Work 503')&&!air.includes('Work 500')&&!air.includes('Work 502'));assert(JSON.stringify(view(db,false)).includes('Work 502'))}else assert.fail('no project')
+ }
  // An app that has a board keeps the rest of its page: changelog, pictures, icon and what it does. A game has its own pages for that.
  {
   const boarded=async(url,o)=>url.includes('/issues?state=open')||url.endsWith('/issues/7')?(x=>Response.json(url.endsWith('/7')?x:[x]))({state:'open',title:'BOARD | kit',number:7,body:board}):url.includes('/git/trees/')?Response.json({tree:[...files,F('CHANGELOG.md',900)]}):url.endsWith('/contents/CHANGELOG.md')?new Response('# Changelog\n\n## 1.1.0\n- Share a list'):gh(url,o),o={zone:'UTC',owner:'Somebody',savePicture(){}};
@@ -220,6 +241,7 @@ console.log('Passed: read only, limited key, saved copies');
   // Now the others are here too, their picture is a new one, and one of ours doesn't come.
   list[0].sha='9'.repeat(40);list[2].sha='8'.repeat(40);bad='kit-1.png';
   for(const f of [a,alone])assert.deepEqual((await readAll([p,pro],f,'t',o,shop)).projects.kit.gallery,['kit-111111111111.png','kit-222222222222.png']);
+  const none=await readAll([p,pro],alone,'t',o,async(u,x)=>u.endsWith('/site/contents/images')?new Response('',{status:500}):shop(u,x));assert.deepEqual(none.projects.kit.gallery,['kit-111111111111.png','kit-222222222222.png'],'also when the list of files does not come');
  }
  // An issue or a draft that was marked private stays private under a new name, and so do the pull requests that belong to it.
  {

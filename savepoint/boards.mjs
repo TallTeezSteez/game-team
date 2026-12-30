@@ -84,23 +84,25 @@ export function parseBoard(raw){
  const link=(issue,url)=>({...(issue&&{issue}),...(url&&{chat:url})});
  // Every number on a line with the owner's mark, in any part of the board. What has that number stays private under any name.
  const quiet=[...new Set([...all.quiet,...raw.split('\n').filter(x=>MARK.test(x)).flatMap(numbers)])];
- return {focus,...(quiet.length&&{quiet}),...(session&&{session}),...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
-  steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2])})),
-  asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(parseAsk).map(a=>({...a,...link(a.issue,where(a.issue))})),
-  jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:marked(r)})),
+ return {focus,...of(goal.match(/^goal for now:\s*(.+)/im)?.[1]||goal.trim().split('\n')[0]),...(quiet.length&&{quiet}),...(session&&{session}),...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
+  steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2]),...of(m[2])})),
+  asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(x=>[parseAsk(x),x]).map(([a,x])=>({...a,...link(a.issue,where(a.issue)),...of(x,a.issue)})),
+  jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:marked(r),...of(r[0]+' '+(r[1]||''),number(r[0])||number(r[1]))})),
   next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
   done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[withMark(jobName(r[1]),marked(r)),plain(r[0]),...[number(r[1])||number(r[2])].filter(Boolean)])}
 }
+// The numbers in a line, as "#12" or as a link: kept beside it, so what is private stays so here too.
+const named=raw=>[...new Set([...numbers(raw),...[...String(raw||'').matchAll(/\/(?:pull|issues)\/(\d+)\b/g)].map(m=>+m[1])])],about=raw=>{const n=named(raw);return n.length?[n]:[]},of=(raw,own)=>{const n=named(raw).filter(x=>x!==own);return n.length?{of:n}:{}};
 export const parseMilestones=raw=>{
  const lines=raw.split(/^## /m)[0],head=lines.split('\n').find(x=>x.trim().startsWith('|'))||'',state=head.split('|').map(x=>x.trim().toLowerCase()).indexOf('state')-1;
- return rows(lines).filter(r=>/^\**\d+/.test(r[0])&&r[1]).map(r=>({title:withMark(plain(r[1]),marked(r)),can:plain(r[2]||''),done:state>0&&/^done\b/i.test(plain(r[state]||''))}))
+ return rows(lines).filter(r=>/^\**\d+/.test(r[0])&&r[1]).map(r=>({title:withMark(plain(r[1]),marked(r)),can:plain(r[2]||''),done:state>0&&/^done\b/i.test(plain(r[state]||'')),...of(r.join(' '))}))
 };
-export const parseNews=raw=>raw.split('\n').map(x=>x.split('|').map(plain)).filter(x=>x.length>1&&x[0]&&x[1]).slice(0,4).map(x=>[withMark(x[0],marked(x)),x[1]]);
+export const parseNews=raw=>raw.split('\n').map(x=>[x.split('|').map(plain),x]).filter(([x])=>x.length>1&&x[0]&&x[1]).slice(0,4).map(([x,line])=>[withMark(x[0],marked(x)),x[1],...about(line)]);
 // For a project without a board: what its README, its changelog and its releases say.
 // A mark that would be cut off comes back at the end.
 const cut=(x,n)=>{if(x.length<=n)return x;const to=n=>x.slice(0,n-1).replace(/\s+\S*$/,'')+'…',short=to(n);return MARK.test(x)&&!MARK.test(short)?to(n-10)+' (private)':short},isVersion=x=>/^(?:version |v)?\d+(?:\.\d+)+\b/i.test(x);
 // "**Meetings:** records the call" gives its name and the rest. Without bold words, the first sentence and the rest.
-const point=(raw,version='')=>{const on=marked([raw]),[title,more]=split(raw,version);return [withMark(title,on),more]};
+const point=(raw,version='')=>{const on=marked([raw]),[title,more]=split(raw,version);return [withMark(title,on),more,...about(raw)]};
 function split(raw,version){
  const bold=raw.match(/^\*\*(.+?)\*\*[:,.]?\s*(.*)$/),lead=bold&&plain(bold[1]).replace(/[:.,]$/,'');
  if(bold&&bold[2]&&!isVersion(lead))return [lead,cut(plain(bold[2]),220).replace(/^[a-z]/,c=>c.toUpperCase())];
@@ -108,26 +110,43 @@ function split(raw,version){
  return end>12&&end<130?[all.slice(0,end+1).replace(/[.:]$/,''),[cut(all.slice(end+1).trim(),220),v].filter(Boolean).join(' ')]:[cut(all,170).replace(/\.$/,''),v]
 }
 // A mark in a heading counts for all that is under it, and one on a point for its other lines. Gives the text with a mark on each of those points.
+// How deep a heading is: "## x", one with a line under it, or an HTML one. 0 when it's none.
+function headOf(line,next){
+ const head=line.match(/^ {0,3}(#{1,6})\s/)||line.match(/^\s*<h([1-6])[\s>]/i);if(head)return +head[1]||head[1].length;
+ const under=line.trim()&&!/^\s*([-*+>|#]|\d+[.)] )/.test(line)&&(next||'').match(/^ {0,3}(=+|-{2,})\s*$/);return under?under[1][0]==='='?1:2:0
+}
+// All the words of a heading, also when it takes more than one line.
+function headText(all,i){
+ let from=i,to=i;if(/^\s*<h[1-6]/i.test(all[i]))while(to<all.length-1&&!/<\/h[1-6]/i.test(all[to]))to++;
+ else if(!/^ {0,3}#/.test(all[i]))while(from&&all[from-1].trim()&&!/^ {0,3}(#|=+\s*$|-{2,}\s*$)/.test(all[from-1]))from--;
+ return all.slice(from,to+1).join(' ')
+}
+const FENCE=/^\s*(```|~~~)/;
 function underMarks(raw){
  const open=[];let start=true,code=false;
  return carryMarks(even(raw.replaceAll('\r','')).split('\n').map((line,i,all)=>{
-  if(/^\s*```/.test(line))code=!code;
-  const under=!code&&line.trim()&&!/^\s*([-*+>|#]|\d+[.)] )/.test(line)&&(all[i+1]||'').match(/^ {0,3}(=+|-{2,})\s*$/),head=!code&&(line.match(/^ {0,3}(#{1,6})\s/)||line.match(/^\s*<h([1-6])[\s>]/i)),deep=head?+head[1]||head[1].length:under?under[1][0]==='='?1:2:0;
-  if(deep){while(open.length&&open.at(-1)[0]>=deep)open.pop();open.push([deep,MARK.test(line)]);start=true;return line}
+  if(FENCE.test(line))code=!code;
+  const deep=!code&&headOf(line,all[i+1]);
+  if(deep){while(open.length&&open.at(-1)[0]>=deep)open.pop();open.push([deep,MARK.test(headText(all,i))]);start=true;return line}
   if(!line.trim()){start=true;return line}
   const first=start||/^\s*([-*+]|\d+[.)]) /.test(line);start=false;
   return !code&&first&&open.some(x=>x[1])&&!MARK.test(line)?line+' (private)':line
  }).join('\n')).raw
 }
-// The pictures in a README's private parts: under a heading, in a paragraph or beside a point with the mark. Gives how they're written there.
-function quietPictures(body){
- const refs=Object.fromEntries([...body.matchAll(/^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)/gm)].map(m=>[m[1].toLowerCase(),m[2]])),parts=[];let gap=true;
- for(const line of body.split('\n')){
-  if(!line.trim()){gap=true;continue}
-  // What is set in under something, also after an empty line, belongs to it.
-  if(!parts.length||gap&&!/^\s/.test(line)||/^\s*([-*+]|\d+[.)]) |^ {0,3}#{1,6}\s|^\s*\|/.test(line))parts.push(line);else parts[parts.length-1]+='\n'+line;gap=false
- }
- return parts.filter(x=>MARK.test(x)).flatMap(x=>[...[...x.matchAll(/[^\s()<>"'[\]]+\.(?:png|jpe?g|webp|gif|svg|ico)\b/gi)].map(m=>m[0]),...[...x.matchAll(/!\[([^\]]*)\](?:\[([^\]]*)\])?(?!\()/g)].map(m=>refs[(m[2]||m[1]).toLowerCase()]).filter(Boolean)]).map(x=>{try{x=decodeURIComponent(x)}catch{}return x.replace(/^(\.{0,2}\/)+/,'').replace(/[?#].*$/,'')})
+// Where a picture in a README is in the project: "./docs/My%20shot.png" is docs/My shot.png.
+const inProject=x=>{try{return decodeURIComponent(new URL(x,'https://here/').pathname).slice(1)}catch{return x}};
+// Every picture named in a part of the README that has a mark, however it's written there. A part goes from one heading to the next, and one under
+// a private heading is private too. So a picture is only used when nothing around it says otherwise.
+function quietPictures(raw){
+ const text=even(raw.replaceAll('\r','')),refs=Object.fromEntries([...text.matchAll(/^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))/gm)].map(m=>[m[1].toLowerCase(),m[2]||m[3]])),open=[],parts=[''];let code=false;
+ text.split('\n').forEach((line,i,all)=>{
+  if(FENCE.test(line))code=!code;const deep=!code&&headOf(line,all[i+1]);
+  if(deep){while(open.length&&open.at(-1)[0]>=deep)open.pop();open.push([deep,MARK.test(headText(all,i))]);parts.push(open.some(x=>x[1])?'(private)\n':'')}
+  parts[parts.length-1]+=line+'\n'
+ });
+ const all=(x,re)=>[...x.matchAll(re)].map(m=>m[1]);
+ return [...new Set([...parts,...(text.match(/<details[\s\S]*?(?:<\/details>|$)/gi)||[])].filter(x=>MARK.test(x)).flatMap(x=>[...all(x,/([^\s()<>"'[\]=]+\.(?:png|jpe?g|webp|gif|svg|ico)\b)/gi),...all(x,/\]\(\s*<([^>]+)>/g),...all(x,/\]\(\s*((?:[^()\s]|\([^()]*\))+)/g),...all(x,/\bsrc\s*=\s*"([^"]+)"/gi),...all(x,/\bsrc\s*=\s*'([^']+)'/gi),
+  ...[...x.matchAll(/!\[([^\]]*)\](?:\[([^\]]*)\])?(?!\()/g)].map(m=>refs[(m[2]||m[1]).toLowerCase()]).filter(Boolean)]).map(inProject))]
 }
 // Bullets with the lines that belong to them, outside code.
 const bullets=raw=>{const out=[];let on=false;for(const l of raw.replaceAll('\r','').replace(/```[\s\S]*?(```|$)/g,'').split('\n')){const m=l.match(/^[-*+] (?!\[[ x]\])(.+)/);if(m){out.push(m[1]);on=true}else if(on&&/^ {2,}\S/.test(l)&&!/^\s+[-*+] /.test(l))out[out.length-1]+=' '+l.trim();else on=false}return out};
@@ -137,8 +156,8 @@ export function parseReadme(raw){
  const parts=body.replace(/^.*\b(known to be wrong|known issues|not working|doesn['’]t work)\b.*:\s*\n+(?:[-*+] .*\n(?: +.*\n)*)+/gim,'').split(/^(?=#{1,6} )/m).filter(x=>!/^#{2,6} .*\b(known|issues?|problems?|limits?|missing|wrong|still|next|install|download|get it|start|set ?up|windows|mac|linux|build|run|develop\w*|work(ing)? on|contribut\w*|licen[cs]e|credits|updat\w*|rules|files|folders|where|good to know|for the ai|reports?)\b/i.test(x.split('\n')[0]));
  const intro=body.split(/\n\s*\n/).map(x=>x.trim()).find(x=>x&&!/^(#|[-*+] |\||<|!\[|\[!\[|>|\d+\. )/.test(x))||'',how=/\b(download|install|npm|run |build|clone|open source|licen[cs]e|open|double-click)\b/i;
  const lists=parts.map(x=>bullets(x).filter(b=>!/^.{0,50}(\w\.(m?js|ts|py|css|html|cs|rs|json|md)\b|\w\/`)/.test(b))).filter(l=>l.length>2),points=(lists.find(l=>l.filter(x=>how.test(x.slice(0,40))).length<l.length/3)||[]).filter(x=>!/^\*{0,2}(download|install)/i.test(x)).slice(0,8).map(x=>point(x)).filter(x=>x[0]);
- const pictures=[...body.matchAll(/!\[[^\]]*\]\(<?([^)\s>]+)/g),...body.matchAll(/<img[^>]+src="([^"]+)"/gi)].map(m=>{try{return decodeURIComponent(m[1]).replace(/^\.?\//,'')}catch{return ''}}).filter(x=>x&&!/^[a-z]+:/i.test(x));
- const quiet=quietPictures(body);return {intro:cut(plain(intro.replace(/\n/g,' ')),400),points,pictures:pictures.filter(x=>!quiet.includes(x)),...(quiet.length&&{quiet})}
+ const pictures=[...body.matchAll(/!\[[^\]]*\]\(<?([^)\s>]+)/g),...body.matchAll(/<img[^>]+src="([^"]+)"/gi)].map(m=>m[1]).filter(x=>x&&!/^[a-z]+:/i.test(x)).map(inProject);
+ const quiet=quietPictures(raw);return {intro:cut(plain(intro.replace(/\n/g,' ')),400),points,pictures:pictures.filter(x=>!quiet.includes(x)),...(quiet.length&&{quiet})}
 }
 const SMALL=/download|windows may show|run anyway|unzip|protected your pc|^full changelog/i;
 export function parseChangelog(raw){
@@ -149,7 +168,7 @@ export function parseChangelog(raw){
  }
  return out.filter(x=>x[0])
 }
-export const parseRoadmap=raw=>[...underMarks(raw).matchAll(/^[-*] \[([ x])\] (.+)/gim)].slice(0,12).map(m=>({title:cut(plain(m[2]),90),can:'',done:m[1]!==' '})).filter(x=>x.title);
+export const parseRoadmap=raw=>[...underMarks(raw).matchAll(/^[-*] \[([ x])\] (.+)/gim)].slice(0,12).map(m=>({title:cut(plain(m[2]),90),can:'',done:m[1]!==' ',...of(m[2])})).filter(x=>x.title);
 const changeName=x=>plain(x.split('\n')[0]).replace(/^(feat|fix|chore|docs|refactor|style|perf|test|build|ci)(\([^)]*\))?!?:\s*/i,'').replace(/^./,c=>c.toUpperCase());
 export const day=(when,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(when));
 
@@ -232,7 +251,7 @@ export async function sharePicture(home,request=fetch){
  }catch{}
 }
 // What a saved copy holds. A copy from before gets read in full once: what identifies a finished change has become stricter since.
-export const MADE=7;
+export const MADE=8;
 // One project. What can't be read keeps its last good copy, and says why.
 export async function readProject(p,old={},get,{zone,owner,savePicture,hasPicture=()=>true,request}){
  const base=`/repos/${p.repo?.includes('/')?p.repo:owner+'/'+p.repo}`,now={...old,problems:{}};
@@ -246,14 +265,14 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  const lean=teamed&&p.kind==='Games';now.lean=lean;
  const from=day(Date.now()-40*864e5,zone),people=Object.fromEntries(Object.entries(old.people||{}).map(([k,v])=>[k,new Set(v)])),add=(who,t)=>(people[who]??=new Set()).add(day(t,zone));
  const part=async(name,fn)=>{try{now[name]=await fn()}catch(e){if(e.message==='missing'){delete now[name]}else now.problems[name]=e.message}};
- const jobs=[],hushed=[];
+ const jobs=[],hushed=[];let listed=false;
  // Every project may have a board. One that had it and lost it says so, one that never had it shows what GitHub knows instead: its open issues.
  jobs.push(part('board',async()=>{
   const isBoard=x=>x&&!x.pull_request&&x.state==='open'&&x.title?.startsWith('BOARD |'),open=[];let issue;
   if(Number.isSafeInteger(old.board?.issue))try{const x=await get(`${base}/issues/${old.board.issue}`);if(isBoard(x))issue=x}catch(e){if(e.message!=='missing')throw e}
-  for(let page=1;page<=10;page++){const x=await get(`${base}/issues?state=open&per_page=100&page=${page}`);issue??=x.find(isBoard);open.push(...x);if(x.length<100)break}
-  // Every open issue with the owner's mark counts, also one that never gets on the page.
-  hushed.push(...open.filter(x=>MARK.test(even(x.title))).map(x=>x.number));
+  // Every open issue with the owner's mark counts, also one that never gets on the page, and also when the next hundred don't come.
+  for(let page=1;page<=10&&repo.has_issues!==false;page++){const x=await get(`${base}/issues?state=open&per_page=100&page=${page}`);issue??=x.find(isBoard);open.push(...x);hushed.push(...x.filter(x=>MARK.test(even(x.title))).map(x=>x.number));if(x.length<100)break}
+  listed=true;
   delete now.todo;
   if(!issue){if(old.board)throw Error('board');now.todo=open.filter(x=>!x.pull_request&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>({title:changeName(x.title),issue:x.number,busy:!!x.assignees?.length||(x.labels||[]).some(l=>/progress|doing|building/i.test(l.name||l))}));throw Error('missing')}
   return {...parseBoard(issue.body||''),issue:issue.number,updated:issue.updated_at}
@@ -276,7 +295,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
   now.drafts=all.filter(x=>x.draft);return all.filter(x=>!x.draft).map(({draft,...x})=>x)
  }));
  // GitHub's own milestones and releases change without a push, so they are looked at every time. Asking again costs nothing while they're the same.
- let shipped;const releases=()=>shipped??=get(`${base}/releases?per_page=5`),planned=async()=>(await get(`${base}/milestones?state=all&sort=due_on&direction=asc&per_page=20`).catch(e=>{if(e.message==='missing')return [];throw e})).sort((a,b)=>a.number-b.number).map(x=>({title:plain(x.title),can:plain(x.description||''),done:x.state==='closed'}));
+ let shipped;const releases=()=>shipped??=get(`${base}/releases?per_page=5`),planned=async()=>(await get(`${base}/milestones?state=all&sort=due_on&direction=asc&per_page=20`).catch(e=>{if(e.message==='missing')return [];throw e})).sort((a,b)=>a.number-b.number).map(x=>({title:plain(x.title),can:plain(x.description||''),done:x.state==='closed',...of(x.title+' '+x.description)}));
  const fromReleases=async()=>(await releases()).filter(x=>!x.draft).slice(0,3).flatMap(x=>{const on=MARK.test(even(x.name))||MARK.test(even(x.tag_name));return parseChangelog(`## ${x.tag_name}\n${(x.body||'').replace(/^\*\*what['’]s new:?\*\*:?\s*/gim,'- ')}`).map(([t,...more])=>[withMark(t,on),...more])}).slice(0,6);
  jobs.push(part('releases',async()=>(await releases()).filter(x=>!x.draft&&x.published_at).map(x=>({name:plain(x.name||x.tag_name),tag:plain(x.tag_name),when:x.published_at}))));
  // The rest only changes when something is saved to GitHub.
@@ -330,19 +349,22 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
     const was=(old||[]).find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)&&hasPicture(x));if(was)return was;
     const data=await get(`${base}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}`,'file'),kind=kindOf(data,icon);if(!kind)return;
     const name=`${p.id}-${f.sha.slice(0,12)}.${kind}`;savePicture(name,data);return name};
+   // Which files the README keeps private. One from before that nobody knows the place of counts as private then. Without an answer nobody knows
+   // which ones they are, so then all stays as it was.
+   const SITE='the website',hush=async()=>{const quiet=(await readme)?.quiet;return path=>!!quiet&&path!==SITE&&(!path||quiet.some(q=>q===path||q.endsWith('/'+path)||path.endsWith('/'+q)))};
    jobs.push(part('pictures',async()=>{
     // The project's own showcase, else what looks like a screenshot, else what its website shows.
     let list=(await maybe(get(`${base}/contents/docs/showcase`))||[]).filter(x=>x.type==='file'&&/^\d\.(jpe?g|png|webp)$/.test(x.name)&&x.size<MAX).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,6).map(x=>({...x,path:'docs/showcase/'+x.name}));
     // Without the README nobody knows which ones are private, so then the pictures from before stay.
-    const said=await readme,secret=f=>said?.quiet?.some(q=>q===f.path||q.endsWith('/'+f.path)),calm=l=>l.filter(f=>!secret(f));list=calm(list);
+    const secret=await hush(),calm=l=>l.filter(f=>!secret(f.path)),from={};list=calm(list);
     // One that is private by now goes at once, also when another one doesn't come.
-    if(said?.quiet){const gone=(await files()).filter(secret);now.pictures=(old.pictures||[]).filter(x=>!gone.some(f=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)))}
-    if(!list.length&&!lean)list=findPictures(calm(await files()),said?.pictures);
-    const out=[];for(const f of list){const x=await keep(f,old.pictures);if(x)out.push(x)}
-    if(!out.length&&now.home){const data=await sharePicture(now.home,request);if(data){const name=`${p.id}-${createHash('sha256').update(data).digest('hex').slice(0,12)}.${kindOf(data)}`;savePicture(name,data);out.push(name)}else out.push(...(old.pictures||[]).slice(0,1))}
-    return out
+    now.pictures=(old.pictures||[]).filter(x=>!secret(old.from?.[x]));
+    if(!list.length&&!lean)list=findPictures(calm(await files()),(await readme)?.pictures);
+    const out=[];for(const f of list){const x=await keep(f,old.pictures);if(x&&!out.includes(x)){out.push(x);from[x]=f.path}}
+    if(!out.length&&now.home){const data=await sharePicture(now.home,request);if(data){const name=`${p.id}-${createHash('sha256').update(data).digest('hex').slice(0,12)}.${kindOf(data)}`;savePicture(name,data);out.push(name);from[name]=SITE}else for(const x of old.pictures||[])if(old.from?.[x]===SITE&&hasPicture(x)&&!out.length){out.push(x);from[x]=SITE}}
+    now.from=from;return out
    }));
-   if(!lean)jobs.push(part('icon',async()=>{const f=findIcon(await files());return f&&keep(f,[old.icon].filter(Boolean),true)}));
+   if(!lean)jobs.push(part('icon',async()=>{const secret=await hush();if(secret(old.iconFrom))delete now.icon;const f=findIcon((await files()).filter(f=>!secret(f.path))),x=f&&await keep(f,[old.icon].filter(Boolean),true);now.iconFrom=x?f.path:'';return x||undefined}));
   }
  }else{
   if(old.plan==='github')jobs.push(part('milestones',async()=>{const all=await planned();return all.length?all:old.road||[]}));
@@ -356,6 +378,8 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  const iso=d=>{if(!/^[A-Z][a-z]{2,8} \d{1,2}$/.test(d))return d;const at=y=>{const t=new Date(`${d} ${y} 12:00 UTC`);return isNaN(t)?d:t.toISOString().slice(0,10)},x=at(+today.slice(0,4));return x>today&&x!==d?at(today.slice(0,4)-1):x};
  // What was marked private once stays private: when its issue is closed, whatever that one is called, and in the pull requests that belong to it.
  now.quiet=[...new Set([...(old.quiet||[]),...hushed,...[old.board,now.board].flatMap(b=>[...(b?.quiet||[]),...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.issue),...(b?.done||[]).filter(x=>MARK.test(x[0])).map(x=>x[2])]),...[...(now.closed||[]),...(old.history||[]),...(now.changes||[]),...[old,now].flatMap(d=>[...(d.pulls||[]),...(d.drafts||[]),...(d.todo||[])]).map(x=>[x.title,'',x.number||x.issue])].filter(x=>MARK.test(x[0])).map(x=>x[2])].filter(Boolean))].slice(-2000);
+ // A pull request that belongs to something private is private by its own number as well: release notes name it by that.
+ {const all=new Set(now.quiet);for(const [n,r] of [...[...(now.pulls||[]),...(now.drafts||[])].map(x=>[x.number,x.refs]),...[...(now.changes||[]),...(now.past||[]),...(old.history||[])].map(x=>[x[2],x[3]])])if(n&&r?.some(x=>all.has(x)))all.add(n);now.quiet=[...all].slice(-2000)}
  // Without a number it's known by its name, with or without the mark.
  const bare=t=>word(String(t).replace(MARK,'')),names=new Set([...[old.board,now.board].flatMap(b=>[...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.title),...(b?.done||[]).map(x=>x[0]).filter(t=>MARK.test(t))]),...[...(now.closed||[]),...(old.history||[])].map(x=>x[0]).filter(t=>MARK.test(t))].map(bare).filter(Boolean));
  const quiet=new Set(now.quiet),mark=([t,d,n,r])=>[withMark(t,[n,...(r||[])].some(x=>quiet.has(x))||names.has(bare(t))),d,...(r?[n,r]:n?[n]:[])];
@@ -365,6 +389,12 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  if(now.drafts)now.drafts=now.drafts.map(x=>({...x,title:about(x.title,[x.number,...x.refs])}));
  if(now.todo)now.todo=now.todo.map(x=>({...x,title:about(x.title,[x.issue])})).slice(0,60);
  if(now.changes)now.changes=now.changes.map(([t,d,n,r])=>[about(t,[n,...(r||[])]),d,n,r||[]]);
+ const told=l=>l.map(([t,x,n])=>[about(t,n||[]),x,...(n?[n]:[])]),plan=l=>l.map(x=>({...x,title:about(x.title,x.of||[])}));
+ if(now.news)now.news=told(now.news);if(now.about?.points)now.about={...now.about,points:told(now.about.points)};if(now.milestones)now.milestones=plan(now.milestones);
+ // On the board itself too: a private job that gets a new name there is still the same one.
+ if(now.board){const b=now.board,own=x=>[x.issue,...(x.of||[])].some(n=>quiet.has(n))||names.has(bare(x.title))?{...x,secret:true}:x;now.board={...b,focus:about(b.focus||'',b.of||[]),steps:plan(b.steps||[]),jobs:(b.jobs||[]).map(own),asks:(b.asks||[]).map(own)}}
+ // When not all open issues could be read, nobody knows whether a new pull request belongs to a private one. "sure" are those from the last full look.
+ now.listed=listed&&!now.problems.closed;if(now.listed)now.sure=[...(now.pulls||[]).map(x=>x.number),...(now.drafts||[]).map(x=>x.number),...(now.changes||[]).map(x=>x[2]),...now.history.filter(x=>x[3]).slice(0,300).map(x=>x[2])].filter(Boolean);
  // How long a question waits: the day this page first saw it.
  const was=new Map((old.board?.asks||[]).map(a=>[a.title,a.since]));now.board?.asks.forEach(a=>{a.since??=was.get(a.title)||new Date().toISOString()});
  now.complete=!Object.keys(now.problems).some(x=>x!=='board');
@@ -382,9 +412,11 @@ export async function works(token,projects,data,request=fetch){
 async function readGallery(gallery,projects,others,out,feed,get,{owner,savePicture,hasPicture=()=>true}){
  if(!gallery?.repo||!savePicture)return;
  const base=`/repos/${gallery.repo.includes('/')?gallery.repo:owner+'/'+gallery.repo}/contents/${gallery.folder||'images'}`;
- let files;try{files=(await get(base)).filter(x=>x.type==='file'&&x.size<MAX&&/\.(jpe?g|png|webp)$/i.test(x.name))}catch{return}
+ let files;try{files=(await get(base)).filter(x=>x.type==='file'&&x.size<MAX&&/\.(jpe?g|png|webp)$/i.test(x.name))}catch{}
  const startOf=p=>(p.look||p.repo||'').split('/').at(-1).toLowerCase(),starts=[...new Set([...projects.map(startOf),...others.map(x=>x.toLowerCase())])].filter(Boolean).sort((a,b)=>b.length-a.length);
  const whose=f=>starts.find(s=>f.name.toLowerCase().startsWith(s+'-'));
+ // No list of files: each project keeps only what is known to be its own.
+ if(!files){for(const p of projects){const d=out[p.id],start=startOf(p);if(d?.gallery)d.gallery=d.gallery.filter(x=>d.galleryFrom?.[x]&&whose({name:d.galleryFrom[x]})===start)}return}
  for(const p of projects){
   // Which file each picture came from: one that doesn't come now keeps the picture it had, and only that one.
   const start=startOf(p),was=feed.projects?.[p.id]?.gallery||[],from=feed.projects?.[p.id]?.galleryFrom||{},list=[],now={},add=(x,f)=>{list.push(x);now[x]=f.name};if(!start||!out[p.id])continue;
