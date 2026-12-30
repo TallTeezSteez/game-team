@@ -40,6 +40,8 @@ class FakeGitHub:
             answer = json.dumps(self.issues[int(args[2])])
             self.write(int(args[2]), rival(self.issues[int(args[2])]["body"]))
             return answer
+        if action == "view" and int(args[2]) not in self.issues:
+            raise SystemExit("GitHub said no: not found")
         if action == "view":
             return json.dumps(self.issues[int(args[2])])
         if args[0] == "api":
@@ -66,6 +68,12 @@ class FakeGitHub:
     def write(self, number, text):
         self.issues[number]["body"] = text.rstrip("\n").replace("\n", "\r\n")  # what GitHub may send back
         self.pages[number].insert(0, self.issues[number]["body"])
+
+
+def older(page):
+    """A board from before it had the part for jobs that wait for a test."""
+    start = page.index("## Waiting for test")
+    return page[:start] + page[page.index("## Next"):]
 
 
 class WithHub(unittest.TestCase):
@@ -321,7 +329,7 @@ class Board(WithHub):
         page = board.take(waiting, "Flags", "A", "a", "b", "job/flags")
         for name in "014 Add a taller mast (#32)", "014 Mast", "Mast (#32)", "**014** Mast (#32, PR #33)":
             told = self.stopped(board.take, page.replace("1. **014** Poles (#32). Later.", ""), name, "B", "a", "b", "job/mast")
-            self.assertIn("Doing now already has **014** Flags (#32), by A", told)
+            self.assertIn("The board already has **014** Flags (#32) under way, by A", told)
         for who in "A", "B":
             told = self.stopped(board.take, page, "014", who, "a", "b", "job/x")
             self.assertIn("under way as **014** Flags (#32), by A, and also waiting in Next as **014** Poles (#32)", told)
@@ -352,7 +360,7 @@ class Board(WithHub):
 
     def test_a_save_cannot_hide_a_job(self):
         good = self.body().replace("1. The next job.", "1. Sails.\n2. Ropes.")
-        good = good.replace("|---|---|---|---|---|\n", "|---|---|---|---|---|\n" + ROW.format("A", "job/a") + ROW.format("B", "job/b"))
+        good = good.replace("|---|---|---|---|---|\n", "|---|---|---|---|---|\n" + ROW.format("A", "job/a") + ROW.format("B", "job/b"), 1)
         self.assertEqual(board.problems(good), [])
         for bad in "- Ropes.", "* Ropes.", "Ropes.", "   2. Ropes.", "2) Ropes.":
             self.assertIn("one line that starts with a number", board.problems(good.replace("2. Ropes.", bad))[0])
@@ -788,6 +796,79 @@ class Board(WithHub):
             self.stopped(self.do, board.answered, "hat")
             self.stopped(self.do, board.goal, "a step that proves")
             self.assertEqual(self.body(), before)
+
+    def test_a_built_job_waits_for_the_test_and_can_come_back(self):
+        for page in board.template(), older(board.template()):
+            self.assertEqual(board.problems(page), [])
+            for name in "Mill", "Sails":
+                page = board.take(page, f"{name} (#{len(name)})", "Lead", "Started", "Go", f"job/{name.lower()}")
+            page = board.built(page, "Mill", "Lead", "In play at abc1234", "Old saves")
+            self.assertEqual(board.problems(page), [])
+            self.assertEqual([row[0] for _, row in board.table(page, "Doing now")], ["Sails (#5)"])
+            self.assertEqual([row for _, row in board.table(page, board.WAITING)], [["Mill (#4)", "In play at abc1234", "Old saves", "job/mill", "Lead"]])
+            self.assertEqual(page.count("## Waiting for test"), 1)
+            self.assertLess(page.index("## Waiting for test"), page.index("## Next\n"))
+            again = board.built(page, "job/mill", "Lead", "In play at def5678", "Old saves")
+            self.assertEqual([row[1] for _, row in board.table(again, board.WAITING)], ["In play at def5678"])
+            back = board.take(page, "Mill", "Lead", "The save broke", "Mend it")
+            self.assertEqual([row[0] for _, row in board.table(back, "Doing now")], ["Sails (#5)", "Mill (#4)"])
+            self.assertEqual(board.table(back, board.WAITING), [])
+            handed = board.take(page, "Mill", "Lead 2", giver="Lead")
+            self.assertEqual([row[4] for _, row in board.table(handed, board.WAITING)], ["Lead 2"])
+            finished = board.done(page, "Mill", "Lead", "#20")
+            self.assertEqual(board.table(finished, board.WAITING), [])
+            self.assertIn("| Mill (#4) | #20 |", finished)
+
+    def test_a_waiting_job_is_still_guarded(self):
+        page = board.take(board.template(), "Mill (#4)", "Lead", "Started", "Go", "job/mill")
+        page = board.built(page, "Mill", "Lead", "In play at abc1234", "Old saves")
+        self.assertIn("belongs to the thread", self.stopped(board.built, page, "Mill", "Someone", "x", "y"))
+        self.assertIn("already has", self.stopped(board.take, page, "Windmill (#4)", "Lead", "a", "b", "job/other"))
+        twins = board.take(page, "Oars", "Lead", "Started", "Go", "job/oars").replace("job/oars", "job/mill")
+        self.assertIn("One job, one branch", " ".join(board.problems(twins)))
+        self.hub.write(5, page)
+        self.assertEqual(precheck.on_board(self.game, "job/mill", gate=True), [])
+        self.assertEqual(board.stale(self.game, page), [])
+        board.edit(self.game, self.copy)
+        self.copy.write_text(self.copy.read_text(encoding="utf-8").replace("Old saves", "Nothing"), encoding="utf-8")
+        self.assertIn("belongs to the thread", self.stopped(board.save, self.game, self.copy, "Someone"))
+
+    def run_main(self, *args):
+        with mock.patch.object(board, "git", return_value=str(self.game)), mock.patch("sys.argv", ["board.py", *args]), \
+                redirect_stdout(io.StringIO()) as said:
+            board.main()
+        return said.getvalue()
+
+    def test_finished_jobs_close_their_own_page(self):
+        def issue(number, title="A job", url="issues"):
+            self.hub.issues[number] = {"number": number, "title": title, "url": f"https://example.com/{url}/{number}", "body": "x", "state": "OPEN"}
+        issue(7), issue(8), issue(70), issue(20, "A pull request", "pull"), issue(15, "DIRECTIONS | What the owner wants")
+        page = board.template()
+        for name in "Mill (#7)", "Oars (#8)", "Oars, colours (#80)", "Voices (#15)", "Batch (#20)", "Fog":
+            page = board.take(page, name, "Lead", "Started", "After #8" if "colours" in name else "Go", f"job/{len(page)}")
+        self.hub.write(5, page)
+        self.run_main("--built", "Mill", "--by", "Lead", "--stands", "In play at abc1234", "--next", "Old saves")
+        self.assertIn(7, self.hub.issues)
+        self.assertIn("Closed #7", self.run_main("--done", "Mill", "--by", "Lead", "--where", "#20"))
+        self.assertNotIn(7, self.hub.issues)
+        self.assertIn(70, self.hub.issues)
+        self.assertIn("#8 stays open", self.run_main("--done", "#8", "--by", "Lead", "--where", "#20"))
+        for name in "Voices", "Batch", "Fog":
+            self.assertNotIn("Closed", self.run_main("--done", name, "--by", "Lead", "--where", "#20"))
+        self.assertTrue({8, 15, 20} <= set(self.hub.issues))
+        self.hub.issues.pop(8)  # GitHub can't find the page: the job still counts as finished
+        self.assertIn("may still be open", self.run_main("--done", "Oars, colours", "--by", "Lead", "--where", "#20"))
+        self.assertEqual(board.jobs(self.body()), [])
+
+    def test_a_pile_that_waits_is_named(self):
+        page = board.template()
+        for number in range(board.PILE):
+            page = board.take(page, f"Job {number}x", "Lead", "Started", "Go", f"job/{number}")
+            page = board.built(page, f"Job {number}x", "Lead", "In play", "Saves")
+            self.hub.write(5, page)
+            with redirect_stdout(io.StringIO()) as said:
+                board.show(self.game)
+            self.assertEqual("JOBS WAIT FOR A TEST" in said.getvalue(), number == board.PILE - 1)
 
     def test_helper_note_goes_to_the_jobs_issue(self):
         self.started()

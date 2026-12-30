@@ -44,7 +44,7 @@ At his word, at the agreed time or when the jobs are finished, whichever comes f
 
 Start nothing new. Save progress and confirm everyone stopped before releasing places. A PC recall takes priority (`team-second-pc`). Run the train for ready jobs and start the check. Keep work copies until merged to main (`.team/builds.md`).
 
-**A swarm is finished when its jobs are checked, not when they are built.** Then add one row to `.team/scoreboard.md`: agents, hours, jobs that passed, sent back, usage before and after. Compare it with the same kind of job done by one agent. If the swarm isn't faster, or its work comes back more often, use fewer next time. Snags go in `.team/lessons.md`, then `team-improve`.
+**A swarm is finished when its jobs are checked, not when they are built.** Then tell the owner in one line: agents, hours, jobs that passed, sent back, usage before and after. If the swarm isn't faster, or its work comes back more often, use fewer next time. Snags go in `.team/lessons.md`, then `team-improve`.
 
 ## Using up the week
 One big burst on the last evening hits the short limit. Two days before the weekly reset with more than a quarter left: tell him once, with a list of jobs that fit, and let him choose. Spread it over several short limits. Too few useful jobs is a good reason to leave usage unused. Never buy extra.

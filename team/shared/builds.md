@@ -15,7 +15,7 @@ The owner keeps building while testing happens beside it. He never waits for a c
 ## Build lane
 1. Branch from `play`, the branch that holds everything he's trying now. No `play` yet? Create it from the main version and push it first.
 2. For parallel jobs follow the train in `.team/builders.md`. On the combined result run `.team/run.cmd precheck.py --base origin/play`, compile, launch and try each change. **Changes to saves are the exception:** run the save check first too, because a bad one loses his progress.
-3. Fast-forward `play` to the tested commit and push. No pull request, tester or CHECK line yet. The Lead puts "In play, not fully checked" and the commit on each included row with `--update`. Keep those rows until merged to main.
+3. Fast-forward `play` to the tested commit and push. No pull request, tester or CHECK line yet. The Lead moves each included row to Waiting for test with `--built`, with the commit and what it could break. Rows stay there until merged to main.
 4. Make the build with the game's quick command and send it with `.team/run.cmd launcher.py test <folder of the build>`. It goes over the home network, not through GitHub, and shows up in the owner's launcher by itself. Has the owner a launcher from before? Use its own command (`.team/launcher.md`). None yet? `.team/run.cmd share_build.py <build>.zip`.
 5. Tell him the build's code, what to try, and what hasn't been checked, in three lines. Start the next approved job when the batch rule below allows.
 
@@ -26,7 +26,7 @@ Several small changes in one message? One build for all of them. Text, plans and
 2. Scripts first, shortest first. Only small jobs in it? The Lead checks it. Otherwise one tester for the whole batch, then one reviewer if it holds large jobs, and only for those.
 3. His direct request takes priority. If it needs the build PC, pause after the current check and resume as soon as the PC is free. Record what passed at which commit in the pull request.
 4. Fix faults on a job branch from the batch. Bring the fix into the batch and back to `play` through the train. Recheck failures and anything affected at the new commit.
-5. Follow `.team/lead.md` for sign-off. Merge only the checked commit, then `--done` only the jobs it covers and the batch.
+5. Follow `.team/lead.md` for sign-off. **A batch that passes goes into main right away.** Don't hold it for later changes, a release or a matter of taste: those are new jobs. Only the owner's own "hold it", or a rule in the game that asks first, stops it. Merge only the checked commit, then `--done` only the jobs it covers and the batch. Official and friends still wait for the owner's word.
 
 Outside a build session: count only jobs in `play` outside any batch. At five jobs or when the oldest has waited two days, start their check before taking more from Next on either PC. If a batch is running, finish it first. Resume Next once the new check starts. Direct requests and fixes for the running check always go through.
 

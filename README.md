@@ -183,7 +183,7 @@ Your idea -> Brief -> You say go -> Lead sizes it and picks Claude, Codex or loc
                                               |                             |
         small: Lead reads it    medium: tester    large: tester, then reviewer
                                               |
-                              Lead signs off -> main version -> scoreboard
+                              Lead signs off -> main version, by itself
 ```
 
 **Claude, Codex or local?** No favourites. The Lead picks for each job, in this order: a script if one can do it, a free local model for drafts, whichever side still has usage, whoever has done best on this kind of job before, then the first guess in `roster.json`. Whoever didn't build it checks it. One AI is enough.

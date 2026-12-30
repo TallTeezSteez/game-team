@@ -58,15 +58,6 @@ def history(root, days):
     return commits, merges, len(branches), len(left), busy.most_common(5)
 
 
-def scores(root):
-    """(jobs, jobs sent back, jobs without a usage number) from the scoreboard."""
-    table = [[c.strip() for c in line.strip().strip("|").split("|")] for line in lines_of(root / ".team/scoreboard.md")
-             if line.startswith("|")][2:]
-    table = [row for row in table if len(row) >= 6]
-    return (len(table), sum(not re.match(r"(0|none|no)\b", row[4], re.I) for row in table),
-            sum(not re.search(r"\d|low|normal|high", row[5], re.I) for row in table))
-
-
 def report(root, days, page):
     commits, merges, branches, left, busy = history(root, days)
     yield "OK", f"{commits} saved steps and {merges} merges in {days} days. {branches} branches on GitHub, {left} not joined yet"
@@ -76,20 +67,17 @@ def report(root, days, page):
         yield "LOOK", "Couldn't read the board"
     else:
         doing = rows(page, "Doing now")
-        waiting = [row for row in doing if WAITS.search(" ".join(row[1:3]))]
-        yield "OK", f"{len(doing)} rows under Doing now, {len(rows(page, 'Done'))} under Done"
+        parked = rows(page, board.WAITING)
+        waiting = parked + [row for row in doing if WAITS.search(" ".join(row[1:3]))]
+        yield "OK", f"{len(doing)} rows under Doing now, {len(parked)} waiting for a test, {len(rows(page, 'Done'))} under Done"
         if len(waiting) > BATCH:
-            yield "LOOK", (f"About {len(waiting)} of them look built but not fully checked. A check is due after {BATCH}: "
+            yield "LOOK", (f"About {len(waiting)} jobs look built but not fully checked. A check is due after {BATCH}: "
                            "faults get harder to trace the longer it waits")
     untried = sum(bool(UNTRIED.search(line)) for line in lines_of(root / "docs/known-issues.md"))
     if untried:
         yield "LOOK" if untried > 10 else "OK", f"{untried} lines in docs/known-issues.md say something was never tried"
     for path, number in busy:
         yield "LOOK", f"{number} branches changed {path}. Give it to one job at a time, or split it"
-    jobs, back, unknown = scores(root)
-    yield "OK", f"Scoreboard: {jobs} jobs, {back} sent back at least once"
-    if unknown:
-        yield "LOOK", f"{unknown} of them have no usage number, so nobody can say what was cheap"
     yield from worklog.summary(root, days)
     snags = [line for line in lines_of(root / ".team/lessons.md") if line.startswith("| 20")]
     yield "OK", f"{len(snags)} snags written down in .team/lessons.md"
