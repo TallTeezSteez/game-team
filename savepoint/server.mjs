@@ -58,7 +58,8 @@ export function openStore(file,folder=''){
    const ids=[x.id],f=store.feed().projects;for(const p of store.projects())for(const j of [...(f[p.id]?.board?.jobs||[]),...(f[p.id]?.todo||[])])if(j.issue&&idOf(p,j.title)===x.id)ids.push(key(p.id,'issue',String(j.issue)));
    // Which project it belongs to, so what is hidden in one leaves the others as they are.
    const at=x.hidden&&ownerOf(store.projects(),f)(x.id);
-   for(const id of ids){set.delete(id);if(x.hidden)set.add(id)}store.saveSettings(kept({...s,where:{...s.where,...(at&&Object.fromEntries(ids.map(id=>[id,at])))}},set));return 200
+   const by={...s.by};if(x.hidden){for(const id of ids)set.add(id);if(ids[1])by[ids[0]]=ids.slice(1)}else show(set,by,ids);
+   store.saveSettings(kept({...s,by,where:{...s.where,...(at&&Object.fromEntries(ids.map(id=>[id,at])))}},set));return 200
   },
   words(x){
    if(!Array.isArray(x?.words)||x.words.length>200||!x.words.every(w=>text(w,80)))return 400;
@@ -116,7 +117,13 @@ export function openStore(file,folder=''){
  return store
 }
 // The settings with these hidden things, and for each the project it is in, as far as it's known.
-const kept=(s,hidden)=>{const list=[...hidden].slice(-2000);return {...s,hidden:list,where:Object.fromEntries(list.filter(id=>s.where?.[id]).map(id=>[id,s.where[id]]))}};
+const kept=(s,hidden)=>{const list=[...hidden].slice(-2000),only=m=>Object.fromEntries(list.filter(id=>m?.[id]).map(id=>[id,m[id]]));return {...s,hidden:list,where:only(s.where),by:only(s.by)}};
+// "by" says for a hidden name what it's hidden by: its issue, or the name it had before. Showing it again shows all the names of that issue,
+// and the names from before too, once nothing else is hidden by them. So nothing stays behind that keeps other work off the stream.
+function show(hidden,by,ids){
+ const out=[...ids,...[...hidden].filter(id=>by[id]?.some(x=>ids.includes(x)))];
+ for(const id of out){hidden.delete(id);for(const x of by[id]||[])if(hidden.has(x)&&![...hidden].some(o=>by[o]?.includes(x)))out.push(x)}
+}
 // Finds the project of something hidden: every ID is made from its project and a title or a number.
 const ownerOf=(projects,feed)=>{
  const all=new Map();
@@ -131,26 +138,26 @@ const ownerOf=(projects,feed)=>{
 // Something hidden stays hidden under a new title. With an issue it's known by that. Without one, whatever is new on that list stays hidden
 // too until the owner shows it: rather one too many than a secret on stream.
 export function carry(set,projects,was,now){
- const hidden=new Set(set.hidden),where={...set.where},issue=(p,n)=>key(p.id,'issue',String(n)),names=list=>new Set(list.map(x=>x.title));
+ const hidden=new Set(set.hidden),where={...set.where},by={...set.by},link=(id,...more)=>by[id]=[...new Set([...(by[id]||[]),...more.filter(x=>x!==id)])],issue=(p,n)=>key(p.id,'issue',String(n)),names=list=>new Set(list.map(x=>x.title));
  const first=ownerOf(projects,was.projects||{});for(const id of hidden)if(!where[id]&&first(id))where[id]=first(id);
  for(const p of projects){
   const before=new Set(hidden),a=was.projects?.[p.id],b=now.projects?.[p.id];let lost=false;
   for(const part of ['jobs','asks']){
    const old=a?.board?.[part]||[],fresh=b?.board?.[part]||[],left=names(fresh),there=names(old);
    const gone=old.filter(x=>!left.has(x.title)&&(hidden.has(idOf(p,x.title))||part==='jobs'&&x.issue&&hidden.has(issue(p,x.issue))));
-   for(const x of fresh)if(!there.has(x.title)&&gone.some(g=>!g.issue||g.issue===x.issue))hidden.add(idOf(p,x.title));
+   for(const x of fresh){const from=there.has(x.title)?[]:gone.filter(g=>!g.issue||g.issue===x.issue);if(from.length){hidden.add(idOf(p,x.title));link(idOf(p,x.title),...from.map(g=>idOf(p,g.title)))}}
    // A hidden job that has an issue by now is known by it from here on.
-   if(part==='jobs'){for(const x of fresh)if(x.issue&&hidden.has(idOf(p,x.title)))hidden.add(issue(p,x.issue));lost=gone.some(g=>!g.issue)}
+   if(part==='jobs'){for(const x of [...old,...fresh])if(x.issue&&hidden.has(idOf(p,x.title))){hidden.add(issue(p,x.issue));link(idOf(p,x.title),issue(p,x.issue))}lost=gone.some(g=>!g.issue)}
   }
   // An open issue of a project without a board: the same, by its number.
-  for(const x of [...(a?.todo||[]),...(b?.todo||[])])if(x.issue&&hidden.has(idOf(p,x.title)))hidden.add(issue(p,x.issue));
+  for(const x of [...(a?.todo||[]),...(b?.todo||[])])if(x.issue&&hidden.has(idOf(p,x.title))){hidden.add(issue(p,x.issue));link(idOf(p,x.title),issue(p,x.issue))}
   // The same for finished work. A hidden job that left the board without an issue may be any of what is new there, so all of that waits for the owner.
   const old=new Set((a?.history||[]).map(x=>x[0])),done=b?.history||[],fresh=done.filter(x=>!old.has(x[0]));
   if(lost&&a?.history&&!fresh.some(x=>hidden.has(idOf(p,x[0]))))for(const x of fresh)hidden.add(idOf(p,x[0]));
   for(const x of done)if(x[2]&&hidden.has(idOf(p,x[0])))hidden.add(issue(p,x[2]));
   for(const id of hidden)if(!before.has(id))where[id]=p.id;
  }
- return hidden.size>set.hidden.length||Object.keys(where).length>Object.keys(set.where||{}).length?kept({...set,where},hidden):set
+ return hidden.size>set.hidden.length||Object.keys(where).length>Object.keys(set.where||{}).length||JSON.stringify(by)!==JSON.stringify(set.by||{})?kept({...set,where,by},hidden):set
 }
 const idOf=(p,title)=>key(p.id,title);
 const questions=db=>{const f=db.feed();return db.projects().flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};

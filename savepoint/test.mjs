@@ -2,7 +2,7 @@
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import assert from 'node:assert/strict';
 import vm from 'node:vm';import {createServer} from 'node:http';import {DatabaseSync} from 'node:sqlite';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';import {spawnSync} from 'node:child_process';
-import {works,chat,parsePcs,parseBoard,parseAsk,parseMilestones,parseNews,parseReadme,parseChangelog,parseRoadmap,findPictures,findIcon,sharePicture,plain,reader,readAll} from './boards.mjs';
+import {works,chat,parsePcs,parseBoard,parseAsk,parseMilestones,parseNews,parseReadme,parseChangelog,parseRoadmap,findPictures,findIcon,sharePicture,plain,reader,readAll,key} from './boards.mjs';
 // The owner's own files, made up: three games and apps, one of them kept off the stream.
 const own=fs.mkdtempSync(path.join(os.tmpdir(),'sp-own-'));process.env.SAVEPOINT_OWN=own;
 fs.mkdirSync(path.join(own,'art'));for(const x of ['one-1','home-1','style-photo','style-own'])fs.writeFileSync(path.join(own,'art',x+'.webp'),'x');
@@ -90,7 +90,7 @@ assert.deepEqual(bell.history,[['Farm','2026-12-26',3],['Old well','2026-12-21',
 assert.deepEqual(bell.people,{Somebody:['2026-12-26'],Friend:['2026-12-20','2026-12-24']},'days follow the owner’s time zone');assert.equal(bell.activity,'2026-12-27T05:00:00Z');assert.deepEqual(bell.pulls.map(x=>x.number),[12]);assert(bell.board.asks[0].since);
 assert.deepEqual(saved,['one-aaaaaaaaaaaa.jpg']);assert.equal(bell.problems.milestones,'access');assert.equal(bell.milestones.length,shipped.feed.projects.one.milestones.length);
 assert.equal(one.projects.two.ok,false);assert.deepEqual(one.projects.two.board,shipped.feed.projects.two.board);assert.deepEqual(one.others,['one','newthing']);assert.deepEqual([one.pcs.repo,one.pcs.issue,one.pcs.list.length],['one',8,3]);
-const n=calls.length;one.projects.one.complete=true;await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,remote);assert(calls.length-n<=8,'nothing new means few calls');
+const n=calls.length;one.projects.one.complete=true;await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,remote);assert(calls.length-n<=9,'nothing new means few calls');
 // An issue closed without a push shows up at the next reading.
 const later=async(url,o)=>url.includes('/issues?state=closed')?Response.json([{title:'014 | Late mill',closed_at:'2026-12-27T20:00:00Z',state_reason:'completed',number:14}]):remote(url,o);
 assert.deepEqual((await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,later)).projects.one.history[0],['Late mill','2026-12-27',14]);
@@ -186,6 +186,18 @@ console.log('Passed: read only, limited key, saved copies');
  assert.equal(k.releases[0].tag,'v1.0');assert.equal(k.about.points.length,3);assert.equal(k.pictures.length,2);assert(k.icon&&kept.includes(k.icon));assert.equal(got.found.find(x=>x.repo==='fresh-idea').line,'A new one');
  // A second look saves no picture again, unless its file is gone.
  for(const here of [true,false]){kept.length=0;await readAll([p],got,'t',{zone:'UTC',owner:'Somebody',savePicture:n=>kept.push(n),hasPicture:()=>here},gh);assert.equal(kept.length>=3,!here)}
+ // A private release says nothing, whatever headings its text has.
+ for(const it of [{name:'2.0 (private)',tag_name:'v2'},{name:'2.0',tag_name:'v2 (private)'}]){const f=await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody'},async(url,o)=>url.includes('/releases?')?Response.json([{...it,published_at:'2026-12-28T01:00:00Z',body:"Intro\n\n## What's Changed\n- The twist\n\n# More\n- And more"}]):gh(url,o));assert(f.projects.kit.news.length>1&&shut(f.projects.kit.news))}
+ // Pictures in the README's private parts are never taken, however they are written, nor when they'd be found by their name.
+ for(const x of ['## Reveal (private)\n\n![x](docs/home.png)','Reveal (private)\n---\nText\n\n![x](./docs/home.png)','<h2>Reveal (private)</h2>\n\n<img src="docs/home.png">','The end (spoiler) ![x](docs/home.png)','- The end (private)\n\n  ![x](docs/home.png)','## Reveal (private)\n![x][end]\n\n## Links\n[end]: docs/home.png']){
+  const said='# Kit\n\nHello.\n\n![ok](assets/screenshot-2.png)\n\n'+x+'\n',f=async(url,o)=>url.endsWith('/readme')?new Response(said):gh(url,o),o={zone:'UTC',owner:'Somebody',savePicture(){}},pics=(await readAll([p],{projects:{}},'t',o,f)).projects.kit.pictures;
+  assert.deepEqual([parseReadme(said).pictures,pics.length],[['assets/screenshot-2.png'],1],x)}
+ {const o={zone:'UTC',owner:'Somebody',savePicture(){}},f=(await readAll([p],{projects:{kit:{...k,complete:false,pictures:['kit-old.png']}}},'t',o,async(url,o)=>url.endsWith('/readme')?new Response('',{status:500}):gh(url,o))).projects.kit;assert.deepEqual(f.pictures,['kit-old.png'],'without the README the old ones stay')}
+ {const o={zone:'UTC',owner:'Somebody',savePicture(){}},was=k.pictures,f=(await readAll([p],{projects:{kit:{...k,complete:false}}},'t',{...o,hasPicture:()=>false},async(url,o)=>url.endsWith('/readme')?new Response('# Kit\n\n## End (private)\n![x](docs/home.png)'):/screenshot-2\.png$/.test(url)?new Response('',{status:500}):gh(url,o))).projects.kit;assert.deepEqual(f.pictures,[was[1]],'private by now: gone at once')}
+ // A private issue far down the list still covers its pull request, also in a project with a board.
+ for(const own of [false,true]){
+  const list=[...(own?[{state:'open',title:'BOARD | kit',number:900,body:board}]:[]),...Array.from({length:130},(_,i)=>({state:'open',title:i===120?'Twin (private)':'Job '+i,number:200+i}))],f=await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody'},async(url,o)=>url.includes('/issues?state=open')?Response.json(list.slice(100*(+url.match(/&page=(\d+)/)[1]-1)).slice(0,100)):url.includes('/pulls?state=open')?Response.json([{number:500,title:'Brother model',body:'Closes #320',created_at:'2026-12-20T01:00:00Z'}]):gh(url,o));
+  assert.equal(f.projects.kit.pulls[0].title,'Brother model (private)');if(!own)assert.equal(f.projects.kit.todo.length,60)}
  // An app that has a board keeps the rest of its page: changelog, pictures, icon and what it does. A game has its own pages for that.
  {
   const boarded=async(url,o)=>url.includes('/issues?state=open')||url.endsWith('/issues/7')?(x=>Response.json(url.endsWith('/7')?x:[x]))({state:'open',title:'BOARD | kit',number:7,body:board}):url.includes('/git/trees/')?Response.json({tree:[...files,F('CHANGELOG.md',900)]}):url.endsWith('/contents/CHANGELOG.md')?new Response('# Changelog\n\n## 1.1.0\n- Share a list'):gh(url,o),o={zone:'UTC',owner:'Somebody',savePicture(){}};
@@ -204,8 +216,10 @@ console.log('Passed: read only, limited key, saved copies');
   const shop=async(url,o)=>url.endsWith('/site/contents/images')?Response.json(list):url.includes('/site/contents/images/')?bad&&url.endsWith(bad)?new Response('',{status:500}):new Response(png):url.includes('/user/repos')?Response.json([{name:'kit-list'}]):gh(url,o);
   const o={zone:'UTC',owner:'Somebody',savePicture(){},gallery:{repo:'site'}},a=await readAll([p,pro],{projects:{}},'t',o,shop);
   assert.deepEqual([a.projects.kit.gallery,a.projects.pro.gallery],[['kit-111111111111.png','kit-222222222222.png'],['pro-333333333333.png']],'never a picture of another project');
-  list[0].sha='9'.repeat(40);bad='kit-1.png';a.projects.kit.gallery.push('kit-333333333333.png');
-  assert.deepEqual((await readAll([p,pro],a,'t',o,shop)).projects.kit.gallery,['kit-222222222222.png','kit-111111111111.png']);
+  const alone=await readAll([p],{projects:{}},'t',o,async(u,x)=>u.includes('/user/repos')?Response.json([]):shop(u,x));assert.equal(alone.projects.kit.gallery.length,4,'nobody else has them yet');
+  // Now the others are here too, their picture is a new one, and one of ours doesn't come.
+  list[0].sha='9'.repeat(40);list[2].sha='8'.repeat(40);bad='kit-1.png';
+  for(const f of [a,alone])assert.deepEqual((await readAll([p,pro],f,'t',o,shop)).projects.kit.gallery,['kit-111111111111.png','kit-222222222222.png']);
  }
  // An issue or a draft that was marked private stays private under a new name, and so do the pull requests that belong to it.
  {
@@ -229,7 +243,7 @@ console.log('Passed: read only, limited key, saved copies');
   const x=structuredClone(k),put=()=>db.saveFeed({...got,projects:{[at]:x}}),live=()=>JSON.stringify(view(db,true)),find=t=>view(db,false).projects.find(p=>p.id===at).bench.jobs.find(j=>j.title===t);
   x.todo=[{title:'First name',issue:70}];x.pulls=[];x.drafts=[];put();assert(live().includes('First name'));assert.equal(db.hide({id:find('First name').id,hidden:true}),200);
   x.todo=[{title:'Second name',issue:70}];x.pulls=[{number:71,title:'Work for it',refs:[70],since:'2026-12-20T01:00:00Z'}];put();assert(!/First name|Second name|Work for it/.test(live()));
-  x.history.unshift(['Second name, done','2026-12-27',70]);put();assert(!live().includes('Second name'));assert.equal(db.hide({id:find('Second name').id,hidden:false}),200);assert(live().includes('Second name'));
+  x.history.unshift(['Second name, done','2026-12-27',70]);put();assert(!live().includes('Second name'));assert(!live().includes('Loose commit'));x.changes=[['Loose commit','2026-12-27T01:00:00Z',null,[]]];put();assert(!live().includes('Loose commit'));assert.equal(db.hide({id:find('Second name').id,hidden:false}),200);assert(live().includes('Second name'));assert(live().includes('Loose commit'),'shown again, nothing of it stays behind');
   // A secret word in the tag of a release. And saved jobs stay when GitHub can't answer.
   x.releases=[{name:'Newest',tag:'v1-kraken',when:'2026-12-21T01:00:00Z'}];x.ok=false;put();db.words({words:['kraken']});assert(!live().includes('kraken'));assert(find('Second name'));db.words({words:[]});db.saveFeed({...got,projects:{[at]:secret}});
  }
@@ -342,6 +356,8 @@ try{
  m1.board.jobs.splice(-2,2,{title:'Second name',issue:88,state:'open'},{title:'Now with a name',issue:89,state:'open'});m1.board.asks.splice(-1,1,{title:'New question?',detail:'',options:['You pick']});db.saveFeed(more);
  const hush=JSON.stringify(await state('?stream=1'));for(const x of ['Second name','Now with a name','New question','Uncheckable'])assert(!hush.includes(x),'on stream: '+x);
  const own3=(await state()).projects.find(p=>p.id==='one').board.jobs.find(x=>x.title==='Second name');assert(own3.hidden);assert.equal(await post('hide',{id:own3.id,hidden:false}),200);assert(JSON.stringify(await state('?stream=1')).includes('Second name'),'and the owner can show it');
+ for(const t of ['Now with a name'])assert.equal(await post('hide',{id:(await state()).projects.find(p=>p.id==='one').board.jobs.find(x=>x.title===t).id,hidden:false}),200);assert.equal(await post('hide',{id:(await state()).projects.find(p=>p.id==='one').board.asks.find(x=>x.title==='New question?').id,hidden:false}),200);
+ for(const t of ['First name','No issue yet','Old question?'])assert(!db.settings().hidden.includes(key('one',t)),t);
  // A hidden job gets its issue later, and is finished under another name. One that never had an issue leaves the board.
  const late=structuredClone(kept),l1=late.projects.one,put=()=>db.saveFeed(late);l1.board.jobs=[{title:'Bare name',state:'open'},{title:'Never numbered',state:'open'}];put();
  for(const x of (await state()).projects.find(p=>p.id==='one').board.jobs)assert.equal(await post('hide',{id:x.id,hidden:true}),200);

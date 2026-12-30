@@ -105,8 +105,8 @@ const NEEDS=a=>{const has=x=>(a.pc||[]).includes(x),win=has("Windows"),ue=a.engi
 const WAYS=[["Normal",{}],["Teach me as we go",{Answers:"teach me","Decide for me":"small things","Jobs at once":"1"}],["Leave me alone and build",{Answers:"short","Decide for me":"most things","Jobs at once":"3","Clean up by itself":"yes"}],["Ask me everything",{"Decide for me":"ask me everything","Look across games":"ask me","Jobs at once":"1"}]];
 const KEEP="team-settings",served=location.protocol!=="file:"&&!/\.html$/.test(location.pathname);
 // Your taps stay in this browser, so closing the page loses nothing.
-const kept=(()=>{try{return JSON.parse(localStorage.getItem(KEEP))||{}}catch{return {}}})();
-kept.games??={"":kept.change||{}};delete kept.change;// for each game its own taps, and "" for no game
+const load=()=>{let k;try{k=JSON.parse(localStorage.getItem(KEEP))}catch{}k=k||{};k.games??={"":k.change||{}};delete k.change;return k};// for each game its own taps, and "" for no game
+let kept=load();
 let mode=location.hash==="#change"?"change":"new",games=[],game=served&&kept.game||"",typedName=kept.name||"",picked=draft();
 function draft(){return {...(mode==="new"?kept.new:kept.games[game])}}
 const team=TEAM.flatMap(g=>g[2]),find=k=>team.find(q=>q[0]===k),more=q=>q[4]||{};
@@ -122,7 +122,8 @@ const words=v=>Array.isArray(v)?v.join(", "):v,other=q=>{const v=value(q),l=[v].
 function set(q,v){
  const base=mode==="change"?now()[q[0]]:undefined;
  if(v===undefined||v===""||Array.isArray(v)&&!v.length||v===base)delete picked[q[0]];else picked[q[0]]=v;save()}
-function save(){try{if(mode==="new")kept.new=picked;else if(Object.keys(picked).length)kept.games[game]=picked;else delete kept.games[game];Object.assign(kept,{game,name:typedName,label:gameName()});localStorage.setItem(KEEP,JSON.stringify(kept))}catch{}}
+// Another tab may have written meanwhile, so only this tab's own part changes.
+function save(){try{kept=load();if(mode==="new")kept.new=picked;else if(Object.keys(picked).length)kept.games[game]=picked;else delete kept.games[game];Object.assign(kept,{game,name:typedName,label:gameName()});localStorage.setItem(KEEP,JSON.stringify(kept))}catch{}}
 function tap(q,v){
  const m=more(q),old=value(q);
  if(!m.many)return set(q,old===v&&(mode==="change"||isGame(q))?undefined:v);
@@ -179,11 +180,14 @@ function draw(focus){
 for(const one of document.querySelectorAll("#which button"))one.onclick=()=>{mode=one.dataset.mode;picked=draft();draw()};
 document.getElementById("undo").onclick=()=>{picked={};if(mode==="change"&&!game)typedName="";save();draw();scrollTo(0,0)};
 document.getElementById("copy").onclick=async()=>{const text=message(),said=document.getElementById("said"),box=document.getElementById("text");let ok=false;try{await navigator.clipboard.writeText(text);ok=true}catch{box.focus();box.select();ok=document.execCommand("copy")}said.textContent=ok?"Copied. Now paste it to your AI.":"Mark the text above and copy it by hand."};
+// Two tabs open: what is tapped in one shows in the other.
+addEventListener("storage",e=>{if(e.key!==KEEP)return;kept=load();picked=draft();if(document.activeElement?.matches("input,textarea"))write();else draw()});
 // Opened from Save Point, it knows your games and how each one is set.
 if(served)fetch("/api/state").then(r=>r.ok?r.json():null).then(s=>{games=(s?.projects||[]).filter(p=>p.setup).map(p=>({id:p.id,name:p.name,...p.setup}));
  if(game&&!at()){game="";if(mode==="change")picked=draft()}
  // What a game has by now is no change any more.
- for(const g of games)for(const[k,v]of Object.entries(kept.games[g.id]||{}))if(words(v)===g.team?.[k])delete kept.games[g.id][k];
+ kept=load();for(const g of games)for(const[k,v]of Object.entries(kept.games[g.id]||{}))if(words(v)===g.team?.[k])delete kept.games[g.id][k];
+ try{localStorage.setItem(KEEP,JSON.stringify(kept))}catch{}
  if(mode==="change")picked=draft();save();if(games.length&&mode==="change")draw()}).catch(()=>{});
 draw();
 </script></body></html>

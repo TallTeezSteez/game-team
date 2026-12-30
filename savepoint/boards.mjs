@@ -110,13 +110,24 @@ function split(raw,version){
 // A mark in a heading counts for all that is under it, and one on a point for its other lines. Gives the text with a mark on each of those points.
 function underMarks(raw){
  const open=[];let start=true,code=false;
- return carryMarks(even(raw.replaceAll('\r','')).split('\n').map(line=>{
+ return carryMarks(even(raw.replaceAll('\r','')).split('\n').map((line,i,all)=>{
   if(/^\s*```/.test(line))code=!code;
-  const head=!code&&line.match(/^(#{1,6}) /);if(head){while(open.length&&open.at(-1)[0]>=head[1].length)open.pop();open.push([head[1].length,MARK.test(line)]);start=true;return line}
+  const under=!code&&line.trim()&&!/^\s*([-*+>|#]|\d+[.)] )/.test(line)&&(all[i+1]||'').match(/^ {0,3}(=+|-{2,})\s*$/),head=!code&&(line.match(/^ {0,3}(#{1,6})\s/)||line.match(/^\s*<h([1-6])[\s>]/i)),deep=head?+head[1]||head[1].length:under?under[1][0]==='='?1:2:0;
+  if(deep){while(open.length&&open.at(-1)[0]>=deep)open.pop();open.push([deep,MARK.test(line)]);start=true;return line}
   if(!line.trim()){start=true;return line}
   const first=start||/^\s*([-*+]|\d+[.)]) /.test(line);start=false;
   return !code&&first&&open.some(x=>x[1])&&!MARK.test(line)?line+' (private)':line
  }).join('\n')).raw
+}
+// The pictures in a README's private parts: under a heading, in a paragraph or beside a point with the mark. Gives how they're written there.
+function quietPictures(body){
+ const refs=Object.fromEntries([...body.matchAll(/^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)/gm)].map(m=>[m[1].toLowerCase(),m[2]])),parts=[];let gap=true;
+ for(const line of body.split('\n')){
+  if(!line.trim()){gap=true;continue}
+  // What is set in under something, also after an empty line, belongs to it.
+  if(!parts.length||gap&&!/^\s/.test(line)||/^\s*([-*+]|\d+[.)]) |^ {0,3}#{1,6}\s|^\s*\|/.test(line))parts.push(line);else parts[parts.length-1]+='\n'+line;gap=false
+ }
+ return parts.filter(x=>MARK.test(x)).flatMap(x=>[...[...x.matchAll(/[^\s()<>"'[\]]+\.(?:png|jpe?g|webp|gif|svg|ico)\b/gi)].map(m=>m[0]),...[...x.matchAll(/!\[([^\]]*)\](?:\[([^\]]*)\])?(?!\()/g)].map(m=>refs[(m[2]||m[1]).toLowerCase()]).filter(Boolean)]).map(x=>{try{x=decodeURIComponent(x)}catch{}return x.replace(/^(\.{0,2}\/)+/,'').replace(/[?#].*$/,'')})
 }
 // Bullets with the lines that belong to them, outside code.
 const bullets=raw=>{const out=[];let on=false;for(const l of raw.replaceAll('\r','').replace(/```[\s\S]*?(```|$)/g,'').split('\n')){const m=l.match(/^[-*+] (?!\[[ x]\])(.+)/);if(m){out.push(m[1]);on=true}else if(on&&/^ {2,}\S/.test(l)&&!/^\s+[-*+] /.test(l))out[out.length-1]+=' '+l.trim();else on=false}return out};
@@ -127,7 +138,7 @@ export function parseReadme(raw){
  const intro=body.split(/\n\s*\n/).map(x=>x.trim()).find(x=>x&&!/^(#|[-*+] |\||<|!\[|\[!\[|>|\d+\. )/.test(x))||'',how=/\b(download|install|npm|run |build|clone|open source|licen[cs]e|open|double-click)\b/i;
  const lists=parts.map(x=>bullets(x).filter(b=>!/^.{0,50}(\w\.(m?js|ts|py|css|html|cs|rs|json|md)\b|\w\/`)/.test(b))).filter(l=>l.length>2),points=(lists.find(l=>l.filter(x=>how.test(x.slice(0,40))).length<l.length/3)||[]).filter(x=>!/^\*{0,2}(download|install)/i.test(x)).slice(0,8).map(x=>point(x)).filter(x=>x[0]);
  const pictures=[...body.matchAll(/!\[[^\]]*\]\(<?([^)\s>]+)/g),...body.matchAll(/<img[^>]+src="([^"]+)"/gi)].map(m=>{try{return decodeURIComponent(m[1]).replace(/^\.?\//,'')}catch{return ''}}).filter(x=>x&&!/^[a-z]+:/i.test(x));
- return {intro:cut(plain(intro.replace(/\n/g,' ')),400),points,pictures}
+ const quiet=quietPictures(body);return {intro:cut(plain(intro.replace(/\n/g,' ')),400),points,pictures:pictures.filter(x=>!quiet.includes(x)),...(quiet.length&&{quiet})}
 }
 const SMALL=/download|windows may show|run anyway|unzip|protected your pc|^full changelog/i;
 export function parseChangelog(raw){
@@ -235,14 +246,16 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  const lean=teamed&&p.kind==='Games';now.lean=lean;
  const from=day(Date.now()-40*864e5,zone),people=Object.fromEntries(Object.entries(old.people||{}).map(([k,v])=>[k,new Set(v)])),add=(who,t)=>(people[who]??=new Set()).add(day(t,zone));
  const part=async(name,fn)=>{try{now[name]=await fn()}catch(e){if(e.message==='missing'){delete now[name]}else now.problems[name]=e.message}};
- const jobs=[];
+ const jobs=[],hushed=[];
  // Every project may have a board. One that had it and lost it says so, one that never had it shows what GitHub knows instead: its open issues.
  jobs.push(part('board',async()=>{
   const isBoard=x=>x&&!x.pull_request&&x.state==='open'&&x.title?.startsWith('BOARD |'),open=[];let issue;
   if(Number.isSafeInteger(old.board?.issue))try{const x=await get(`${base}/issues/${old.board.issue}`);if(isBoard(x))issue=x}catch(e){if(e.message!=='missing')throw e}
-  for(let page=1;!issue&&page<=10;page++){const x=await get(`${base}/issues?state=open&per_page=100&page=${page}`);issue=x.find(isBoard);open.push(...x);if(x.length<100)break}
+  for(let page=1;page<=10;page++){const x=await get(`${base}/issues?state=open&per_page=100&page=${page}`);issue??=x.find(isBoard);open.push(...x);if(x.length<100)break}
+  // Every open issue with the owner's mark counts, also one that never gets on the page.
+  hushed.push(...open.filter(x=>MARK.test(even(x.title))).map(x=>x.number));
   delete now.todo;
-  if(!issue){if(old.board)throw Error('board');now.todo=open.filter(x=>!x.pull_request&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).slice(0,60).map(x=>({title:changeName(x.title),issue:x.number,busy:!!x.assignees?.length||(x.labels||[]).some(l=>/progress|doing|building/i.test(l.name||l))}));throw Error('missing')}
+  if(!issue){if(old.board)throw Error('board');now.todo=open.filter(x=>!x.pull_request&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>({title:changeName(x.title),issue:x.number,busy:!!x.assignees?.length||(x.labels||[]).some(l=>/progress|doing|building/i.test(l.name||l))}));throw Error('missing')}
   return {...parseBoard(issue.body||''),issue:issue.number,updated:issue.updated_at}
  }));
  // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows. Closing one saves nothing to Git, so look every
@@ -264,7 +277,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  }));
  // GitHub's own milestones and releases change without a push, so they are looked at every time. Asking again costs nothing while they're the same.
  let shipped;const releases=()=>shipped??=get(`${base}/releases?per_page=5`),planned=async()=>(await get(`${base}/milestones?state=all&sort=due_on&direction=asc&per_page=20`).catch(e=>{if(e.message==='missing')return [];throw e})).sort((a,b)=>a.number-b.number).map(x=>({title:plain(x.title),can:plain(x.description||''),done:x.state==='closed'}));
- const fromReleases=async()=>(await releases()).filter(x=>!x.draft).slice(0,3).flatMap(x=>parseChangelog(`## ${x.tag_name}${MARK.test(even(x.name))?' (private)':''}\n${(x.body||'').replace(/^\*\*what['’]s new:?\*\*:?\s*/gim,'- ')}`)).slice(0,6);
+ const fromReleases=async()=>(await releases()).filter(x=>!x.draft).slice(0,3).flatMap(x=>{const on=MARK.test(even(x.name))||MARK.test(even(x.tag_name));return parseChangelog(`## ${x.tag_name}\n${(x.body||'').replace(/^\*\*what['’]s new:?\*\*:?\s*/gim,'- ')}`).map(([t,...more])=>[withMark(t,on),...more])}).slice(0,6);
  jobs.push(part('releases',async()=>(await releases()).filter(x=>!x.draft&&x.published_at).map(x=>({name:plain(x.name||x.tag_name),tag:plain(x.tag_name),when:x.published_at}))));
  // The rest only changes when something is saved to GitHub.
  if(old.saved!==repo.pushed_at||!old.complete||old.made!==MADE||old.team!==teamed||old.lean!==lean||[...(old.pictures||[]),old.icon].some(x=>x&&!hasPicture(x))){
@@ -320,7 +333,11 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
    jobs.push(part('pictures',async()=>{
     // The project's own showcase, else what looks like a screenshot, else what its website shows.
     let list=(await maybe(get(`${base}/contents/docs/showcase`))||[]).filter(x=>x.type==='file'&&/^\d\.(jpe?g|png|webp)$/.test(x.name)&&x.size<MAX).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,6).map(x=>({...x,path:'docs/showcase/'+x.name}));
-    if(!list.length&&!lean)list=findPictures(await files(),(await readme.catch(()=>{}))?.pictures);
+    // Without the README nobody knows which ones are private, so then the pictures from before stay.
+    const said=await readme,secret=f=>said?.quiet?.some(q=>q===f.path||q.endsWith('/'+f.path)),calm=l=>l.filter(f=>!secret(f));list=calm(list);
+    // One that is private by now goes at once, also when another one doesn't come.
+    if(said?.quiet){const gone=(await files()).filter(secret);now.pictures=(old.pictures||[]).filter(x=>!gone.some(f=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)))}
+    if(!list.length&&!lean)list=findPictures(calm(await files()),said?.pictures);
     const out=[];for(const f of list){const x=await keep(f,old.pictures);if(x)out.push(x)}
     if(!out.length&&now.home){const data=await sharePicture(now.home,request);if(data){const name=`${p.id}-${createHash('sha256').update(data).digest('hex').slice(0,12)}.${kindOf(data)}`;savePicture(name,data);out.push(name)}else out.push(...(old.pictures||[]).slice(0,1))}
     return out
@@ -338,7 +355,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  // "Dec 20" on a board means the last one there was.
  const iso=d=>{if(!/^[A-Z][a-z]{2,8} \d{1,2}$/.test(d))return d;const at=y=>{const t=new Date(`${d} ${y} 12:00 UTC`);return isNaN(t)?d:t.toISOString().slice(0,10)},x=at(+today.slice(0,4));return x>today&&x!==d?at(today.slice(0,4)-1):x};
  // What was marked private once stays private: when its issue is closed, whatever that one is called, and in the pull requests that belong to it.
- now.quiet=[...new Set([...(old.quiet||[]),...[old.board,now.board].flatMap(b=>[...(b?.quiet||[]),...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.issue),...(b?.done||[]).filter(x=>MARK.test(x[0])).map(x=>x[2])]),...[...(now.closed||[]),...(old.history||[]),...(now.changes||[]),...[old,now].flatMap(d=>[...(d.pulls||[]),...(d.drafts||[]),...(d.todo||[])]).map(x=>[x.title,'',x.number||x.issue])].filter(x=>MARK.test(x[0])).map(x=>x[2])].filter(Boolean))].slice(-2000);
+ now.quiet=[...new Set([...(old.quiet||[]),...hushed,...[old.board,now.board].flatMap(b=>[...(b?.quiet||[]),...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.issue),...(b?.done||[]).filter(x=>MARK.test(x[0])).map(x=>x[2])]),...[...(now.closed||[]),...(old.history||[]),...(now.changes||[]),...[old,now].flatMap(d=>[...(d.pulls||[]),...(d.drafts||[]),...(d.todo||[])]).map(x=>[x.title,'',x.number||x.issue])].filter(x=>MARK.test(x[0])).map(x=>x[2])].filter(Boolean))].slice(-2000);
  // Without a number it's known by its name, with or without the mark.
  const bare=t=>word(String(t).replace(MARK,'')),names=new Set([...[old.board,now.board].flatMap(b=>[...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.title),...(b?.done||[]).map(x=>x[0]).filter(t=>MARK.test(t))]),...[...(now.closed||[]),...(old.history||[])].map(x=>x[0]).filter(t=>MARK.test(t))].map(bare).filter(Boolean));
  const quiet=new Set(now.quiet),mark=([t,d,n,r])=>[withMark(t,[n,...(r||[])].some(x=>quiet.has(x))||names.has(bare(t))),d,...(r?[n,r]:n?[n]:[])];
@@ -346,7 +363,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  const about=(t,all)=>withMark(t,all.some(n=>quiet.has(n))||names.has(bare(t)));
  if(now.pulls)now.pulls=now.pulls.map(x=>({...x,title:about(x.title,[x.number,...(x.refs||[])])}));
  if(now.drafts)now.drafts=now.drafts.map(x=>({...x,title:about(x.title,[x.number,...x.refs])}));
- if(now.todo)now.todo=now.todo.map(x=>({...x,title:about(x.title,[x.issue])}));
+ if(now.todo)now.todo=now.todo.map(x=>({...x,title:about(x.title,[x.issue])})).slice(0,60);
  if(now.changes)now.changes=now.changes.map(([t,d,n,r])=>[about(t,[n,...(r||[])]),d,n,r||[]]);
  // How long a question waits: the day this page first saw it.
  const was=new Map((old.board?.asks||[]).map(a=>[a.title,a.since]));now.board?.asks.forEach(a=>{a.since??=was.get(a.title)||new Date().toISOString()});
@@ -369,14 +386,13 @@ async function readGallery(gallery,projects,others,out,feed,get,{owner,savePictu
  const startOf=p=>(p.look||p.repo||'').split('/').at(-1).toLowerCase(),starts=[...new Set([...projects.map(startOf),...others.map(x=>x.toLowerCase())])].filter(Boolean).sort((a,b)=>b.length-a.length);
  const whose=f=>starts.find(s=>f.name.toLowerCase().startsWith(s+'-'));
  for(const p of projects){
-  let failed=false;const start=startOf(p),was=feed.projects?.[p.id]?.gallery||[],list=[];if(!start||!out[p.id])continue;
+  // Which file each picture came from: one that doesn't come now keeps the picture it had, and only that one.
+  const start=startOf(p),was=feed.projects?.[p.id]?.gallery||[],from=feed.projects?.[p.id]?.galleryFrom||{},list=[],now={},add=(x,f)=>{list.push(x);now[x]=f.name};if(!start||!out[p.id])continue;
   for(const f of files.filter(f=>whose(f)===start).sort((a,b)=>nice(b.name)-nice(a.name)||a.name.localeCompare(b.name)).slice(0,6)){
-   const old=was.find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)&&hasPicture(x));if(old){list.push(old);continue}
-   try{const data=await get(`${base}/${encodeURIComponent(f.name)}`,'file'),kind=kindOf(data);if(kind){const name=`${p.id}-${f.sha.slice(0,12)}.${kind}`;savePicture(name,data);list.push(name)}}catch{failed=true}
+   const old=was.find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)&&hasPicture(x));if(old){add(old,f);continue}
+   try{const data=await get(`${base}/${encodeURIComponent(f.name)}`,'file'),kind=kindOf(data);if(kind){const name=`${p.id}-${f.sha.slice(0,12)}.${kind}`;savePicture(name,data);add(name,f)}}catch{const x=was.find(x=>from[x]===f.name&&hasPicture(x)&&!list.includes(x));if(x)add(x,f)}
   }
-  // What didn't come keeps the pictures from before, but never one that is another project's.
-  if(failed)for(const x of was)if(!list.includes(x)&&hasPicture(x)&&!files.some(f=>whose(f)!==start&&x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)))list.push(x);
-  out[p.id].gallery=list.slice(0,6)
+  out[p.id].gallery=list;out[p.id].galleryFrom=now
  }
 }
 const known=new Map();

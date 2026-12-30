@@ -195,6 +195,7 @@ async function sends(f,to,body){
  if(r===200&&typed[k]){for(const [id,v] of Object.entries(was))if(typed[k][id]===v)delete typed[k][id];if(!Object.keys(typed[k]).length)delete typed[k]}
  return r
 }
+const saved=k=>typed[k]?['Saved, but not what you typed after that. Press Save again.',1]:['Saved.'];
 async function post(to,body){try{const r=await fetch('/api/'+to,{method:'POST',headers:{'Content-Type':'application/json','X-Savepoint':to},body:JSON.stringify(body)});return r.status}catch{return 0}}
 const saveAnswer=(id,answer,wait=0)=>{drafts[id]=answer;clearTimeout(sent.get(id));sent.set(id,setTimeout(async()=>{const s=await post('answer',{id,answer});
  if(s===200){S.answers[id]=answer;if(drafts[id]===answer)delete drafts[id]}else{online=s!==0&&online;$('#alert').innerHTML=`<p class="bar2">${s===409?'That question just changed on the board. Reload and answer the new one.':'Your answer isn’t saved yet. Keep this page open and try again.'}</p>`}},wait))};
@@ -227,7 +228,7 @@ document.addEventListener('click',async ev=>{
  else if(d.big){const x=$('#big');x.innerHTML=`<img src="${e(d.big)}" alt="Larger picture. Click to close.">`;x.showModal()}
  else if(d.air){if(await post('project',{id:d.air,stream:d.on==='1'})===200)poll(true)}
  else if(d.drop){if(!open['drop'+d.drop]){open['drop'+d.drop]=true;draw()}else if(await post('project',{id:d.drop,removed:true})===200){delete open['drop'+d.drop];delete typed['edit '+d.drop];poll(true)}}
- else if(b.id==='savewords'){const w=$('#words').value.split('\n').map(x=>x.trim()).filter(Boolean),r=await sends($('#words'),'words',{words:w});setup={w:r===200?['Saved.']:['Not saved. Keep each line under 80 letters.',1]};poll(true)}
+ else if(b.id==='savewords'){const w=$('#words').value.split('\n').map(x=>x.trim()).filter(Boolean),r=await sends($('#words'),'words',{words:w});setup={w:r===200?saved('words'):['Not saved. Keep each line under 80 letters.',1]};poll(true)}
  else if(d.fill){const l=d.fill==='all'?S.projects.filter(p=>p.repo&&p.ok&&lacks(p).length):[by(d.fill)];if(await copy(b,fill(l),'Copied. Paste it to your AI')&&l.length===1&&l[0].lead)window.open(l[0].lead,'_blank','noopener,noreferrer')}
  else if(d.find){if(await post('project',{id:d.find,find:d.on==='1'})===200)poll(true)}
  else if(d.first||d.off){const f=b.closest('#edit');if(f&&await post('project',{id:f.dataset.id,...(d.first?{first:d.first}:{off:d.off})})===200)poll(true)}
@@ -237,7 +238,7 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target;
  if(f.id==='add'){const r=await sends(f,'project',{repo:$('#a-repo').value.trim(),name:$('#a-name').value,kind:$('#a-kind').value});setup={a:r===200?['Added. Its first reading takes up to two minutes.']:r===409?['That one is on the page already.',1]:['That didn’t work. Check the project’s name.',1]};poll(true)}
  if(f.id==='edit'){const links=$('#e-links').value.split('\n').filter(x=>x.trim()).map(x=>{const i=x.lastIndexOf('|');return {name:x.slice(0,Math.max(0,i)).trim(),url:x.slice(i+1).trim()}});
-  const r=await sends(f,'project',{id:f.dataset.id,name:$('#e-name').value,kind:$('#e-kind').value,line:$('#e-line').value,lead:$('#e-lead').value.trim(),links});setup={e:r===200?['Saved.']:['Not saved. The chat needs a T3 Code thread link. Each link needs a name, a | and an address that starts with https:// or drift://open.',1]};if(r===200)poll(true);else draw()}
+  const r=await sends(f,'project',{id:f.dataset.id,name:$('#e-name').value,kind:$('#e-kind').value,line:$('#e-line').value,lead:$('#e-lead').value.trim(),links});setup={e:r===200?saved(formOf(f)):['Not saved. The chat needs a T3 Code thread link. Each link needs a name, a | and an address that starts with https:// or drift://open.',1]};if(r===200)poll(true);else draw()}
  if(f.id==='connect'){const i=$('#token'),token=i.value.trim();i.value='';delete typed.connect;setup={k:['Checking the key…']};draw();const r=await post('connect',{token});setup={k:r===200?['Connected.']:r===422?['GitHub didn’t accept that key, or it can’t see your projects.',1]:r===400?['That isn’t a GitHub key. It starts with github_pat_.',1]:r===409?['It’s busy reading. Try again in a moment.',1]:['Couldn’t connect. Try again.',1]};poll(true)}
 });
 // Pictures become small ones here, before they go to the server: at most 1600 wide.
@@ -250,7 +251,14 @@ async function addPictures(files){
  }catch{bad++}
  setup={e:bad?[`${count(bad,'picture')} didn’t work. Use a PNG, JPG or WebP. A page holds twelve of your own.`,1]:['Added.']};poll(true)
 }
-function keep(x){const f=x.type!=='file'&&x.id&&x.closest(FORMS);if(f)(typed[formOf(f)]??={})[x.id]=x.value}
+function keep(x){
+ const f=x.type!=='file'&&x.id&&x.closest(FORMS);if(!f)return;const of=typed[formOf(f)]??={},k={edit:'e',add:'a',words:'w',connect:'k'}[f.id];
+ // "Saved" was about what was there before.
+ if(of[x.id]!==x.value&&setup[k]){delete setup[k];(f.id==='words'?f.parentElement:f).querySelector('.say')?.remove()}
+ of[x.id]=x.value
+}
+// Closing the window with something that isn't saved yet: the browser asks first.
+addEventListener('beforeunload',ev=>{if(Object.keys(typed).some(k=>k!=='connect'))ev.preventDefault()});
 document.addEventListener('change',ev=>{if(ev.target.id==='e-pic')addPictures(ev.target.files);else keep(ev.target)});
 document.addEventListener('paste',ev=>{const l=[...ev.clipboardData?.files||[]];if(l.length&&$('#edit')){ev.preventDefault();addPictures(l)}});
 addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();ask=ev;$('#get').hidden=false});addEventListener('appinstalled',()=>{ask=null;$('#get').hidden=true});
