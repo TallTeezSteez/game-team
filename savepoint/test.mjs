@@ -96,7 +96,7 @@ const later=async(url,o)=>url.includes('/issues?state=closed')?Response.json([{t
 assert.deepEqual((await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,later)).projects.one.history[0],['Late mill','2026-12-27',14]);
 // Closed issues beyond the first hundred, asked for since the last look, and one job that was marked private on the board.
 {
- const p=shipped.projects.find(p=>p.id==='one'),asked=[],base=structuredClone(one);base.projects.one.board.jobs.push({title:'The twist (private)',issue:900,state:'open',secret:true});base.projects.one.history.push(['Plain name','2026-12-20',900]);
+ const p=shipped.projects.find(p=>p.id==='one'),asked=[],base=structuredClone(one);delete base.projects.one.names;base.projects.one.board.jobs.push({title:'The twist (private)',issue:900,state:'open',secret:true});base.projects.one.history.push(['Plain name','2026-12-20',900]);
  const many=async(url,o)=>{if(!url.includes('/issues?state=closed'))return remote(url,o);asked.push(url);const page=+url.match(/&page=(\d+)/)[1];
   return Response.json(page>2?[]:Array.from({length:page===1?100:3},(_,i)=>({title:page===2&&i===1?'014 | Late mill':page===2&&i===2?'Plain name':'Pull '+i,closed_at:'2026-12-27T20:00:00Z',state_reason:'completed',number:page===2&&i===1?14:page===2&&i===2?900:1000+page*100+i,...(page===1||!i?{pull_request:{}}:{})})))};
  const got=(await readAll([p],base,'t',opts,many)).projects.one;
@@ -120,7 +120,7 @@ assert.deepEqual((await readAll([shipped.projects.find(p=>p.id==='one')],one,'t'
   if(url.includes('/pulls?state=closed'))return Response.json(pulls);if(url.includes('/commits?'))return Response.json(commits.map(message=>({parents:[1],commit:{message,committer:{date:'2026-12-26T01:00:00Z'}}})));
   return remote(url,o)};
  const got=(await readAll([p],fresh(),'t',opts,hush([],['Twin voice (#60)\n\nFixes #40','Barn door (#61)']))).projects.one,marked=(l,t)=>/\(private\)$|\(spoiler\)$/.test(l.find(x=>(x.title||x[0]).startsWith(t))?.title||l.find(x=>(x.title||x[0]).startsWith(t))?.[0]);
- for(const [list,secret,open] of [[got.history,['Twin story','Party scene'],['Fence']],[got.pulls,['Twin model'],['Lamp']],[got.changes,['Twin voice'],['Barn door']]]){for(const x of secret)assert(marked(list,x),x);for(const x of open)assert(!marked(list,x),x)}
+ for(const [list,secret,open] of [[got.history,['Twin story','Party scene'],['Fence']],[got.pulls,['Twin model','Lamp'],[]],[got.changes,['Twin voice'],['Barn door']]]){for(const x of secret)assert(marked(list,x),x);for(const x of open)assert(!marked(list,x),x)}
  assert.deepEqual(got.changes.map(x=>x[2]),[null,null],'a number in a commit is never taken for its pull request');
  // A finished row without a number, marked beside its name: also when the page already knew it without the mark, and in a commit of that name.
  const old=fresh();old.projects.one.history=[['Quiet end','2026-12-20']];
@@ -246,6 +246,50 @@ console.log('Passed: read only, limited key, saved copies');
   const d=await twice(p,read('Boats','',99),read('Twin model','Closes #110',5));assert.deepEqual([d.whole,d.pulls[0].title,d.safe.pulls[0].title],[false,'Twin model (private)','Boats (private)']);
   assert.equal((await readAll([p],{projects:{}},'t',o,read('Twin model','Closes #110',99))).projects.kit.pulls[0].title,'Twin model (private)');
   list.pop();const e=await twice(p,read('Boats','',99),read('Twin model','Closes #110',5));assert.deepEqual([e.whole,e.pulls[0].title,e.safe.pulls[0].title],[false,'Twin model','Boats'],'the owner sees it, viewers wait')
+ }
+ // Two projects that name each other's work, and what GitHub says about a project.
+ {
+  const q={id:'den',name:'Den',kind:'Apps',repo:'den'},pull=(number,title,body)=>({number,title,body,created_at:'2026-12-20T01:00:00Z'}),page=(jobs,done='')=>`## Goal\nGo\n\n## Waiting on you\nNone\n\n## Doing now\n| Job | State | Next step | B | Chat |\n|---|---|---|---|---|\n${jobs}\n\n## Next\n1. None\n\n## Done\n| When | What | Link |\n|---|---|---|\n${done}`;
+  // What each project has: its description, open issues, open pull requests, a board, a README, and which of its requests fail.
+  const world=all=>async(url,w)=>{
+   const name=url.match(/\/repos\/Somebody\/(kit|den)(?=\/|$)/)?.[1],x=all[name];if(!x)return gh(url,w);const at=url.split('/Somebody/'+name)[1];if((x.down||[]).some(t=>t?at.startsWith(t):!at))return new Response('',{status:500});
+   const main=x.board&&{state:'open',title:'BOARD | '+name,number:7,body:x.board};
+   if(!at)return Response.json({pushed_at:'2026-12-28T01:00:00Z',homepage:'',full_name:x.full,description:x.said??'Hello.',default_branch:'main'});if(at==='/issues/7')return main?Response.json(main):new Response('',{status:404});
+   if(at.startsWith('/issues?state=open')){const n=+at.match(/&page=(\d+)/)[1];return x.last&&n>x.last?new Response('',{status:500}):Response.json([...(main?[main]:[]),...(x.issues||[])].slice(100*n-100,100*n))}
+   if(at.startsWith('/pulls?state=open'))return Response.json(x.pulls||[]);if(at.startsWith('/releases?'))return Response.json(x.releases||[]);if(at==='/readme')return x.readme?new Response(x.readme):new Response('',{status:404});
+   return /[?]/.test(at)?Response.json([]):new Response('',{status:404})
+  };
+  const go=async(...steps)=>{let f={projects:{}};for(const x of steps)f=await readAll([p,q],f,'t',o,world(x));return f},is=t=>/\((private|spoiler)\)/.test(t);
+  // A pull request in one project that names private work of the other one, before and after that one gets its mark.
+  const twin=on=>({kit:{issues:[{state:'open',number:12,title:'Twin'+(on?' (private)':'')}]},den:{pulls:[pull(5,'Work','Part of Somebody/kit#12'),pull(6,'Boats','Closes #12')]}});
+  for(const f of [await go(twin(true)),await go(twin(false),twin(true)),await go(twin(true),twin(false))]){const [a,b]=f.projects.den.pulls;assert(is(a.title));assert(!is(b.title),'its own #12 is another one')}
+  assert(!is((await go(twin(false))).projects.den.pulls[0].title));
+  // A project with a new name on GitHub, that others name by either one.
+  for(const x of ['kit','kit-two'])assert(is((await go({kit:{full:'Somebody/Kit-Two',issues:[{state:'open',number:12,title:'Twin (private)'}]},den:{pulls:[pull(5,'Work','Part of Somebody/'+x+'#12')]}})).projects.den.pulls[0].title),x);
+  // Every way to write that a pull request belongs to something.
+  for(const x of ['Closes **#12**','Closes:\n- #12','Closes: #12','**Fixes** [#12](../issues/12)','Resolves\n\n* GH-12','Closes #7, #12','See #12'])
+   assert(is((await go({kit:{issues:[{state:'open',number:12,title:'Twin (private)'}],pulls:[pull(5,'Work',x)]},den:{}})).projects.kit.pulls[0].title),x);
+  // A mark on the board counts at once, also when the issues after the first hundred don't come, and at the reading after that.
+  const many=Array.from({length:150},(_,i)=>({state:'open',number:1000+i,title:'Filler '+i})),mark=(on,last)=>({kit:{board:page(`| The map #12${on?' (private)':''} | working | go on | | |`),issues:many,pulls:[pull(5,'Work','Closes #12')],last},den:{}}),part=await go(mark(false),mark(true,1));
+  assert.deepEqual([part.projects.kit.whole,is(part.projects.kit.pulls[0].title),is(part.projects.kit.safe.pulls[0].title),part.projects.kit.safe.board.jobs[0].secret],[false,true,true,true]);
+  assert(is((await go(mark(false),mark(true,1),mark(false))).projects.kit.pulls[0].title),'and it stays');
+  // The next step of a job names it too.
+  const step=(await go({kit:{board:page('| The map | working | show it in #12 | | |'),issues:[{state:'open',number:12,title:'Twin (private)'}]},den:{}})).projects.kit;assert(step.board.jobs[0].secret);
+  // A release that is private stays so where it's told under "What's new".
+  for(const x of [{name:'The twin (private)',tag_name:'v2'},{name:'2',tag_name:'v2-twin(private)'}]){const d=(await go({kit:{releases:[{...x,published_at:'2026-12-28T01:00:00Z',body:''}]},den:{}})).projects.kit;assert(d.news.every(n=>is(n[0])),'news');assert(d.releases.every(r=>is(r.name+r.tag)))}
+  // The first sentence of the README stands in for a description that is only an address, with the numbers it names.
+  const intro=(await go({kit:{said:'https://kit.example.com',readme:'# Kit\n\nFind the twin in #12. More here.\n',issues:[{state:'open',number:12,title:'Twin (private)'}]},den:{}})).projects.kit;assert(is(intro.about.line)&&is(intro.about.intro));
+  // The description changes without a push.
+  const line=(said,down)=>({kit:{said,down},den:{}});assert.equal((await go(line('A boat.'),line('A ship.'))).projects.kit.about.line,'A ship.');assert(is((await go(line('The twin.'),line('The twin. (private)'))).projects.kit.about.line));
+  assert(!/twin/i.test((await go(line('The twin.'),line('The twin. (private)',['/issues?state=closed']))).projects.kit.safe.about.line));
+  // First the project doesn't answer, then only its closed issues don't: viewers keep what they had.
+  const open=down=>({kit:{issues:[{state:'open',number:3,title:'Boats'}],down},den:{}}),kept=(await go(open(),open(['']),open(['/issues?state=closed']))).projects.kit;assert.deepEqual([kept.whole,kept.safe.todo.map(x=>x.title)],[false,['Boats']]);
+  // On the page: a project that comes by itself has no line of the owner's, and one that was saved so before loses it.
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-line-')),db=openStore(path.join(dir,'a.db'),dir),found=[{repo:'kit',line:'The twin.',saved:new Date().toISOString()}];
+  db.saveFeed({projects:{},found,owner:'Somebody'});db.auto({on:true});const mine=()=>db.projects().find(x=>x.repo==='kit'),id=mine().id;assert(!mine().line);
+  db.project({id,line:'The twin.',stream:true});db.addNew();assert(!mine().line);db.project({id,line:'My own words'});db.addNew();assert.equal(mine().line,'My own words');db.project({id,line:''});
+  const live=async(...x)=>{const f=await go(...x);db.saveFeed({...f,found,projects:{[id]:f.projects.kit}});return JSON.stringify(view(db,true))};assert((await live(line('The twin.'))).includes('The twin'));assert(!(await live(line('The twin.'),line('The twin. (private)'))).includes('The twin'));
+  db.close();fs.rmSync(dir,{recursive:true})
  }
  // An app that has a board keeps the rest of its page: changelog, pictures, icon and what it does. A game has its own pages for that.
  {

@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readAll,works,key,chat,kindOf,MARK,MADE,WORDS} from './boards.mjs';
+import {readAll,works,key,chat,kindOf,nameOf as repoOf,numbering,reach,MARK,MADE,WORDS} from './boards.mjs';
 import {locate,readPage,readPicture,frameArt} from './pages.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
@@ -107,10 +107,13 @@ export function openStore(file,folder=''){
   // Puts a new GitHub project on the page by itself: only when the owner wants that, only fresh ones, and never one they took off.
   auto(x){if(typeof x?.on!=='boolean')return 400;const s=store.settings();s.auto=x.on;store.saveSettings(s);if(x.on)store.addNew();return 200},
   addNew(){
-   const s=store.settings();if(!(s.auto??shipped.auto))return;
+   const s=store.settings(),same=x=>String(x||'').replace(MARK,'').replace(/\W+/g,' ').trim();
+   // What GitHub says about a project isn't the owner's own line. It was saved as that once: from now on it's read again every time.
+   let old=false;for(const f of store.feed().found||[])for(const p of store.projects())if(p.line&&p.repo===f.repo&&same(f.line)===same(p.line)&&s.projects?.[p.id]?.line){s.projects[p.id].line='';old=true}
+   if(old)store.saveSettings(s);if(!(s.auto??shipped.auto))return;
    const have=new Set([...(s.skip||[]),...(shipped.skip||[]).map(x=>x.toLowerCase()),...shipped.projects.map(p=>p.repo?.toLowerCase())]);
    for(const f of store.feed().found||[])if(!have.has(f.repo.toLowerCase())&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
-    store.project({name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo,line:f.line})
+    store.project({name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo})
   },
   close:()=>db.close()
  };
@@ -171,15 +174,18 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const found=ownerOf(db.projects(),feed.projects),any=new Map();let lost=false;
  for(const id of set.hidden){const at=set.where?.[id]||found(id);if(at)any.set(at,true);else lost=true}
  // A pull request goes with its own switch, and with the job it belongs to. A commit could be any of what is hidden there: it has no number.
- // So does a pull request that belongs to that one, and every line anywhere that names one of them.
- const tied=new Map(),gone=(p,n)=>{
-  if(!n)return false;if(off(p,'issue',n)||off(p,'pull',n))return true;
-  if(!tied.has(p.id)){
-   const all=new Set(),d=feed.projects[p.id]||{},list=[...(d.links||[]),...[...(d.pulls||[]),...(d.drafts||[])].map(x=>[x.number,x.refs]),...[...(d.changes||[]),...(d.history||[])].map(x=>[x[2],x[3]])].filter(x=>x[0]&&x[1]?.length);
-   for(let size=-1;hidden.size&&size<all.size;){size=all.size;for(const [n,r] of list)if(r.some(x=>all.has(x)||off(p,'issue',x)||off(p,'pull',x)))all.add(n)}
-   tied.set(p.id,all)
+ // So does a pull request that names that one, and every line anywhere that names one of them, also in another project: "somebody/kit#12".
+ const everyone=db.projects(),named=new Map(everyone.map(p=>[repoOf(p,owner),p])),full=numbering(feed,everyone,owner),home=x=>[named.get(x.slice(0,x.lastIndexOf('#'))),+x.split('#').at(-1)];
+ const byHand=x=>{const [p,n]=home(x);return !!p&&(off(p,'issue',n)||off(p,'pull',n))};
+ let all;const gone=(p,n)=>{
+  if(!n)return false;
+  if(!all){
+   const list=!hidden.size?[]:everyone.flatMap(p=>{const d=feed.projects[p.id]||{};return [...(d.links||[]),...[...(d.pulls||[]),...(d.drafts||[])].map(x=>[x.number,x.refs]),...[...(d.changes||[]),...(d.history||[])].map(x=>[x[2],x[3]])].filter(x=>x[0]).map(([n,...more])=>[full(p,n),...[0,1].map(i=>(more[i]||[]).map(x=>full(p,x)))])});
+   all=reach(list,list.flat(2).filter(byHand))
   }
-  return tied.get(p.id).has(n)
+  const x=full(p,n),[at]=home(x);if(all.has(x)||byHand(x))return true;
+  // Another project: when that one isn't on stream, or wasn't fully read, nothing about its work is said here.
+  if(!stream||!at||at.id===p.id)return false;const d=feed.projects[at.id];return at.stream===false||d?.ok===false||d?.whole===false
  };
  const mine=(p,n,all)=>[n,...(all||[])].some(x=>gone(p,x));
  // While GitHub answers only in part, viewers get the words of the last full reading.
