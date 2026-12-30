@@ -15,7 +15,7 @@ One page over all your games, apps and websites. It looks like a game's load scr
 ## On your PC, like any other program
 Needs [Node](https://nodejs.org) 22.13 or newer, nothing else. Works on Windows, Mac and Linux.
 
-1. Windows: double-click `Install Save Point`. Mac and Linux: `node savepoint/desktop.mjs --install`. It's on your desktop or among your programs now, opens in a window of its own, and starts with the computer without a window.
+1. Windows: double-click `Install Save Point`. Mac and Linux: `node savepoint/desktop.mjs --install`. It's on your desktop or among your programs now, opens in a window of your main browser, and starts with the computer without a window.
 2. Open Settings there and connect a GitHub key. The page lists the clicks. The key can only read, and stays in `savepoint/data`.
 3. Add your projects, or switch on "New GitHub projects".
 

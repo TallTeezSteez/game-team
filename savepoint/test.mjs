@@ -439,6 +439,16 @@ console.log('Passed: projects without a board, pictures, new projects by themsel
  const made=run('--install');assert.equal(made.status,0,made.stdout+made.stderr);assert.equal(found(),process.platform==='linux'?2:3);const gone=run('--remove');assert.equal(gone.status,0,gone.stderr);assert(found()<3-(process.platform==='linux'));
  // A Mac's program has our picture, and leaves nothing behind.
  process.env.SP_SYSTEM='darwin';try{const app=path.join(into,'Save Point.app');assert.equal(run('--install').status,0);const icon=fs.readFileSync(path.join(app,'Contents','Resources','icon.icns'));assert.equal(icon.toString('latin1',0,4),'icns');assert.equal(icon.readUInt32BE(4),icon.length);assert.equal(run('--remove').status,0);assert(!fs.existsSync(app))}finally{delete process.env.SP_SYSTEM}
+ // It opens in the browser you chose yourself. One that can't show a page in a window of its own gets a normal tab.
+ const opens=()=>{const r=run('--browser');assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)};assert(opens().flat().some(x=>x.endsWith('http://127.0.0.1:48172')));
+ if(process.platform!=='win32'){
+  const fake=(name,text)=>fs.writeFileSync(path.join(into,name),'#!/bin/sh\ncat <<\'X\'\n'+text+'\nX\n',{mode:0o755}),was=process.env.PATH,page='http://127.0.0.1:48172';process.env.PATH=into+path.delimiter+was;
+  try{
+   process.env.SP_SYSTEM='linux';fake('brave-browser','');for(const [name,want] of [['brave-browser',['brave-browser',['--app='+page]]],['firefox',['xdg-open',[page]]]]){fake('xdg-settings',name+'.desktop');assert.deepEqual(opens(),want)}
+   process.env.SP_SYSTEM='darwin';fake('defaults','({\n LSHandlerPreferredVersions = {\n LSHandlerRoleAll = "-";\n };\n LSHandlerRoleAll = "com.google.chrome";\n LSHandlerURLScheme = mailto;\n},{\n LSHandlerPreferredVersions = {\n LSHandlerRoleAll = "-";\n };\n LSHandlerRoleAll = "com.brave.browser";\n LSHandlerURLScheme = https;\n})');assert.deepEqual(opens(),['open',['-nb','com.brave.browser','--args','--app='+page]]);
+   process.env.SP_SYSTEM='win32';const exe=path.join(into,'My Apps','brave.exe');fs.mkdirSync(path.dirname(exe));fs.writeFileSync(exe,'');fake('reg.exe','    ProgId    REG_SZ    BraveHTML\n    (Default)    REG_SZ    "'+exe+'" --single-argument %1');assert.deepEqual(opens(),[exe,['--app='+page]]);fs.rmSync(exe);assert.deepEqual(opens(),['explorer.exe',[page]])
+  }finally{process.env.PATH=was;delete process.env.SP_SYSTEM}
+ }
  fs.rmSync(into,{recursive:true})
 }
 console.log('Passed: Cloudflare sign-in, and the icons of the program');
