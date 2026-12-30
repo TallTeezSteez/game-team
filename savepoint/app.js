@@ -2,7 +2,9 @@ const $=s=>document.querySelector(s),e=s=>String(s??'').replace(/[&<>"]/g,c=>({'
 const STREAM='savepoint-stream',box={get:()=>{try{return localStorage.getItem(STREAM)==='1'}catch{return false}},set:v=>{try{localStorage.setItem(STREAM,v?'1':'0')}catch{}}};
 // Remembered per browser, so the recording PC stays on stream after a reload. ?stream=1 always starts on stream.
 let air=box.get()||new URLSearchParams(location.search).get('stream')==='1',sure=false;
-let S=null,at='today',seen='',online=true,shot=0,archived=false,open={},drafts={},setup={};
+let S=null,at='today',seen='',online=true,shot=0,ask=null,open={},drafts={},setup={};
+// What somebody typed and didn't save yet, for each form. It's put back every time the page draws itself again.
+const typed={},FORMS='#edit,#add,#connect,#words',formOf=f=>f.id==='edit'?'edit '+f.dataset.id:f.id;
 const sent=new Map(),HIDE='Hide on stream';
 const picker=()=>S.stream?'':`<button class="quiet" id="pick" aria-pressed="${!!open.hide}">${open.hide?'Done hiding':'Choose what to hide on stream'}</button>`;
 
@@ -16,26 +18,30 @@ const path=p=>p.milestones.length?p.milestones:(p.board?.steps||[]);
 const asks=only=>S.projects.filter(p=>!only||p.id===only).flatMap(p=>(p.board?.asks||[]).map(a=>({...a,p})));
 const mine=a=>(drafts[a.id]??S.answers[a.id]??'').trim(),left=()=>asks().filter(a=>!mine(a)).length;
 const live=p=>p.board?.paused?['On hold',1]:p.saved&&Date.now()-Date.parse(p.saved)<1.5*DAY?['Building now',0]:p.saved?['Last saved '+low(p.saved),1]:['Not connected yet',1];
-const pics=(p,app)=>`<div class="hero ${app?'app':''}">${p.pics.slice(0,app?1:4).map((x,i,l)=>`<img class="${i===shot%l.length?'on':''}" src="${e(x)}" alt="">`).join('')}<div>`;
+// A project's small picture: its best one, else its own icon on its colour, else its first letter.
+const face=(p,tile)=>p.pics[0]?`<img src="${e(p.pics[0])}" alt="">`:p.icon?`<img class="icon" style="--c:${e(p.c)}" src="${e(p.icon)}" alt="">`:tile?`<div class="tile" style="background:${e(p.c)}">${e(p.name[0])}</div>`:'';
+const pics=(p,app)=>!p.pics.length?`<div class="hero plain" style="--c:${e(p.c)}">${p.icon?`<img class="mark" src="${e(p.icon)}" alt="">`:`<span class="mark" aria-hidden="true">${e(p.name[0])}</span>`}<div>`:`<div class="hero ${app?'app':''}">${p.pics.slice(0,4).map((x,i,l)=>`<img class="${i===shot%l.length?'on':''}" src="${e(x)}" alt="">`).join('')}<div>`;
 const eye=x=>S.stream?'':!open.hide?(x.hidden||x.secret?'<span class="tagoff">Hidden on stream</span>':''):`<button class="quiet" data-hide="${x.id}" data-off="${x.hidden?0:1}">${x.secret?'Marked private':x.hidden?'Show on stream':HIDE}</button>`;
 
 function slots(){
  const one=(id,pic,b,t,x='')=>`<button class="slot" data-go="${id}" aria-current="${id===at}">${pic}<div><b>${e(b)}</b><span>${e(t)}</span>${x}</div></button>`;
  let h=one('today',`<div class="tile">${left()}</div>`,S.stream?'Being decided':'Waiting on you','Over all games'),k='';
  for(const p of S.projects){if(p.kind!==k)h+=`<h2>${e(k=p.kind)}</h2>`;const m=path(p),done=m.filter(x=>x.done).length;
-  h+=one(p.id,p.pics[0]?`<img src="${e(p.pics[0])}" alt="">`:`<div class="tile" style="background:${e(p.c)}">${e(p.name[0])}</div>`,p.name,p.saved?when(p.saved):'No date yet',m.length?`<span class="pips" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'')}
+  h+=one(p.id,face(p,true),p.name,p.saved?when(p.saved):'No date yet',m.length?`<span class="pips" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'')}
  const n=$('#slots'),x=n.scrollLeft;n.innerHTML=h;n.scrollLeft=x
 }
 function askList(only){
  const l=asks(only);if(!l.length)return `<p class="dim" style="padding:14px 0">${S.stream?'Nothing to decide right now.':'Nothing is waiting on you.'}</p>`;
  return l.map(a=>{const x=mine(a),own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x)));
- return `<div class="ask ${a.hidden||a.secret?'isoff':''}"><div>${only?'':`<div class="from">${a.p.pics[0]?`<img src="${e(a.p.pics[0])}" alt="">`:''}${e(a.p.name)}</div>`}<h3>${e(a.title)}</h3><p class="dim">${e(a.detail)}${age(a.since)?` <span class="small">${age(a.since)}.</span>`:''}</p>${eye(a)}</div><div class="acts">${a.options.map((o,i)=>`<button class="btn ${a.options.length===1?'half':''}" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}${S.stream?'':`<button class="btn ${a.options.length===1?'half':''}" data-own="${a.id}" aria-expanded="${own}">Write it</button>${doors(a.p,a.chat,a.issue)}`}</div>${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}</div>`}).join('')
+ return `<div class="ask ${a.hidden||a.secret?'isoff':''}"><div>${only?'':`<div class="from">${face(a.p)}${e(a.p.name)}</div>`}<h3>${e(a.title)}</h3><p class="dim">${e(a.detail)}${age(a.since)?` <span class="small">${age(a.since)}.</span>`:''}</p>${eye(a)}</div><div class="acts">${a.options.map((o,i)=>`<button class="btn ${a.options.length===1?'half':''}" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}${S.stream?'':`<button class="btn ${a.options.length===1?'half':''}" data-own="${a.id}" aria-expanded="${own}">Write it</button>${doors(a.p,a.chat,a.issue)}`}</div>${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}</div>`}).join('')
 }
 // The same two buttons everywhere: the chat that is on it (else the Lead's), and its page on GitHub (else the board).
-const out=(u,t,c='out half')=>`<a class="btn ${c}" href="${e(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+// T3 Code is always purple and GitHub always orange, each with its own sign.
+const brand=u=>/\/releases\/latest$/.test(u)?'':/^https:\/\/app\.t3\.codes\//.test(u)?'t3':/^https:\/\/github\.com\//.test(u)?'gh':'',signed=(b,t)=>b==='t3'?`<i>T3</i>${t.replace(/^T3 /,'')}`:b?'<i></i>'+t:t;
+const out=(u,t,c='out half')=>`<a class="btn ${brand(u)} ${c}" href="${e(u)}" target="_blank" rel="noopener noreferrer" aria-label="${t}">${signed(brand(u),t)}</a>`;
 function doors(p,chat,issue,c='out half'){
  const t=chat||p.lead,n=issue||p.issue;
- return (t?out(t,'T3 Code',c):`<button class="btn ${c}" data-edit="${p.id}" data-why="lead">T3 Code</button>`)+out(GH+encodeURI(p.repo)+(n?'/issues/'+n:''),'GitHub',c)}
+ return (t?out(t,'T3 Code',c):`<button class="btn t3 ${c}" data-edit="${p.id}" data-why="lead" aria-label="T3 Code">${signed('t3','T3 Code')}</button>`)+out(GH+encodeURI(p.repo)+(n?'/issues/'+n:''),'GitHub',c)}
 // Answers go by the clipboard, never inside a web address. The Lead's chat opens beside it, ready to paste.
 function sendBar(only){
  if(S.stream)return '';
@@ -45,7 +51,7 @@ const T3='https://app.t3.codes/new?pr=',GH='https://github.com/';
 const age=t=>{const d=Math.floor((Date.now()-Date.parse(t))/DAY);return d<1?'':d===1?'Waiting since yesterday':`Waiting ${d} days`};
 function pulls(only){
  const l=S.projects.filter(p=>!only||p.id===only).flatMap(p=>p.pulls.map(x=>({...x,p}))).sort((a,b)=>a.since.localeCompare(b.since));if(!l.length)return '';
- return `<div class="pad" style="padding-top:44px"><h2>${S.stream?'Finished work being looked at':'Pull requests to look at'}</h2><p class="dim">${S.stream?'Changes that wait for a last look.':'Finished changes that wait for a yes. T3 Code opens the thread that made it, or offers a new one.'}</p>${l.map(x=>`<div class="ask ${x.hidden?'isoff':''}"><div>${only?'':`<div class="from">${x.p.pics[0]?`<img src="${e(x.p.pics[0])}" alt="">`:''}${e(x.p.name)}</div>`}<h3>${e(x.title)}</h3><p class="dim">${e(age(x.since)||'New today')}</p>${eye(x)}</div>${S.stream?'':`<div class="acts">${out(T3+encodeURI(x.p.repo)+'/'+x.number,'T3 Code')}${out(GH+encodeURI(x.p.repo)+'/pull/'+x.number,'GitHub')}</div>`}</div>`).join('')}</div>`}
+ return `<div class="pad" style="padding-top:44px"><h2>${S.stream?'Finished work being looked at':'Pull requests to look at'}</h2><p class="dim">${S.stream?'Changes that wait for a last look.':'Finished changes that wait for a yes. T3 Code opens the thread that made it, or offers a new one.'}</p>${l.map(x=>`<div class="ask ${x.hidden?'isoff':''}"><div>${only?'':`<div class="from">${face(x.p)}${e(x.p.name)}</div>`}<h3>${e(x.title)}</h3><p class="dim">${e(age(x.since)||'New today')}</p>${eye(x)}</div>${S.stream?'':`<div class="acts">${out(T3+encodeURI(x.p.repo)+'/'+x.number,'T3 Code')}${out(GH+encodeURI(x.p.repo)+'/pull/'+x.number,'GitHub')}</div>`}</div>`).join('')}</div>`}
 function week(){
  const from=ymd(Date.now()-6*DAY),rows=S.projects.map(p=>{const seen=new Set();
   return [p,[...p.changes.map(([t,d])=>[t,ymd(d)]),...p.history].filter(([t,d])=>/^\d{4}-\d\d-\d\d$/.test(d)&&d>=from&&!seen.has(t)&&seen.add(t)).map(x=>x[0])]}).filter(([,l])=>l.length).sort((a,b)=>b[1].length-a[1].length);
@@ -67,35 +73,53 @@ function today(){
 }
 function foot(){return `<footer>${S.preview?`This is a preview with real data from ${e(low(S.checked))}. It doesn’t update itself until it runs on your server.`:S.checked?`Read from GitHub ${e(low(S.checked))}. It checks again every two minutes.`:'Nothing read from GitHub yet.'}</footer>`}
 const pairs=(l,f=x=>x)=>`<ul class="list">${l.map(([a,b])=>`<li><b>${e(a)}</b><span class="dim">${e(f(b))}</span></li>`).join('')}</ul>`;
+// Without a board, GitHub itself fills the bench: drafts, finished pull requests, open issues, and everything merged.
+const PLAIN=[['open','Being built','Started, not finished yet.'],['sent','To check','Finished, and waiting for a look and a yes.'],['hold','On the list','Ideas and jobs for later, from its open issues on GitHub.'],['done','Done','Everything finished so far.']];
 const STATES=[['open','Being built','Somebody on the team is working on these now.'],['sent','To check','Built, but not fully tested yet.'],['hold','Parked','They wait until you say go on.'],['done','Done','Finished and checked off.']];
 function bench(p,b){
- const hold=b.paused,of=k=>k==='done'?p.history.map(([title,date,issue])=>({title,date,issue})):b.jobs.filter(j=>(hold?'hold':j.state)===k),n=Object.fromEntries(STATES.map(([k])=>[k,of(k).length]));
- const on=n[open['tab'+p.id]]!==undefined?open['tab'+p.id]:['open','sent','hold','done'].find(k=>n[k])||'open',list=of(on),all=open['jobs'+p.id+on];
- const tip=S.stream&&on==='hold'?'These wait for later.':on==='sent'&&n.sent>5&&!S.stream?`Built, but not fully tested yet. Say “check it” to the Lead for the full check. The team’s own limit is 5.`:STATES.find(x=>x[0]===on)[2];
+ const own=!!p.board,NAMES=own?STATES:PLAIN,hold=own&&b.paused,of=k=>k==='done'?p.history.map(([title,date,issue,refs])=>({title,date,issue,refs})):b.jobs.filter(j=>(hold?'hold':j.state)===k),n=Object.fromEntries(NAMES.map(([k])=>[k,of(k).length]));
+ const on=n[open['tab'+p.id]]!==undefined?open['tab'+p.id]:(own?['open','sent','hold','done']:['open','sent','done','hold']).find(k=>n[k])||'open',list=of(on),all=open['jobs'+p.id+on];
+ const tip=S.stream&&on==='hold'?'These wait for later.':own&&on==='sent'&&n.sent>5&&!S.stream?`Built, but not fully tested yet. Say “check it” to the Lead for the full check. The team’s own limit is 5.`:NAMES.find(x=>x[0]===on)[2];
  let last='';
- return `<div><div class="head"><h2>On the workbench</h2>${b.jobs.length&&on!=='done'?picker():''}</div><div class="tabs" role="tablist" aria-label="Jobs">${STATES.map(([k,t])=>`<button role="tab" class="${k}" data-tab="${k}" data-of="${p.id}" aria-selected="${k===on}"><b>${n[k]}</b>${t}</button>`).join('')}</div>
+ return `<div><div class="head"><h2>On the workbench</h2>${b.jobs.length&&on!=='done'?picker():''}</div><div class="tabs" role="tablist" aria-label="Jobs">${NAMES.map(([k,t])=>`<button role="tab" class="${k}" data-tab="${k}" data-of="${p.id}" aria-selected="${k===on}"><b>${n[k]}</b>${t}</button>`).join('')}</div>
  <p class="dim">${list.length?e(tip):on==='done'?'Nothing is checked off yet.':'Nothing here right now.'}</p><ul class="list jobs">${list.slice(0,all?400:7).map(j=>{const day=on==='done'&&j.date!==last?short(last=j.date):'';
-  return `<li class="${j.hidden||j.secret?'isoff':''}"><div>${day?`<time>${e(day)}</time>`:''}<b>${e(j.title)}</b>${S.stream||on==='done'?'':eye(j)}</div>${S.stream?'':on==='done'?(j.issue?`<div class="tiny"><span></span>${out(`${GH}${encodeURI(p.repo)}/issues/${j.issue}`,'GitHub','out')}</div>`:''):`<div class="tiny">${doors(p,j.chat,j.issue,'out')}</div>`}</li>`}).join('')}</ul>${list.length>7?`<button class="quiet" data-more="${p.id+on}">${all?'Show fewer':`Show all ${list.length}`}</button>`:''}</div>`}
+  return `<li class="${j.hidden||j.secret?'isoff':''}"><div>${day?`<time>${e(day)}</time>`:''}<b>${e(j.title)}</b>${S.stream||on==='done'?'':eye(j)}</div>${S.stream?'':on==='done'?(j.issue?`<div class="tiny"><span></span>${out(`${GH}${encodeURI(p.repo)}/${j.refs?'pull':'issues'}/${j.issue}`,'GitHub','out')}</div>`:''):`<div class="tiny">${j.pull?out(`${T3}${encodeURI(p.repo)}/${j.pull}`,'T3 Code','out')+out(`${GH}${encodeURI(p.repo)}/pull/${j.pull}`,'GitHub','out'):doors(p,j.chat,j.issue,'out')}</div>`}</li>`}).join('')}</ul>${list.length>7?`<button class="quiet" data-more="${p.id+on}">${all?'Show fewer':`Show all ${list.length}`}</button>`:''}</div>`}
+// What a page still misses, and the words that let that project's own AI fill it in.
+const lacks=p=>[!path(p).length&&['milestones','The plan, as a line of milestones','docs/milestones.md: a table | # | Milestone | You can | State |, 5 to 8 rows. "You can" says what a person can do once it is there. State is "Done, <month>" or "Not done". Show me the ones that are still to come before you save them.'],p.pics.length<3&&['pictures','Three good pictures','docs/showcase/1.jpg, 2.jpg and 3.jpg: run it with made-up data and take three clean screenshots, 1600 x 900, under 1 MB each, the best one first. Nothing private in them.'],!p.board&&['board','A board: what is being built, what waits for you','A board: one open GitHub issue named "BOARD | '+p.name+'". If this project has a .team folder, its board.py --new makes it. If not, give the issue these headings: Goal, Waiting on the owner, Doing now, Next, Done, Watch out. Doing now is a table: Job, Where it stands, Next step, Branch, Thread. Done is a table: When, What, Where.'],!p.news.length&&(p.board&&p.kind==='Games'?['news','What is new to try','Launcher/whats-new.txt: one line for each new thing, its name | what you can do with it, newest first.']:['news','What is new, in plain words','CHANGELOG.md: newest version first, one line for each thing a person can do now that they could not before.'])].filter(Boolean);
+const fill=l=>`My progress page (Save Point) reads this project's GitHub by itself. Some of it is still empty. Please fill it in${l.length>1?', one project after the other':''}. Use only what is really in the project, and invent nothing. Leave out names, addresses, keys and other private things.\n\n${l.map(p=>`${l.length>1?`## ${p.name} (${p.repo})\n`:''}${lacks(p).map((x,i)=>`${i+1}. ${x[2]}`).join('\n')}`).join('\n\n')}\n\nOpen a pull request for each project, wait for the checks, and tell me in one line when it's in.`;
+function versions(p){
+ const l=[...p.releases].reverse().slice(-6);if(!l.length)return '';
+ return `<div class="pad"><h2>Newest version: ${e(p.releases[0].name)}</h2><ol class="path" style="padding:0">${l.map(x=>`<li class="on">${e(x.tag||x.name)}<br><span class="dim small">${e(when(x.when))}</span></li>`).join('')}<li class="now">The next one</li></ol></div>`}
 function project(p){
- const b=p.board,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p);
+ const b=p.board||p.bench,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p),focus=p.board?.focus;
  const bad=!S.stream&&(p.problems.repo||p.problems.board||p.problems.changes||p.problems.milestones);
- let h=pics(p,!b)+`<p class="state ${off?'off':''}">${e(state)}</p><h1>${e(p.name)}</h1><p>${e(p.line||b?.focus)}</p>${b?.session?`<p>${e(b.session)}</p>`:''}</div></div>`;
+ let h=pics(p,p.kind!=='Games')+`<p class="state ${off?'off':''}">${e(state)}</p><h1>${e(p.name)}</h1><p>${e(p.line||focus)}</p>${p.board?.session?`<p>${e(p.board.session)}</p>`:''}</div></div>`;
  if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
- if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
-  h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>x.page?`<button class="btn" data-show="${i}" data-of="${p.id}">${e(x.name)}</button>`:`<a class="btn" href="${e(x.url)}" ${x.url.startsWith('https:')?'target="_blank" rel="noopener noreferrer"':''}>${e(x.name)}</a>`).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}">Edit links</button></div></div>`}
- if(m.length)h+=`<div class="pad"><div class="head"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2></div><ol class="path" style="padding:0">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}">${e(x.title)}</li>`).join('')}</ol>${m[now]?.can?`<p style="margin-top:22px;max-width:70ch"><b>Next you can:</b> <span class="dim">${e(m[now].can[0].toLowerCase()+m[now].can.slice(1))}</span></p>`:''}${b?.focus&&p.line?`<p style="margin-top:10px;max-width:70ch"><b>Right now:</b> <span class="dim">${e(b.focus)}</span></p>`:''}</div>`;
- const news=p.news.length?['New to try',p.news,x=>x]:p.history.length?['Finished lately',p.history.slice(0,4),short]:p.changes.length?['What changed',p.changes,when]:null;
- const left=news?`<div><h2>${news[0]}</h2>${pairs(news[1],news[2])}${p.release?`<p class="dim" style="margin-top:10px">Newest release: ${e(p.release.name)}, ${e(when(p.release.when))}</p>`:''}</div>`:'';
- let right='';
- if(b)right=bench(p,b);
- else if(!p.repo)right=`<div><h2>Not connected yet</h2><p class="dim" style="margin-top:8px">${S.stream?'More about this one soon.':'It has no project of its own on GitHub that I know of, so there is no date to show.'}</p></div>`;
+ if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.home?[['Open it',p.home]]:[]),...(p.releases.length&&p.repo?[['Download',`${GH}${encodeURI(p.repo)}/releases/latest`]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
+  h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>x.page?`<button class="btn" data-show="${i}" data-of="${p.id}">${e(x.name)}</button>`:x.url.startsWith('https:')?out(x.url,e(x.name),''):`<a class="btn" href="${e(x.url)}">${e(x.name)}</a>`).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button></div>${open.edit===p.id?edit(p):''}</div>`}
+ if(m.length)h+=`<div class="pad"><div class="head"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2></div><ol class="path" style="padding:0">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}">${e(x.title)}</li>`).join('')}</ol>${m[now]?.can?`<p style="margin-top:22px;max-width:70ch"><b>Next you can:</b> <span class="dim">${e(m[now].can[0].toLowerCase()+m[now].can.slice(1))}</span></p>`:''}${focus&&p.line?`<p style="margin-top:10px;max-width:70ch"><b>Right now:</b> <span class="dim">${e(focus)}</span></p>`:''}</div>`;
+ else h+=versions(p);
+ const app=!p.board||p.kind!=='Games',about=app&&p.about&&(p.about.points.length||p.about.intro.length>90)?`<h2>What it does</h2>${p.about.intro&&p.about.intro!==p.line?`<p class="dim" style="max-width:70ch;margin-top:6px">${e(p.about.intro)}</p>`:''}`:'',points=about?p.about.points.map(([t,x])=>`<li><b>${e(t)}</b>${x?`<span class="dim">${e(x)}</span>`:''}</li>`).join(''):'';
+ const news=p.news.length?[app?'What’s new':'New to try',p.news,x=>x]:about?null:p.history.length?['Finished lately',p.history.slice(0,5),short]:p.changes.length?['What changed',p.changes,when]:null,newest=p.releases[0];
+ const left=news?`<div><h2>${news[0]}</h2>${pairs(news[1],news[2])}${newest&&m.length?`<p class="dim" style="margin-top:10px">Newest release: ${e(newest.name)}, ${e(when(newest.when))}</p>`:''}</div>`:about?`<div>${about}<ul class="list">${points}</ul></div>`:'';
+ const right=b?bench(p,b):p.repo?'':`<div><h2>Not connected yet</h2><p class="dim" style="margin-top:8px">${S.stream?'More about this one soon.':'It has no project of its own on GitHub that I know of, so there is no date to show.'}</p></div>`;
  if(left||right)h+=`<div class="pad cols" style="padding-top:40px">${left}${right}</div>`;
- if(b&&(b.asks.length||!S.stream))h+=`<div class="pad" style="padding-top:40px"><h2>${S.stream?'Being decided':b.asks.length?`${count(b.asks.length,'question')} for you`:'Questions for you'}</h2>${askList(p.id)}${sendBar(p.id)}</div>`;
+ if(news&&about)h+=`<div class="pad" style="padding-top:40px">${about}<ul class="points">${points}</ul></div>`;
+ if(p.board&&(p.board.asks.length||!S.stream))h+=`<div class="pad" style="padding-top:40px"><h2>${S.stream?'Being decided':p.board.asks.length?`${count(p.board.asks.length,'question')} for you`:'Questions for you'}</h2>${askList(p.id)}${sendBar(p.id)}</div>`;
  h+=pulls(p.id);
- if(b&&p.pics.length)h+=`<div class="pad" style="padding-top:40px"><h2>Latest pictures</h2><div class="pics">${p.pics.map((x,i)=>`<button data-big="${e(x)}" aria-label="${e(p.name)}, picture ${i+1}, larger"><img src="${e(x)}" alt="" loading="lazy"></button>`).join('')}</div></div>`;
+ if(p.pics.length)h+=`<div class="pad" style="padding-top:40px"><h2>${p.board?'Latest pictures':'Pictures'}</h2><div class="pics">${p.pics.map((x,i)=>`<button data-big="${e(x)}" aria-label="${e(p.name)}, picture ${i+1}, larger"><img src="${e(x)}" alt="" loading="lazy"></button>`).join('')}</div></div>`;
+ const thin=!S.stream&&p.repo&&p.ok?lacks(p):[];
+ if(thin.length)h+=`<div class="pad" style="padding-top:44px"><div class="more"><div><h3>This page can show more</h3><p class="dim">Still missing: ${thin.map(x=>e(x[1][0].toLowerCase()+x[1].slice(1))).join('; ')}. This project’s own AI can make that, and it shows up here by itself.</p></div><button class="btn main" data-fill="${p.id}">Copy the message for its AI</button></div></div>`;
  return h+foot()
 }
-const why=x=>({setup:'Save Point has no GitHub key yet.',none:'No GitHub project is linked.',missing:'The GitHub key can’t see this project.',access:'The GitHub key isn’t allowed to read this, or it has expired.',board:'No single open board was found on GitHub.',format:'The board has a heading I can’t read.',busy:'GitHub asked for a short break.',network:'GitHub can’t be reached right now.'}[x]||'Something couldn’t be read.');
+// Everything on a project's page that is the owner's to change.
+function edit(p){
+ return `<form class="form edit" id="edit" data-id="${p.id}"><div class="two"><div><label for="e-name">Name</label><input id="e-name" maxlength="60" value="${e(p.name)}" required></div><div><label for="e-kind">Kind</label><select id="e-kind">${['Games','Apps','Websites and tools'].map(k=>`<option ${k===p.kind?'selected':''}>${k}</option>`).join('')}</select></div></div>
+ <div><label for="e-line">What it is, in one line</label><input id="e-line" maxlength="140" value="${e(p.ownLine)}" placeholder="${e(p.line||'Empty: the line comes from GitHub')}">${p.oldLine?`<p class="dim small">From before: “${e(p.oldLine)}”. It isn’t shown, because it may have come from GitHub. <button type="button" class="btn" id="e-old" data-line="${e(p.oldLine)}">Use this line</button></p>`:''}</div>
+ <div><div class="head"><b>Pictures</b><button type="button" class="btn" data-find="${p.id}" data-on="${p.find?0:1}" aria-pressed="${p.find}">${p.find?'Finds them by itself':'Only the ones I pick'}</button></div><p class="dim small">It looks in the project on GitHub, then on its website. The first one is the cover.</p>
+ <div class="pick">${p.gallery.map(x=>`<div class="${x.off?'gone':''}"><img src="${e(x.src)}" alt=""><button type="button" class="quiet" data-first="${e(x.name)}" ${x.src===p.pics[0]?'disabled':''}>${x.src===p.pics[0]?'Cover':'Make cover'}</button><button type="button" class="quiet" data-off="${e(x.name)}">${x.mine?'Delete':x.off?'Show':'Hide'}</button></div>`).join('')}<label class="add"><input type="file" id="e-pic" accept="image/png,image/jpeg,image/webp" multiple><span>Add pictures</span></label></div><p class="dim small">You can also paste a screenshot here with Ctrl+V.</p></div>
+ <div><label for="e-lead">The Lead’s chat in T3 Code</label><input id="e-lead" value="${e(p.ownLead)}" placeholder="https://app.t3.codes/threads/…" autocomplete="off"><p class="dim small">In T3 Code, use Copy link in the thread’s menu, then paste it here.</p></div><div><label for="e-links">Links, one per line</label><textarea class="box" id="e-links" rows="4" placeholder="Storyboard | drift://open?page=…">${e(p.links.map(l=>l.name+' | '+l.url).join('\n'))}</textarea><p class="dim small">A name, a line, then the address. In Drift, right-click a page and pick Copy link. Drift links open on a computer that has Drift.</p></div><div class="row"><button class="btn main">Save</button><button type="button" class="btn" data-edit="${p.id}">Close</button></div>${say('e')}</form>`}
+const why=x=>({setup:'Save Point has no GitHub key yet.',none:'No GitHub project is linked.',missing:'The GitHub key can’t see this project.',access:'The GitHub key isn’t allowed to read this, or it has expired.',board:'Its board on GitHub is closed or gone.',format:'The board has a heading I can’t read.',busy:'GitHub asked for a short break.',network:'GitHub can’t be reached right now.'}[x]||'Something couldn’t be read.');
 const say=k=>setup[k]?`<p class="say ${setup[k][1]?'bad':''}" role="status">${e(setup[k][0])}</p>`:'';
 // The words are the same as state() in team/pcs.py: change both.
 const lastSeen=p=>p.seen?'Last seen '+low(p.seen):'Never seen';
@@ -121,31 +145,39 @@ function pcs(){
  <p class="say" id="pcsay" role="status"></p>
  <details ${l.length?'':'open'}><summary>Add another computer</summary><ol class="how">${PCADD.map(x=>`<li>${x}</li>`).join('')}</ol><p class="dim small">Three, four or more is fine. T3 Code’s own free link, T3 Connect, covers three machines. After that, use your home network or Tailscale.</p></details>
  <p class="dim small">“Ready” and “Working” mean it checked in during the last 25 minutes. This page can’t wake a sleeping PC.</p></section>`}
+function thinOnes(){
+ const l=S.projects.filter(p=>p.repo&&p.ok&&lacks(p).length);if(!l.length)return '';
+ return `<section><h2>Pages that can show more</h2><p class="dim">${e(l.map(p=>p.name).join(', '))}. Something is missing on GitHub for ${l.length===1?'this one':'these'}: milestones, pictures, a board or what’s new. One message lets your AI fill them all in.</p><p style="margin-top:14px"><button class="btn main" data-fill="all">Copy the message</button></p></section>`}
 function settings(){
  const gh='https://github.com/settings/personal-access-tokens/new';
  return `<div class="pad" style="max-width:940px">
  ${pcs()}
  <section><h2>How your AI team works</h2><p class="dim">How it talks to you, what it may decide alone, whether your games look alike, and what it may clean up. Tap what you want, and paste the message to your AI.</p><p style="margin-top:14px"><a class="btn" href="/team-settings#change" target="_blank" rel="noopener">Team settings</a></p></section>
+ ${thinOnes()}
  <section><h2>What viewers see</h2><p class="dim">“Go on stream” hides everything you switch off here, plus notes, settings and answers you typed.</p>
- ${S.projects.map(p=>`<div class="set"><div><b>${e(p.name)}</b><br><span class="dim small">${p.repo?(p.ok||S.preview?'Saved '+e(low(p.saved)):e(why(p.problems.repo))):'No GitHub project linked'}</span></div><button class="btn" data-air="${p.id}" data-on="${p.stream?0:1}" aria-pressed="${p.stream}">${p.stream?'On stream':'Hidden on stream'}</button><button class="quiet" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Links</button><button class="quiet" data-drop="${p.id}">${open['drop'+p.id]?'Sure? Take it off the page':'Remove'}</button>${open.edit===p.id?`<form class="form edit" id="edit" data-id="${p.id}"><div><label for="e-lead">The Lead’s chat in T3 Code</label><input id="e-lead" value="${e(p.ownLead)}" placeholder="https://app.t3.codes/threads/…" autocomplete="off"><p class="dim small">In T3 Code, use Copy link in the thread’s menu, then paste it here.</p></div><div><label for="e-links">Links, one per line</label><textarea class="box" id="e-links" rows="4" placeholder="Storyboard | drift://open?page=…">${e(p.links.map(l=>l.name+' | '+l.url).join('\n'))}</textarea><p class="dim small">A name, a line, then the address. In Drift, right-click a page and pick Copy link. Drift links open on a computer that has Drift.</p></div><div><button class="btn main">Save links</button></div>${say('e')}</form>`:''}</div>`).join('')}</section>
- <section><h2>Words that never show on stream</h2><p class="dim">Names, places or story secrets, one per line. Any line with one of these words disappears on stream. Pictures aren’t checked.</p><div class="form"><textarea class="box" id="words" rows="5" aria-label="Words that never show on stream">${e(setup.words??S.words.join('\n'))}</textarea><div><button class="btn main" id="savewords">Save words</button></div>${say('w')}</div></section>
- <section><h2>Add a game, app or website</h2><p class="dim">It only needs a project on your GitHub. It starts hidden on stream.</p><form class="form" id="add"><div><label for="a-repo">GitHub project</label><input id="a-repo" name="repo" list="others" autocomplete="off" required pattern="[A-Za-z0-9._\\-]+"><datalist id="others">${S.others.map(x=>`<option value="${e(x)}">`).join('')}</datalist></div><div><label for="a-name">Name on the page</label><input id="a-name" name="name" maxlength="60" required></div><div><label for="a-kind">Kind</label><select id="a-kind" name="kind"><option>Games</option><option selected>Apps</option><option>Websites and tools</option></select></div><div><button class="btn main">Add it</button></div>${say('a')}</form></section>
+ ${S.projects.map(p=>`<div class="set"><div><b>${e(p.name)}</b><br><span class="dim small">${p.repo?(p.ok||S.preview?'Saved '+e(low(p.saved)):e(why(p.problems.repo))):'No GitHub project linked'}</span></div><button class="btn" data-air="${p.id}" data-on="${p.stream?0:1}" aria-pressed="${p.stream}">${p.stream?'On stream':'Hidden on stream'}</button><button class="quiet" data-edit="${p.id}">Edit page</button><button class="quiet" data-drop="${p.id}">${open['drop'+p.id]?'Sure? Take it off the page':'Remove'}</button></div>`).join('')}</section>
+ ${S.left?.length?`<section><h2>Still hidden on stream</h2><p class="dim">You hid these, and they aren’t open anymore. They stay off stream, and so does what names them, until you show them again.</p>${S.left.map(x=>`<div class="set"><div><b>${e(x.title||'Something you hid earlier')}</b>${x.from?`<br><span class="dim small">${e(x.from)}</span>`:''}</div><button class="btn" data-back="${x.id}">Show on stream</button></div>`).join('')}</section>`:''}
+ <section><h2>Words that never show on stream</h2><p class="dim">Names, places or story secrets, one per line. Any line with one of these words disappears on stream. Pictures aren’t checked.</p><div class="form"><textarea class="box" id="words" rows="5" aria-label="Words that never show on stream">${e(S.words.join('\n'))}</textarea><div><button class="btn main" id="savewords">Save words</button></div>${say('w')}</div></section>
+ <section><h2>Add a game, app or website</h2><p class="dim">It only needs a project on your GitHub. It starts hidden on stream.</p><div class="set"><div><b>New GitHub projects</b><br><span class="dim small">${S.auto?'A project you work on shows up here by itself.':'You add each one yourself.'}</span></div><button class="btn" id="auto" aria-pressed="${S.auto}">${S.auto?'Added by themselves':'Add them by themselves'}</button></div><form class="form" id="add"><div><label for="a-repo">GitHub project</label><input id="a-repo" name="repo" list="others" autocomplete="off" required pattern="[A-Za-z0-9._\\-]+"><datalist id="others">${S.others.map(x=>`<option value="${e(x)}">`).join('')}</datalist></div><div><label for="a-name">Name on the page</label><input id="a-name" name="name" maxlength="60" required></div><div><label for="a-kind">Kind</label><select id="a-kind" name="kind"><option>Games</option><option selected>Apps</option><option>Websites and tools</option></select></div><div><button class="btn main">Add it</button></div>${say('a')}</form></section>
+ <section><h2>On your other computers and your phone</h2><p class="dim">${S.local?'This copy runs on this computer only, so only this computer can open it. To have it everywhere, it moves to a server that is always on, with a sign-in in front. The steps are in its README.':'Open this same address there and sign in. Then make it an app: on a computer or Android phone press “Get the app” at the top, on an iPhone tap Share, then Add to Home Screen.'}</p></section>
  <section><h2>GitHub key</h2><p class="dim">Save Point can only read, never change anything. The key stays on your server.</p><ol class="how"><li>Open <a class="link" href="${gh}" target="_blank" rel="noopener">GitHub’s new key page</a> and name the key Save Point.</li><li>Under Repository access, pick All repositories. New projects then work by themselves.</li><li>Under Permissions, add Contents, Issues and Pull requests. Leave all three on Read-only.</li><li>Press Generate token, copy it, and paste it here.</li></ol><form class="form" id="connect"><div><label for="token">New key</label><input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" ${S.preview?'disabled':''}></div><div><button class="btn main" ${S.preview?'disabled':''}>Connect</button></div>${S.preview?'<p class="dim">Off in the preview.</p>':say('k')}</form></section></div>`+foot()
-}
-function notes(){
- const l=S.notes.filter(n=>!!n.archived===archived);
- return `<div class="pad" style="max-width:940px"><div class="head"><h2>Notes</h2><button class="btn" id="arch">${archived?'Back to open notes':'Show archived'}</button></div>
- <form class="form" id="note"><div><label for="n-game">For</label><select id="n-game">${S.projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join('')}</select></div><div><label for="n-kind">Kind</label><select id="n-kind"><option>Idea</option><option>Playtest</option><option>Decision</option><option>Question</option></select></div><div><label for="n-body">Note</label><textarea class="box" id="n-body" rows="4" maxlength="4000" required></textarea></div><div><button class="btn main">Save note</button></div>${say('n')}</form>
- <div style="margin-top:26px">${l.map(n=>`<div class="note"><span class="dim small">${e(by(n.game)?.name||n.game)}, ${e(n.kind.toLowerCase())}, ${e(when(n.modified))}</span><p>${e(n.body)}</p><button class="quiet" data-copynote="${n.id}">Copy</button>${n.body.length<1500?`<a class="quiet" href="drift://new?name=${encodeURIComponent((by(n.game)?.name||'Note')+' '+n.kind.toLowerCase())}&text=${encodeURIComponent(n.body)}">Put in Drift</a>`:''}<button class="quiet" data-arch="${n.id}">${n.archived?'Bring back':'Archive'}</button></div>`).join('')||`<p class="dim">${archived?'No archived notes.':'No notes yet.'}</p>`}</div></div>`+foot()
 }
 function draw(top){
  if(!S)return;
- if(!['today','setup','notes'].includes(at)&&!by(at)||S.stream&&['setup','notes'].includes(at))at='today';
+ if(!['today','setup'].includes(at)&&!by(at)||S.stream&&at==='setup')at='today';
  $('#air').className='btn'+(S.stream?' air':'');$('#air').textContent=sure?'Sure? Show everything':S.stream?'On stream':'Go on stream';$('#air').setAttribute('aria-pressed',S.stream);
- $('#setup').hidden=$('#notes').hidden=S.stream;$('#air').hidden=!!S.guest;
+ $('#setup').hidden=$('#team').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;
+ notice();slots();
+ const y=scrollY,was=$('#main').contains(document.activeElement)&&typing()?document.activeElement:null,spot=was&&(()=>{try{return [was.selectionStart,was.selectionEnd]}catch{}})();
+ $('#main').innerHTML=at==='today'?today():at==='setup'?settings():project(by(at));
+ for(const f of document.querySelectorAll(FORMS))for(const [id,v] of Object.entries(typed[formOf(f)]||{})){const x=document.getElementById(id);if(x)x.value=v}
+ // Whoever is typing goes on in the same place.
+ const same=was&&!top&&(was.id?document.getElementById(was.id):was.dataset.t&&document.querySelector(`[data-t="${was.dataset.t}"]`));if(same){same.focus({preventScroll:true});try{if(spot?.[0]!=null)same.setSelectionRange(...spot)}catch{}}
+ scrollTo(0,top?0:y)
+}
+function notice(){
  const stale=!S.preview&&S.checked&&Date.now()-Date.parse(S.checked)>S.every*3,m=!online?'Can’t reach your server. You see the last page it sent.':stale&&!S.stream?`GitHub was last read ${low(S.checked)}. Check the key in Settings.`:'';
  $('#alert').innerHTML=m?`<p class="bar2">${e(m)}</p>`:'';
- slots();const y=scrollY;$('#main').innerHTML=at==='today'?today():at==='setup'?settings():at==='notes'?notes():project(by(at));scrollTo(0,top?0:y)
 }
 const typing=()=>document.activeElement?.matches?.('textarea,input,select');
 let turn=0;
@@ -155,9 +187,16 @@ async function poll(force){
   const r=await fetch('/api/state'+(mode?'?stream=1':''),{signal:AbortSignal.timeout(9000)});if(!r.ok)throw 0;const t=await r.text();
   if(n!==turn||mode!==air)return;
   const was=online;online=true;
-  if(force||t!==seen||!was){const x=JSON.parse(t);if(force||!typing()){seen=t;S=x;draw()}}
- }catch{if(n!==turn)return;if(mode!==(S?.stream??mode)){S=null;seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}else if(S){online=false;if(!typing())draw()}else $('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}
+  if(force||t!==seen||!was){const x=JSON.parse(t);if(!typing()&&!Object.keys(typed).length&&S?.build&&x.build!==S.build)return location.reload();if(force||!typing()){seen=t;S=x;draw()}else notice()}
+ }catch{if(n!==turn)return;if(mode!==(S?.stream??mode)){S=null;seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}else if(S){online=false;force?draw():notice()}else $('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}
 }
+// Sends a form. What was typed stays until it's saved, and what was typed meanwhile stays after that too.
+async function sends(f,to,body){
+ const k=formOf(f),was={...typed[k]},r=await post(to,body);
+ if(r===200&&typed[k]){for(const [id,v] of Object.entries(was))if(typed[k][id]===v)delete typed[k][id];if(!Object.keys(typed[k]).length)delete typed[k]}
+ return r
+}
+const saved=k=>typed[k]?['Saved, but not what you typed after that. Press Save again.',1]:['Saved.'];
 async function post(to,body){try{const r=await fetch('/api/'+to,{method:'POST',headers:{'Content-Type':'application/json','X-Savepoint':to},body:JSON.stringify(body)});return r.status}catch{return 0}}
 const saveAnswer=(id,answer,wait=0)=>{drafts[id]=answer;clearTimeout(sent.get(id));sent.set(id,setTimeout(async()=>{const s=await post('answer',{id,answer});
  if(s===200){S.answers[id]=answer;if(drafts[id]===answer)delete drafts[id]}else{online=s!==0&&online;$('#alert').innerHTML=`<p class="bar2">${s===409?'That question just changed on the board. Reload and answer the new one.':'Your answer isn’t saved yet. Keep this page open and try again.'}</p>`}},wait))};
@@ -171,8 +210,8 @@ document.addEventListener('click',async ev=>{
   // Clear the private page first, then load the other one.
   if(air){S={...S,stream:true,projects:[],answers:{},notes:[],words:[],others:[],pcs:null};seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Getting the stream page…</p>'}
   if(!air&&new URLSearchParams(location.search).has('stream'))history.replaceState(null,'','/');
-  drafts={};open={};setup={};at=['setup','notes'].includes(at)?'today':at;return poll(true)}
- if(d.go){at=d.go;shot=0;setup={};draw(true)}
+  drafts={};open={};setup={};at=at==='setup'?'today':at;delete typed.connect;return poll(true)}
+ if(d.go){at=d.go;shot=0;setup={};open.edit='';delete typed.connect;draw(true)}
  else if(d.ask){const a=mine({id:d.ask})===d.a?'':d.a;open[d.ask]=false;saveAnswer(d.ask,a);draw();document.querySelector(`[data-ask="${d.ask}"][data-a="${CSS.escape(d.a)}"]`)?.focus({preventScroll:true})}
  else if(d.own){open[d.own]=b.getAttribute('aria-expanded')!=='true';draw();document.querySelector(`[data-t="${d.own}"]`)?.focus()}
  else if(d.copy){const p=by(d.copy);if(await copy(b,`My answers for ${p.name}:\n${asks(p.id).filter(mine).map(a=>`- ${a.title} ${mine(a)}`).join('\n')}\n\nPut them on the board and carry on.`,'Copied. Paste it to the Lead')&&p.lead)window.open(p.lead,'_blank','noopener,noreferrer')}
@@ -183,25 +222,49 @@ document.addEventListener('click',async ev=>{
  else if(d.week){open['week'+d.week]=!open['week'+d.week];draw()}
  else if(d.show)present(by(d.of),+d.show,b);
  else if(d.tab){open['tab'+d.of]=d.tab;draw();document.querySelector(`[data-tab="${d.tab}"]`)?.focus({preventScroll:true})}
- else if(d.edit){const same=at==='setup'&&open.edit===d.edit;at='setup';setup=d.why?{e:['Paste the link to this Lead’s chat once. Then every T3 Code button for it works.']}:{};open.edit=same?'':d.edit;draw();$('#edit')?.scrollIntoView({block:'center'})}
+ else if(d.edit){const same=at===d.edit&&open.edit===d.edit&&!d.why;at=d.edit;if(same)delete typed['edit '+d.edit];setup=d.why?{e:['Paste the link to this Lead’s chat once. Then every T3 Code button for it works.']}:{};open.edit=same?'':d.edit;draw();$('#edit')?.scrollIntoView({block:'center'})}
  else if(d.hide){if(await post('hide',{id:d.hide,hidden:d.off==='1'})===200)poll(true)}
+ else if(d.back){if(await post('hide',{id:d.back,hidden:false,left:true})===200)poll(true)}
  else if(b.id==='pick'){open.hide=!open.hide;draw()}
  else if(d.more){open['jobs'+d.more]=!open['jobs'+d.more];draw()}
  else if(d.big){const x=$('#big');x.innerHTML=`<img src="${e(d.big)}" alt="Larger picture. Click to close.">`;x.showModal()}
  else if(d.air){if(await post('project',{id:d.air,stream:d.on==='1'})===200)poll(true)}
- else if(d.drop){if(!open['drop'+d.drop]){open['drop'+d.drop]=true;draw()}else if(await post('project',{id:d.drop,removed:true})===200){delete open['drop'+d.drop];poll(true)}}
- else if(b.id==='savewords'){const w=$('#words').value.split('\n').map(x=>x.trim()).filter(Boolean),r=await post('words',{words:w});setup={w:r===200?['Saved.']:['Not saved. Keep each line under 80 letters.',1],...(r===200?{}:{words:$('#words').value})};poll(true)}
- else if(b.id==='arch'){archived=!archived;draw()}
- else if(d.copynote){const n=S.notes.find(x=>x.id===d.copynote);copy(b,`${n.kind} for ${by(n.game)?.name||n.game}: ${n.body}`,'Copied')}
- else if(d.arch){const n=S.notes.find(x=>x.id===d.arch);await post('note',{...n,archived:!n.archived});poll(true)}
+ else if(d.drop){if(!open['drop'+d.drop]){open['drop'+d.drop]=true;draw()}else if(await post('project',{id:d.drop,removed:true})===200){delete open['drop'+d.drop];delete typed['edit '+d.drop];poll(true)}}
+ else if(b.id==='savewords'){const w=$('#words').value.split('\n').map(x=>x.trim()).filter(Boolean),r=await sends($('#words'),'words',{words:w});setup={w:r===200?saved('words'):['Not saved. Keep each line under 80 letters.',1]};poll(true)}
+ else if(d.fill){const l=d.fill==='all'?S.projects.filter(p=>p.repo&&p.ok&&lacks(p).length):[by(d.fill)];if(await copy(b,fill(l),'Copied. Paste it to your AI')&&l.length===1&&l[0].lead)window.open(l[0].lead,'_blank','noopener,noreferrer')}
+ else if(d.find){if(await post('project',{id:d.find,find:d.on==='1'})===200)poll(true)}
+ else if(d.first||d.off){const f=b.closest('#edit');if(f&&await post('project',{id:f.dataset.id,...(d.first?{first:d.first}:{off:d.off})})===200)poll(true)}
+ else if(b.id==='auto'){if(await post('auto',{on:!S.auto})===200)poll(true)}
+ else if(b.id==='e-old'){const x=$('#e-line');x.value=d.line;keep(x)}
+ else if(b.id==='get'&&ask){const x=ask;ask=null;x.prompt();b.hidden=true}
 });
 document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target;
- if(f.id==='add'){const r=await post('project',{repo:$('#a-repo').value.trim(),name:$('#a-name').value,kind:$('#a-kind').value});setup={a:r===200?['Added. Its first reading takes up to two minutes.']:r===409?['That one is on the page already.',1]:['That didn’t work. Check the project’s name.',1]};poll(true)}
+ if(f.id==='add'){const r=await sends(f,'project',{repo:$('#a-repo').value.trim(),name:$('#a-name').value,kind:$('#a-kind').value});setup={a:r===200?['Added. Its first reading takes up to two minutes.']:r===409?['That one is on the page already.',1]:['That didn’t work. Check the project’s name.',1]};poll(true)}
  if(f.id==='edit'){const links=$('#e-links').value.split('\n').filter(x=>x.trim()).map(x=>{const i=x.lastIndexOf('|');return {name:x.slice(0,Math.max(0,i)).trim(),url:x.slice(i+1).trim()}});
-  const r=await post('project',{id:f.dataset.id,lead:$('#e-lead').value.trim(),links});if(r===200){setup={e:['Saved.']};poll(true)}else{f.querySelector('.say')?.remove();f.insertAdjacentHTML('beforeend','<p class="say bad" role="status">Not saved. The chat needs a T3 Code thread link. Each link needs a name, a | and an address that starts with https:// or drift://open.</p>')}}
- if(f.id==='note'){const r=await post('note',{game:$('#n-game').value,kind:$('#n-kind').value,body:$('#n-body').value,archived:false});if(r===201){setup={n:['Saved.']};archived=false;poll(true)}else{$('.say')?.remove();f.insertAdjacentHTML('beforeend','<p class="say bad" role="status">Not saved. Try again.</p>')}}
- if(f.id==='connect'){const i=$('#token'),token=i.value.trim();i.value='';setup={k:['Checking the key…']};draw();const r=await post('connect',{token});setup={k:r===200?['Connected.']:r===422?['GitHub didn’t accept that key, or it can’t see your projects.',1]:r===400?['That isn’t a GitHub key. It starts with github_pat_.',1]:r===409?['It’s busy reading. Try again in a moment.',1]:['Couldn’t connect. Try again.',1]};poll(true)}
+  const r=await sends(f,'project',{id:f.dataset.id,name:$('#e-name').value,kind:$('#e-kind').value,...(($('#e-line').value||!$('#e-old'))&&{line:$('#e-line').value}),lead:$('#e-lead').value.trim(),links});setup={e:r===200?saved(formOf(f)):['Not saved. The chat needs a T3 Code thread link. Each link needs a name, a | and an address that starts with https:// or drift://open.',1]};if(r===200)poll(true);else draw()}
+ if(f.id==='connect'){const i=$('#token'),token=i.value.trim();i.value='';delete typed.connect;setup={k:['Checking the key…']};draw();const r=await post('connect',{token});setup={k:r===200?['Connected.']:r===422?['GitHub didn’t accept that key, or it can’t see your projects.',1]:r===400?['That isn’t a GitHub key. It starts with github_pat_.',1]:r===409?['It’s busy reading. Try again in a moment.',1]:['Couldn’t connect. Try again.',1]};poll(true)}
 });
-document.addEventListener('input',ev=>{const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const x=$('#send');if(x)x.outerHTML=sendBar(x.dataset.only);slots()});
+// Pictures become small ones here, before they go to the server: at most 1600 wide.
+async function addPictures(files){
+ const f=$('#edit');if(!f)return;const id=f.dataset.id;let bad=0;
+ for(const file of [...files].filter(x=>x.type.startsWith('image/')).slice(0,12))try{
+  const pic=await createImageBitmap(file),k=Math.min(1,1600/pic.width,1600/pic.height),c=document.createElement('canvas');c.width=Math.round(pic.width*k);c.height=Math.round(pic.height*k);
+  const g=c.getContext('2d');g.fillStyle='#101116';g.fillRect(0,0,c.width,c.height);g.drawImage(pic,0,0,c.width,c.height);
+  if(await post('picture',{id,data:c.toDataURL('image/jpeg',.86).split(',')[1]})!==200)bad++
+ }catch{bad++}
+ setup={e:bad?[`${count(bad,'picture')} didn’t work. Use a PNG, JPG or WebP. A page holds twelve of your own.`,1]:['Added.']};poll(true)
+}
+function keep(x){
+ const f=x.type!=='file'&&x.id&&x.closest(FORMS);if(!f)return;const of=typed[formOf(f)]??={},k={edit:'e',add:'a',words:'w',connect:'k'}[f.id];
+ // "Saved" was about what was there before.
+ if(of[x.id]!==x.value&&setup[k]){delete setup[k];(f.id==='words'?f.parentElement:f).querySelector('.say')?.remove()}
+ of[x.id]=x.value
+}
+// Closing the window with something that isn't saved yet: the browser asks first.
+addEventListener('beforeunload',ev=>{if(Object.keys(typed).some(k=>k!=='connect'))ev.preventDefault()});
+document.addEventListener('change',ev=>{if(ev.target.id==='e-pic')addPictures(ev.target.files);else keep(ev.target)});
+document.addEventListener('paste',ev=>{const l=[...ev.clipboardData?.files||[]];if(l.length&&$('#edit')){ev.preventDefault();addPictures(l)}});
+addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();ask=ev;$('#get').hidden=false});addEventListener('appinstalled',()=>{ask=null;$('#get').hidden=true});
+document.addEventListener('input',ev=>{keep(ev.target);const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const x=$('#send');if(x)x.outerHTML=sendBar(x.dataset.only);slots()});
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>{const l=document.querySelectorAll('.hero>img');if(l.length>1){shot++;l.forEach((x,i)=>x.classList.toggle('on',i===shot%l.length))}},9000);
 setInterval(()=>poll(),20000);poll(true);

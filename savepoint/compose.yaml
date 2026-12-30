@@ -1,4 +1,4 @@
-# For a home server with Docker. It listens on the server itself only; Tailscale Serve is the private front door.
+# For a home server with Docker. It listens on the server itself only; a Cloudflare tunnel with Access or Tailscale Serve is the front door.
 services:
   savepoint:
     image: node:24-bookworm-slim
@@ -10,6 +10,7 @@ services:
     command: ["node", "server.mjs"]
     environment:
       SAVEPOINT_NOTES: /notes
+      SAVEPOINT_RESTART: "1"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

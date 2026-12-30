@@ -101,7 +101,7 @@ The answers are on one page in your game, `.team/my-team.md`. Say "open my team 
 Start a new chat in the game and type `/team` in Claude, or "You're the Lead, read AGENTS.md" in Codex. Then tell it your idea in your own words.
 
 ## Good to know
-- **Which computers can play it?** Windows, Mac, Linux or all three: your AI asks. A Mac version needs a Mac to make it.
+- **Which computers can play it?** Windows, Mac and Linux, one or more of them: your AI asks. A Mac version needs a Mac to make it.
 - **What it costs:** this repo and GitHub's free account cost nothing. The AI needs its own plan. Big files on a free GitHub account have a limit, and the team watches it.
 - **One AI or two?** One works. With two, one checks the other's work.
 - **Your models may differ.** The names in `team/roster.json` are the ones this owner uses. Your AI can switch them to yours.
