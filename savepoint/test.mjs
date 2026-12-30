@@ -1,7 +1,7 @@
 // node test.mjs   Uses made-up boards and a throwaway folder. Never talks to GitHub.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import assert from 'node:assert/strict';
 import vm from 'node:vm';import {createServer} from 'node:http';import {DatabaseSync} from 'node:sqlite';
-import {generateKeyPairSync,sign} from 'node:crypto';import {spawnSync} from 'node:child_process';
+import {createHash,generateKeyPairSync,sign} from 'node:crypto';import {spawnSync} from 'node:child_process';
 import {works,chat,parsePcs,parseBoard,parseAsk,parseMilestones,parseNews,parseReadme,parseChangelog,parseRoadmap,findPictures,findIcon,sharePicture,plain,reader,readAll} from './boards.mjs';
 // The owner's own files, made up: three games and apps, one of them kept off the stream.
 const own=fs.mkdtempSync(path.join(os.tmpdir(),'sp-own-'));process.env.SAVEPOINT_OWN=own;
@@ -90,7 +90,7 @@ assert.deepEqual(bell.history,[['Farm','2026-12-26',3],['Old well','2026-12-21',
 assert.deepEqual(bell.people,{Somebody:['2026-12-26'],Friend:['2026-12-20','2026-12-24']},'days follow the owner’s time zone');assert.equal(bell.activity,'2026-12-27T05:00:00Z');assert.deepEqual(bell.pulls.map(x=>x.number),[12]);assert(bell.board.asks[0].since);
 assert.deepEqual(saved,['one-aaaaaaaaaaaa.jpg']);assert.equal(bell.problems.milestones,'access');assert.equal(bell.milestones.length,shipped.feed.projects.one.milestones.length);
 assert.equal(one.projects.two.ok,false);assert.deepEqual(one.projects.two.board,shipped.feed.projects.two.board);assert.deepEqual(one.others,['one','newthing']);assert.deepEqual([one.pcs.repo,one.pcs.issue,one.pcs.list.length],['one',8,3]);
-const n=calls.length;one.projects.one.complete=true;await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,remote);assert(calls.length-n<=7,'nothing new means few calls');
+const n=calls.length;one.projects.one.complete=true;await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,remote);assert(calls.length-n<=8,'nothing new means few calls');
 // An issue closed without a push shows up at the next reading.
 const later=async(url,o)=>url.includes('/issues?state=closed')?Response.json([{title:'014 | Late mill',closed_at:'2026-12-27T20:00:00Z',state_reason:'completed',number:14}]):remote(url,o);
 assert.deepEqual((await readAll([shipped.projects.find(p=>p.id==='one')],one,'t',opts,later)).projects.one.history[0],['Late mill','2026-12-27',14]);
@@ -155,11 +155,21 @@ console.log('Passed: read only, limited key, saved copies');
  assert.deepEqual(parseRoadmap('- [x] One\n- [ ] Two').map(x=>[x.title,x.done]),[['One',true],['Two',false]]);
  const F=(path,size=50000)=>({path,size,type:'blob',sha:(path+'0'.repeat(40)).replace(/[^a-f0-9]/g,'0').slice(0,40)}),files=[F('docs/home.png'),F('Content/Textures/screen-rock.png'),F('tests/screen.png'),F('assets/screenshot-2.png'),F('public/icon-512.png',9000),F('src/favicon.ico',4000)];
  assert.deepEqual(findPictures(files,['docs/home.png']).map(x=>x.path),['docs/home.png','assets/screenshot-2.png'],'never textures or test files');assert.equal(findIcon(files).path,'public/icon-512.png');
+ // The mark stays when a long text is cut, and counts for all that is under a heading or beside a point.
+ const long='word '.repeat(60),shut=l=>l.every(x=>/\((private|spoiler)\)/.test(x.join?x.join(' '):x.title));
+ assert(shut(parseRoadmap(`- [ ] ${long}(private)`)));assert(parseRoadmap(`- [ ] ${long}(private)`)[0].title.length<=90);assert(shut(parseRoadmap('## Later (private)\n- [ ] The twist')));
+ for(const x of [`- **Twist:** ${long}(private)`,`- ${long}(spoiler)`,`- A long first sentence here. ${long}(private)`,'- The twist\n  is that (private)','- **The twist** is a twin\n  - the brother (private)'])assert(shut(parseChangelog('## 1.0.0\n'+x)),x);
+ assert(shut(parseChangelog('## 2.0.0 (private)\n- One\n- Two\n### More\n- Three')));assert(!shut(parseChangelog('## 2.0.0 (private)\n- One\n## 1.0.0\n- Two').slice(1)));
+ assert(shut(parseReadme(`# Kit\n\nHello there.\n\n## Secrets (private)\n- One\n- Two\n- Three`).points));assert(/\(private\)$/.test(parseReadme(`# Kit\n\n${long.repeat(3)}(private)\n`).intro));
  const site=async(u,o)=>{assert(!o.headers);return u==='https://kit.example.com/'?new Response('<meta property="og:image" content="/og.png">',{headers:{'content-type':'text/html'}}):new Response(u==='https://kit.example.com/og.png'?png:'no')};
  assert.deepEqual(await sharePicture('https://kit.example.com',site),png);for(const x of ['http://kit.example.com','https://localhost','https://10.0.0.1/','https://box.local/','https://kit.example.com:8443'])assert.equal(await sharePicture(x,async()=>assert.fail('asked '+x)),undefined);
+ // Where a site sends us on to is checked before anything goes there.
+ const sent=[],jump=to=>async u=>{sent.push(u);return u==='https://kit.example.com/'?new Response(null,{status:302,headers:{location:to}}):site(u.replace('www.','').replace('/start','/'),{})};
+ for(const x of ['http://192.168.1.1/','https://10.0.0.1/admin','https://box.local/','file:///etc/passwd','https://kit.example.com/'])assert.equal(await sharePicture('https://kit.example.com',jump(x)),undefined);assert(sent.every(u=>u==='https://kit.example.com/'));
+ assert.deepEqual(await sharePicture('https://kit.example.com',jump('https://www.kit.example.com/start')),png);
  // What GitHub already told costs nothing the next time.
- const known=new Map();let sent=0,free=0;const tagged=async(u,o)=>{sent++;if(o.headers['If-None-Match']==='"a"'){free++;return new Response(null,{status:304})}return Response.json({n:1},{headers:{etag:'"a"'}})},get=reader('t',tagged,known);
- assert.deepEqual([await get('/repos/a/b'),await get('/repos/a/b'),sent,free],[{n:1},{n:1},2,1]);
+ const known=new Map();let asks=0,free=0;const tagged=async(u,o)=>{asks++;if(o.headers['If-None-Match']==='"a"'){free++;return new Response(null,{status:304})}return Response.json({n:1},{headers:{etag:'"a"'}})},get=reader('t',tagged,known);
+ assert.deepEqual([await get('/repos/a/b'),await get('/repos/a/b'),asks,free],[{n:1},{n:1},2,1]);
  const p={id:'kit',name:'Kit',kind:'Apps',repo:'kit'},kept=[],ask=[];
  const gh=async(url,o)=>{
   const u=url.replace('https://api.github.com',''),x=u.replace('/repos/Somebody/kit',''),J=x=>Response.json(x);ask.push(x);
@@ -176,6 +186,27 @@ console.log('Passed: read only, limited key, saved copies');
  assert.equal(k.releases[0].tag,'v1.0');assert.equal(k.about.points.length,3);assert.equal(k.pictures.length,2);assert(k.icon&&kept.includes(k.icon));assert.equal(got.found.find(x=>x.repo==='fresh-idea').line,'A new one');
  // A second look saves no picture again, unless its file is gone.
  for(const here of [true,false]){kept.length=0;await readAll([p],got,'t',{zone:'UTC',owner:'Somebody',savePicture:n=>kept.push(n),hasPicture:()=>here},gh);assert.equal(kept.length>=3,!here)}
+ // A milestone that is closed, and a release that comes, without a push.
+ {
+  const plan=n=>async(url,o)=>url.includes('/milestones?')?Response.json([{number:1,title:'First trip',description:'',state:n?'closed':'open'}]):n&&url.includes('/releases?')?Response.json([{name:'Kit 2.0',tag_name:'v2.0',published_at:'2026-12-28T01:00:00Z',body:'- Draws maps'}]):gh(url,o);
+  const o={zone:'UTC',owner:'Somebody',savePicture(){}},was=await readAll([p],{projects:{}},'t',o,plan(0)),now=(await readAll([p],was,'t',o,plan(1))).projects.kit;
+  assert.deepEqual([was.projects.kit.milestones[0].done,now.milestones[0].done,now.releases[0].tag,now.news[0][0]],[false,true,'v2.0','Draws maps']);
+ }
+ // Pictures from one place: each belongs to the project with the longest name that fits, and one that doesn't come keeps the old one.
+ {
+  const list=['kit-1.png','kit-2.png','kit-pro-1.png','kit-list-home.png'].map((name,i)=>({type:'file',name,size:20,sha:String(i+1).repeat(40)})),pro={id:'pro',name:'Kit Pro',kind:'Apps',repo:'kit-pro'};let bad='';
+  const shop=async(url,o)=>url.endsWith('/site/contents/images')?Response.json(list):url.includes('/site/contents/images/')?bad&&url.endsWith(bad)?new Response('',{status:500}):new Response(png):url.includes('/user/repos')?Response.json([{name:'kit-list'}]):gh(url,o);
+  const o={zone:'UTC',owner:'Somebody',savePicture(){},gallery:{repo:'site'}},a=await readAll([p,pro],{projects:{}},'t',o,shop);
+  assert.deepEqual([a.projects.kit.gallery,a.projects.pro.gallery],[['kit-111111111111.png','kit-222222222222.png'],['pro-333333333333.png']],'never a picture of another project');
+  list[0].sha='9'.repeat(40);bad='kit-1.png';a.projects.kit.gallery.push('kit-333333333333.png');
+  assert.deepEqual((await readAll([p,pro],a,'t',o,shop)).projects.kit.gallery,['kit-222222222222.png','kit-111111111111.png']);
+ }
+ // An issue or a draft that was marked private stays private under a new name, and so do the pull requests that belong to it.
+ {
+  const name=(a,b)=>async(url,o)=>url.includes('/issues?state=open')?Response.json([{state:'open',title:a,number:4}]):url.includes('/pulls?state=open')?Response.json([{number:5,title:b,draft:true,created_at:'2026-12-20T01:00:00Z'},{number:6,title:'Work',body:'Closes #4',created_at:'2026-12-20T01:00:00Z'}]):gh(url,o),o={zone:'UTC',owner:'Somebody'};
+  const now=(await readAll([p],await readAll([p],{projects:{}},'t',o,name('Twin (private)','Ending (private)')),'t',o,name('Brother','Last page'))).projects.kit;
+  assert.deepEqual([now.todo[0].title,now.drafts[0].title,now.pulls[0].title],['Brother (private)','Last page (private)','Work (private)']);
+ }
  // The team's settings in a game, for the Team settings page.
  const team=page=>async(url,o)=>url.endsWith('/.team/manifest.json')?new Response('{"version":"1.12.0"}'):url.endsWith('/.team/my-team.md')?new Response(page||'',{status:page?200:404}):gh(url,o);
  const set=async page=>(await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody'},team(page))).projects.kit.setup;
@@ -187,10 +218,20 @@ console.log('Passed: read only, limited key, saved copies');
  const at=db.projects().find(x=>x.repo==='kit').id,secret=structuredClone(k);secret.todo.push({title:'The twist (private)',issue:44});secret.drafts.push({number:45,title:'Ending (spoiler)',refs:[]});secret.setup={version:'1.0.0',team:{Answers:'short'}};
  db.saveFeed({...got,projects:{[at]:secret}});assert.equal(db.project({id:at,stream:true}),200);
  const mine=view(db,false).projects.find(x=>x.id===at),air=JSON.stringify(view(db,true));assert.deepEqual(mine.bench.jobs.map(x=>x.state),['open','open','sent','hold','hold']);assert(air.includes('Add a map'));for(const x of ['twist','Ending','"setup"','"home"','"repo"'])assert(!air.includes(x),'on stream: '+x);
+ // Hidden without a board: an issue under a new name, the pull request that belongs to it, and the finished work it becomes. And shown again.
+ {
+  const x=structuredClone(k),put=()=>db.saveFeed({...got,projects:{[at]:x}}),live=()=>JSON.stringify(view(db,true)),find=t=>view(db,false).projects.find(p=>p.id===at).bench.jobs.find(j=>j.title===t);
+  x.todo=[{title:'First name',issue:70}];x.pulls=[];x.drafts=[];put();assert(live().includes('First name'));assert.equal(db.hide({id:find('First name').id,hidden:true}),200);
+  x.todo=[{title:'Second name',issue:70}];x.pulls=[{number:71,title:'Work for it',refs:[70],since:'2026-12-20T01:00:00Z'}];put();assert(!/First name|Second name|Work for it/.test(live()));
+  x.history.unshift(['Second name, done','2026-12-27',70]);put();assert(!live().includes('Second name'));assert.equal(db.hide({id:find('Second name').id,hidden:false}),200);assert(live().includes('Second name'));
+  // A secret word in the tag of a release. And saved jobs stay when GitHub can't answer.
+  x.releases=[{name:'Newest',tag:'v1-kraken',when:'2026-12-21T01:00:00Z'}];x.ok=false;put();db.words({words:['kraken']});assert(!live().includes('kraken'));assert(find('Second name'));db.words({words:[]});db.saveFeed({...got,projects:{[at]:secret}});
+ }
  // The owner's own pictures and choices.
  assert.equal(db.picture({id:at,data:Buffer.from('<svg/>').toString('base64')}),400);assert.equal(db.picture({id:'nobody',data:png.toString('base64')}),400);assert.equal(db.picture({id:at,data:png.toString('base64')}),200);
  for(const n of k.pictures)fs.writeFileSync(path.join(dir,n),png);let one=view(db,false).projects.find(x=>x.id===at);assert(/^\/pictures\/own-/.test(one.pics[0]));assert.equal(one.pics.length,3);
  assert.equal(db.project({id:at,first:k.pictures[1]}),200);assert.equal(db.project({id:at,off:k.pictures[0]}),200);one=view(db,false).projects.find(x=>x.id===at);assert.equal(one.pics[0],'/pictures/'+k.pictures[1]);assert(!one.pics.includes('/pictures/'+k.pictures[0]));
+ assert.equal(db.project({id:at,first:k.pictures[0]}),200);assert.equal(view(db,false).projects.find(x=>x.id===at).pics[0],'/pictures/'+k.pictures[0],'a hidden picture shows again as the cover');assert.equal(db.project({id:at,first:k.pictures[1]}),200);
  assert.equal(db.project({id:at,find:false}),200);assert.equal(view(db,false).projects.find(x=>x.id===at).pics.length,1);assert.equal(db.project({id:at,off:'../x.png'}),400);
  db.close();fs.rmSync(dir,{recursive:true})
 }
@@ -214,7 +255,10 @@ console.log('Passed: projects without a board, pictures, new projects by themsel
 // The program on your own PC: its icons, made in a throwaway folder on whatever system this runs on.
 {
  const into=fs.mkdtempSync(path.join(os.tmpdir(),'sp desk ')),run=x=>spawnSync(process.execPath,['--no-warnings',new URL('./desktop.mjs',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1').replaceAll('%20',' '),x,'--into',into],{encoding:'utf8',timeout:60000}),found=()=>fs.readdirSync(into,{recursive:true}).filter(x=>/\.(lnk|desktop|plist)$|run$/.test(x)).length;
- const made=run('--install');assert.equal(made.status,0,made.stdout+made.stderr);assert.equal(found(),process.platform==='linux'?2:3);const gone=run('--remove');assert.equal(gone.status,0,gone.stderr);assert(found()<3-(process.platform==='linux'));fs.rmSync(into,{recursive:true})
+ const made=run('--install');assert.equal(made.status,0,made.stdout+made.stderr);assert.equal(found(),process.platform==='linux'?2:3);const gone=run('--remove');assert.equal(gone.status,0,gone.stderr);assert(found()<3-(process.platform==='linux'));
+ // A Mac's program has our picture, and leaves nothing behind.
+ process.env.SP_SYSTEM='darwin';try{const app=path.join(into,'Save Point.app');assert.equal(run('--install').status,0);const icon=fs.readFileSync(path.join(app,'Contents','Resources','icon.icns'));assert.equal(icon.toString('latin1',0,4),'icns');assert.equal(icon.readUInt32BE(4),icon.length);assert.equal(run('--remove').status,0);assert(!fs.existsSync(app))}finally{delete process.env.SP_SYSTEM}
+ fs.rmSync(into,{recursive:true})
 }
 console.log('Passed: Cloudflare sign-in, and the icons of the program');
 
@@ -249,6 +293,8 @@ try{
  const get=(p='/api/state',headers=h)=>fetch(base+p,{headers}),post=async(to,x,more={})=>(await fetch(base+'/api/'+to,{method:'POST',headers:{...h,'X-Savepoint':to,...more},body:JSON.stringify(x)})).status,state=async(s='')=>(await get('/api/state'+s)).json();
  assert.equal((await get('/',{})).status,403);assert.equal((await get('/api/state',{'Tailscale-User-Login':'visitor@example.com'})).status,403);
  for(const p of ['/','/app.js','/present.js','/cheat-sheet','/team-settings','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
+ // A browser counts Windows line ends as normal ones, so the permission for the script has to as well.
+ for(const p of ['/cheat-sheet','/team-settings']){const r=await get(p),code=(await r.text()).replace(/\r\n?/g,'\n').match(/<script>([\s\S]*?)<\/script>/)[1];assert(r.headers.get('content-security-policy').includes(createHash('sha256').update(code).digest('base64')),p)}
  for(const p of ['/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
  assert(!(await (await get('/')).text()).includes('Hidden Valley'),'the page itself holds no data');
  let s=await state();const asks=s.projects.find(p=>p.id==='one').board.asks;

@@ -106,9 +106,14 @@ const WAYS=[["Normal",{}],["Teach me as we go",{Answers:"teach me","Decide for m
 const KEEP="team-settings",served=location.protocol!=="file:"&&!/\.html$/.test(location.pathname);
 // Your taps stay in this browser, so closing the page loses nothing.
 const kept=(()=>{try{return JSON.parse(localStorage.getItem(KEEP))||{}}catch{return {}}})();
-let mode=location.hash==="#change"?"change":"new",game="",games=[],picked={...kept[mode]};
+kept.games??={"":kept.change||{}};delete kept.change;// for each game its own taps, and "" for no game
+let mode=location.hash==="#change"?"change":"new",games=[],game=served&&kept.game||"",typedName=kept.name||"",picked=draft();
+function draft(){return {...(mode==="new"?kept.new:kept.games[game])}}
 const team=TEAM.flatMap(g=>g[2]),find=k=>team.find(q=>q[0]===k),more=q=>q[4]||{};
 const $=(tag,more={},...kids)=>{const one=document.createElement(tag);for(const[k,v]of Object.entries(more))k==="on"?one.addEventListener("click",v):k in one&&k!=="list"?one[k]=v:one.setAttribute(k,v);one.append(...kids.filter(k=>k!==null&&k!==undefined));return one};
+const at=()=>games.find(g=>g.id===game),gameName=()=>game?at()?.name||kept.label||"":typedName;
+// The page of a house style only counts when there is one, or when it isn't known how this game is set.
+const counts=k=>k!=="House style page"||[undefined,"house style"].includes(value(find("Look across games")));
 const now=()=>games.find(g=>g.id===game)?.team||{};// what this game has today, when Save Point could read it
 // Questions about the game itself have no answer until somebody taps one: what's left open, the AI picks.
 const isGame=q=>GAME.includes(q),first=q=>q[3]&&!more(q).many&&!isGame(q)?q[3][0][0]:undefined;
@@ -117,7 +122,7 @@ const words=v=>Array.isArray(v)?v.join(", "):v,other=q=>{const v=value(q),l=[v].
 function set(q,v){
  const base=mode==="change"?now()[q[0]]:undefined;
  if(v===undefined||v===""||Array.isArray(v)&&!v.length||v===base)delete picked[q[0]];else picked[q[0]]=v;save()}
-function save(){try{kept[mode]=picked;localStorage.setItem(KEEP,JSON.stringify(kept))}catch{}}
+function save(){try{if(mode==="new")kept.new=picked;else if(Object.keys(picked).length)kept.games[game]=picked;else delete kept.games[game];Object.assign(kept,{game,name:typedName,label:gameName()});localStorage.setItem(KEEP,JSON.stringify(kept))}catch{}}
 function tap(q,v){
  const m=more(q),old=value(q);
  if(!m.many)return set(q,old===v&&(mode==="change"||isGame(q))?undefined:v);
@@ -140,29 +145,29 @@ const line=q=>{const m=more(q),head=$("div",{},$("h3",{textContent:q[1]}),q[2]?$
 const LABEL={name:"Name",idea:"What you do in it",play:"Runs on",kind:"Kind",players:"Players",view:"View",look:"Look",mood:"Feels",controls:"Controls",age:"For",size:"First version",where:"People get it from",money:"Price"};
 const about=()=>GAME.filter(q=>picked[q[0]]).map(q=>`- ${LABEL[q[0]]}: ${words(picked[q[0]])}`);
 function message(){
- const of=q=>q[0]+": "+value(q),mine=about(),at=games.find(g=>g.id===game);
+ const of=q=>q[0]+": "+value(q),mine=about(),g=at();
  if(mode==="change"){
-  const own=team.filter(q=>picked[q[0]]!==undefined),parts=[];if(!own.length&&!mine.length)return "";
-  if(at?.old)parts.push(`First update the game team in this project from ${at.version} to the newest version from ${REPO}. It adds .team/my-team.md, where these settings live. Show me what changes before you merge it.`);
+  const own=team.filter(q=>picked[q[0]]!==undefined&&counts(q[0])),parts=[];if(!own.length&&!mine.length)return "";
+  if(g?.old)parts.push(`First update the game team in this project from ${g.version} to the newest version from ${REPO}. It adds .team/my-team.md, where these settings live. Show me what changes before you merge it.`);
   if(own.length)parts.push(`Put these in .team/my-team.md, leave every other line as it is:\n\n${own.map(q=>"- "+of(q)).join("\n")}`);
   if(mine.length)parts.push(`And this is new about the game itself. Write it where the game keeps it (AGENTS.md, docs/), and tell me what it touches before you build anything for it:\n\n${mine.join("\n")}`);
-  return `Change my team settings${game?" for "+(at?.name||game):""}. ${parts.join("\n\n")}\n\nThen tell me in one line what is different now.`}
+  return `Change my team settings${gameName()?" for "+gameName():""}. ${parts.join("\n\n")}\n\nThen tell me in one line what is different now.`}
  const a=Object.fromEntries(START.map(q=>[q[0],value(q)]));
- return `Set me up with this team of AI helpers for making games:\n${REPO}\n\nRead SETUP.md and team/skills/team-setup/SKILL.md there, and do as much as you can for me. I'm not a developer: plain words, and tell me what I should see when something worked.\n\n1. Look at what this PC has already. Install nothing yet.\n2. Show me ONE list of everything that's missing: what it's for, how big it is and whether it costs money.\n3. After my one yes, download and install all of it now, at the start, the biggest first. Don't stop to ask for each one.\n4. Then take me through what only I can do, one thing at a time: signing in, Windows asking for permission, buttons in another program. I type passwords and codes myself, never in this chat.\n5. Check that everything works, and fix what doesn't.\n6. Then ask me about ${picked.idea?"what is still open in my idea":"my first idea"}.\n\nMy answers, so you don't have to ask again:\n- I build on: ${words(a.pc)||"ask me"}${a.pc?.length>1?" (set up this one first, then tell me how to add the others)":""}\n- My AIs: ${words(a.ai)||"ask me"}\n- A game already: ${a.game}\n- Engine: ${a.engine}\n- Players have: ${words(picked.play)||"you pick, Windows first"}\n- My own launcher: ${a.launcher}\n\nAbout the game. What I left out: you pick, and tell me.\n${mine.filter(x=>!x.startsWith("- Runs on")).join("\n")||"- Nothing yet, ask me"}\n\nMy team settings, for .team/my-team.md:\n${team.filter(q=>value(q)).map(q=>"- "+of(q)).join("\n")}`}
+ return `Set me up with this team of AI helpers for making games:\n${REPO}\n\nRead SETUP.md and team/skills/team-setup/SKILL.md there, and do as much as you can for me. I'm not a developer: plain words, and tell me what I should see when something worked.\n\n1. Look at what this PC has already. Install nothing yet.\n2. Show me ONE list of everything that's missing: what it's for, how big it is and whether it costs money.\n3. After my one yes, download and install all of it now, at the start, the biggest first. Don't stop to ask for each one.\n4. Then take me through what only I can do, one thing at a time: signing in, Windows asking for permission, buttons in another program. I type passwords and codes myself, never in this chat.\n5. Check that everything works, and fix what doesn't.\n6. Then ask me about ${picked.idea?"what is still open in my idea":"my first idea"}.\n\nMy answers, so you don't have to ask again:\n- I build on: ${words(a.pc)||"ask me"}${a.pc?.length>1?" (set up this one first, then tell me how to add the others)":""}\n- My AIs: ${words(a.ai)||"ask me"}\n- A game already: ${a.game}\n- Engine: ${a.engine}\n- Players have: ${words(picked.play)||"you pick, Windows first"}\n- My own launcher: ${a.launcher}\n\nAbout the game. What I left out: you pick, and tell me.\n${mine.filter(x=>!x.startsWith("- Runs on")).join("\n")||"- Nothing yet, ask me"}\n\nMy team settings, for .team/my-team.md:\n${team.filter(q=>value(q)&&counts(q[0])).map(q=>"- "+of(q)).join("\n")}`}
 function write(){const text=message(),box=document.getElementById("text");if(box)box.value=text||"Tap something above, and the message shows up here.";document.getElementById("copy").disabled=!text;
- const many=Object.keys(picked).length;document.getElementById("said").textContent=mode==="new"?!value(START[0])||!value(START[1])?"Pick your computer and your AI first.":"Ready. You can change any of this later.":many?many+(many===1?" change":" changes")+", ready to copy.":"Tap what should be different."}
+ const many=Object.keys(picked).filter(counts).length;document.getElementById("said").textContent=mode==="new"?!value(START[0])||!value(START[1])?"Pick your computer and your AI first.":"Ready. You can change any of this later.":many?many+(many===1?" change":" changes")+", ready to copy.":"Tap what should be different."}
 function draw(focus){
  for(const one of document.querySelectorAll("#which button"))one.setAttribute("aria-pressed",one.dataset.mode===mode);
  const main=document.getElementById("main"),y=scrollY,parts=[],isOpen=document.querySelector("details")?.open,part=(name,short,...kids)=>{const id="p"+parts.length;parts.push([id,short]);const one=$("section",{id},$("h2",{textContent:name}),...kids);main.append(one);return one};main.replaceChildren();
  if(mode==="new")part("First, about you","You",...START.map(line));
  else{
-  const chips=games.length?$("div",{className:"chips"},...games.map(g=>$("button",{ariaPressed:String(game===g.id),textContent:g.name,on:()=>{game=game===g.id?"":g.id;picked={};save();draw()}}))):$("div",{className:"q"},$("div",{},$("h3",{textContent:"Its name"})),$("input",{value:game,maxLength:60,ariaLabel:"The game's name",oninput:e=>{game=clean(e.target.value);write()}}));
-  const at=games.find(g=>g.id===game);
-  part("Which game?","Which game",$("p",{textContent:games.length?"Pick one, and you see how it's set today. Or pick none, and paste the message in the chat of any game.":"Leave it empty if you paste this in that game's own chat."}),chips,at?$("p",{className:"hint",textContent:at.old?`${at.name} has team ${at.version}, from before these settings. The message asks its AI to update that first.`:at.team?`This is how ${at.name} is set now.`:""}):null)}
+  const chips=games.length?$("div",{className:"chips"},...games.map(g=>$("button",{ariaPressed:String(game===g.id),textContent:g.name,on:()=>{game=game===g.id?"":g.id;picked=draft();save();draw()}}))):$("div",{className:"q"},$("div",{},$("h3",{textContent:"Its name"})),$("input",{value:gameName(),maxLength:60,ariaLabel:"The game's name",oninput:e=>{typedName=clean(e.target.value);game="";save();write()}}));
+  const g=at();
+  part("Which game?","Which game",$("p",{textContent:games.length?"Pick one, and you see how it's set today. Or pick none, and paste the message in the chat of any game.":"Leave it empty if you paste this in that game's own chat."}),chips,g?$("p",{className:"hint",textContent:g.old?`${g.name} has team ${g.version}, from before these settings. The message asks its AI to update that first.`:g.team?`This is how ${g.name} is set now.`:""}):null)}
  const theGame=()=>part(mode==="new"?"Your game":"The game itself","The game",$("p",{textContent:mode==="new"?"Skip what you don't know yet. Your AI picks, and tells you.":"Only what should be different from now on."}),...GAME.map(line));
  if(mode==="new")theGame();
  for(const[at,[name,why,list]]of TEAM.entries()){
-  const lines=list.filter(q=>q[0]!=="House style page"||mode==="change"||value(find("Look across games"))==="house style").map(line);
+  const lines=list.filter(q=>counts(q[0])).map(line);
   if(at===TEAM.length-1){const id="p"+parts.length;parts.push([id,name]);main.append($("section",{id},$("details",{open:!!isOpen},$("summary",{textContent:name}),$("p",{textContent:why}),...lines)))}
   else part(name,["The team","All your games","Folders","Clean-up"][at]||name,why?$("p",{textContent:why}):null,at===0&&mode==="new"?$("div",{className:"chips",role:"group",ariaLabel:"Start from"},...WAYS.map(([n,w])=>$("button",{textContent:n,on:()=>{for(const q of team)delete picked[q[0]];Object.assign(picked,w);save();draw()}}))):null,...lines)}
  if(mode==="change")theGame();
@@ -171,10 +176,14 @@ function draw(focus){
  document.getElementById("jump").replaceChildren(...parts.map(([id,name])=>$("a",{href:"#"+id,textContent:name,on:e=>{e.preventDefault();const one=document.getElementById(id),d=one.querySelector("details");if(d)d.open=true;one.scrollIntoView()}})));
  write();scrollTo(0,y);
  if(focus)document.querySelector(`[data-key="${CSS.escape(focus[0])}"] .pick`)?.children[focus[1]]?.focus({preventScroll:true})}
-for(const one of document.querySelectorAll("#which button"))one.onclick=()=>{mode=one.dataset.mode;picked={...kept[mode]};draw()};
-document.getElementById("undo").onclick=()=>{picked={};game="";save();draw();scrollTo(0,0)};
+for(const one of document.querySelectorAll("#which button"))one.onclick=()=>{mode=one.dataset.mode;picked=draft();draw()};
+document.getElementById("undo").onclick=()=>{picked={};if(mode==="change"&&!game)typedName="";save();draw();scrollTo(0,0)};
 document.getElementById("copy").onclick=async()=>{const text=message(),said=document.getElementById("said"),box=document.getElementById("text");let ok=false;try{await navigator.clipboard.writeText(text);ok=true}catch{box.focus();box.select();ok=document.execCommand("copy")}said.textContent=ok?"Copied. Now paste it to your AI.":"Mark the text above and copy it by hand."};
 // Opened from Save Point, it knows your games and how each one is set.
-if(served)fetch("/api/state").then(r=>r.ok?r.json():null).then(s=>{games=(s?.projects||[]).filter(p=>p.setup).map(p=>({id:p.id,name:p.name,...p.setup}));if(games.length&&mode==="change")draw()}).catch(()=>{});
+if(served)fetch("/api/state").then(r=>r.ok?r.json():null).then(s=>{games=(s?.projects||[]).filter(p=>p.setup).map(p=>({id:p.id,name:p.name,...p.setup}));
+ if(game&&!at()){game="";if(mode==="change")picked=draft()}
+ // What a game has by now is no change any more.
+ for(const g of games)for(const[k,v]of Object.entries(kept.games[g.id]||{}))if(words(v)===g.team?.[k])delete kept.games[g.id][k];
+ if(mode==="change")picked=draft();save();if(games.length&&mode==="change")draw()}).catch(()=>{});
 draw();
 </script></body></html>

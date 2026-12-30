@@ -4,8 +4,8 @@ import {spawn,spawnSync} from 'node:child_process';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const me=fileURLToPath(import.meta.url),root=path.dirname(me),url='http://127.0.0.1:48172',has=x=>process.argv.includes(x),home=os.homedir(),system=process.platform;
-const into=has('--into')?path.resolve(process.argv[process.argv.indexOf('--into')+1]):'';// only for tests: a folder that plays the desktop
+const me=fileURLToPath(import.meta.url),root=path.dirname(me),url='http://127.0.0.1:48172',has=x=>process.argv.includes(x),home=os.homedir();
+const into=has('--into')?path.resolve(process.argv[process.argv.indexOf('--into')+1]):'',system=into&&process.env.SP_SYSTEM||process.platform;// only for tests: a folder that plays the desktop
 const up=()=>fetch(url+'/app.webmanifest',{signal:AbortSignal.timeout(1500)}).then(r=>r.ok?'new':'old',()=>''),wait=ms=>new Promise(ok=>setTimeout(ok,ms));
 
 // Keeps the server going, without a window: again after newer files, and again after a crash, but not without end.
@@ -35,13 +35,19 @@ function show(){
  if(system==='darwin'){const found=['Google Chrome','Microsoft Edge','Brave Browser'].find(x=>fs.existsSync(`/Applications/${x}.app`));return found?run('open',['-na',found,'--args',app]):run('open',[url])}
  const found=['google-chrome','chromium','chromium-browser','microsoft-edge','brave-browser'].find(x=>spawnSync('which',[x]).status===0);return found?run(found,[app]):run('xdg-open',[url])
 }
+// The icon of a Mac program: one file with our picture in it.
+function macIcon(){
+ const png=fs.readFileSync(path.join(root,'icon-512.png')),head=(name,size)=>{const b=Buffer.alloc(8);b.write(name,0,'latin1');b.writeUInt32BE(size,4);return b};
+ return Buffer.concat([head('icns',png.length+16),head('ic09',png.length+8),png])
+}
 const quote=x=>`"${x}"`;
 // Where this system keeps its icons, and what goes there.
 function places(){
  if(system==='darwin'){
   const app=path.join(into||path.join(home,'Applications'),'Save Point.app'),x=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  return [[path.join(app,'Contents','Info.plist'),`<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleName</key><string>Save Point</string><key>CFBundleIdentifier</key><string>local.savepoint</string><key>CFBundleExecutable</key><string>run</string><key>LSUIElement</key><true/></dict></plist>\n`],
+  return [[path.join(app,'Contents','Info.plist'),`<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleName</key><string>Save Point</string><key>CFBundleIdentifier</key><string>local.savepoint</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleExecutable</key><string>run</string><key>CFBundleIconFile</key><string>icon</string><key>LSUIElement</key><true/></dict></plist>\n`],
    [path.join(app,'Contents','MacOS','run'),`#!/bin/sh\nexec ${quote(process.execPath)} ${quote(me)}\n`,0o755],
+   [path.join(app,'Contents','Resources','icon.icns'),macIcon()],
    [path.join(into||path.join(home,'Library','LaunchAgents'),'local.savepoint.plist'),`<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Label</key><string>local.savepoint</string><key>ProgramArguments</key><array><string>${x(process.execPath)}</string><string>${x(me)}</string><string>--serve</string></array><key>RunAtLoad</key><true/></dict></plist>\n`]]
  }
  const entry=more=>`[Desktop Entry]\nType=Application\nName=Save Point\nExec=${quote(process.execPath)} ${quote(me)}${more}\nIcon=${path.join(root,'icon-512.png')}\nTerminal=false\n`;
@@ -64,7 +70,11 @@ foreach($p in $places){$n++;$file=Join-Path $p 'Save Point.lnk'
 }
 function install(remove){
  if(system==='win32')return windows(remove);
- for(const [file,text,mode] of places())if(remove)fs.rmSync(file,{force:true});else{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,text,{mode:mode||0o644})}
+ for(const [file,text,mode] of places())if(remove){
+  fs.rmSync(file,{force:true});
+  // The program's own folders go too, once nothing is left in them.
+  if(file.includes('Save Point.app'))for(let d=path.dirname(file);d.includes('Save Point.app');d=path.dirname(d))try{fs.rmdirSync(d)}catch{break}
+ }else{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,text,{mode:mode||0o644})}
 }
 try{
  if(has('--serve'))await serve();

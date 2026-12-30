@@ -2,7 +2,9 @@ const $=s=>document.querySelector(s),e=s=>String(s??'').replace(/[&<>"]/g,c=>({'
 const STREAM='savepoint-stream',box={get:()=>{try{return localStorage.getItem(STREAM)==='1'}catch{return false}},set:v=>{try{localStorage.setItem(STREAM,v?'1':'0')}catch{}}};
 // Remembered per browser, so the recording PC stays on stream after a reload. ?stream=1 always starts on stream.
 let air=box.get()||new URLSearchParams(location.search).get('stream')==='1',sure=false;
-let S=null,at='today',seen='',online=true,shot=0,ask=null,dirty=false,open={},drafts={},setup={};
+let S=null,at='today',seen='',online=true,shot=0,ask=null,open={},drafts={},setup={};
+// What somebody typed and didn't save yet, for each form. It's put back every time the page draws itself again.
+const typed={},FORMS='#edit,#add,#connect,#words',formOf=f=>f.id==='edit'?'edit '+f.dataset.id:f.id;
 const sent=new Map(),HIDE='Hide on stream';
 const picker=()=>S.stream?'':`<button class="quiet" id="pick" aria-pressed="${!!open.hide}">${open.hide?'Done hiding':'Choose what to hide on stream'}</button>`;
 
@@ -154,7 +156,7 @@ function settings(){
  ${thinOnes()}
  <section><h2>What viewers see</h2><p class="dim">“Go on stream” hides everything you switch off here, plus notes, settings and answers you typed.</p>
  ${S.projects.map(p=>`<div class="set"><div><b>${e(p.name)}</b><br><span class="dim small">${p.repo?(p.ok||S.preview?'Saved '+e(low(p.saved)):e(why(p.problems.repo))):'No GitHub project linked'}</span></div><button class="btn" data-air="${p.id}" data-on="${p.stream?0:1}" aria-pressed="${p.stream}">${p.stream?'On stream':'Hidden on stream'}</button><button class="quiet" data-edit="${p.id}">Edit page</button><button class="quiet" data-drop="${p.id}">${open['drop'+p.id]?'Sure? Take it off the page':'Remove'}</button></div>`).join('')}</section>
- <section><h2>Words that never show on stream</h2><p class="dim">Names, places or story secrets, one per line. Any line with one of these words disappears on stream. Pictures aren’t checked.</p><div class="form"><textarea class="box" id="words" rows="5" aria-label="Words that never show on stream">${e(setup.words??S.words.join('\n'))}</textarea><div><button class="btn main" id="savewords">Save words</button></div>${say('w')}</div></section>
+ <section><h2>Words that never show on stream</h2><p class="dim">Names, places or story secrets, one per line. Any line with one of these words disappears on stream. Pictures aren’t checked.</p><div class="form"><textarea class="box" id="words" rows="5" aria-label="Words that never show on stream">${e(S.words.join('\n'))}</textarea><div><button class="btn main" id="savewords">Save words</button></div>${say('w')}</div></section>
  <section><h2>Add a game, app or website</h2><p class="dim">It only needs a project on your GitHub. It starts hidden on stream.</p><div class="set"><div><b>New GitHub projects</b><br><span class="dim small">${S.auto?'A project you work on shows up here by itself.':'You add each one yourself.'}</span></div><button class="btn" id="auto" aria-pressed="${S.auto}">${S.auto?'Added by themselves':'Add them by themselves'}</button></div><form class="form" id="add"><div><label for="a-repo">GitHub project</label><input id="a-repo" name="repo" list="others" autocomplete="off" required pattern="[A-Za-z0-9._\\-]+"><datalist id="others">${S.others.map(x=>`<option value="${e(x)}">`).join('')}</datalist></div><div><label for="a-name">Name on the page</label><input id="a-name" name="name" maxlength="60" required></div><div><label for="a-kind">Kind</label><select id="a-kind" name="kind"><option>Games</option><option selected>Apps</option><option>Websites and tools</option></select></div><div><button class="btn main">Add it</button></div>${say('a')}</form></section>
  <section><h2>On your other computers and your phone</h2><p class="dim">${S.local?'This copy runs on this computer only, so only this computer can open it. To have it everywhere, it moves to a server that is always on, with a sign-in in front. The steps are in its README.':'Open this same address there and sign in. Then make it an app: on a computer or Android phone press “Get the app” at the top, on an iPhone tap Share, then Add to Home Screen.'}</p></section>
  <section><h2>GitHub key</h2><p class="dim">Save Point can only read, never change anything. The key stays on your server.</p><ol class="how"><li>Open <a class="link" href="${gh}" target="_blank" rel="noopener">GitHub’s new key page</a> and name the key Save Point.</li><li>Under Repository access, pick All repositories. New projects then work by themselves.</li><li>Under Permissions, add Contents, Issues and Pull requests. Leave all three on Read-only.</li><li>Press Generate token, copy it, and paste it here.</li></ol><form class="form" id="connect"><div><label for="token">New key</label><input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" ${S.preview?'disabled':''}></div><div><button class="btn main" ${S.preview?'disabled':''}>Connect</button></div>${S.preview?'<p class="dim">Off in the preview.</p>':say('k')}</form></section></div>`+foot()
@@ -164,9 +166,17 @@ function draw(top){
  if(!['today','setup'].includes(at)&&!by(at)||S.stream&&at==='setup')at='today';
  $('#air').className='btn'+(S.stream?' air':'');$('#air').textContent=sure?'Sure? Show everything':S.stream?'On stream':'Go on stream';$('#air').setAttribute('aria-pressed',S.stream);
  $('#setup').hidden=$('#team').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;
+ notice();slots();
+ const y=scrollY,was=$('#main').contains(document.activeElement)&&typing()?document.activeElement:null,spot=was&&(()=>{try{return [was.selectionStart,was.selectionEnd]}catch{}})();
+ $('#main').innerHTML=at==='today'?today():at==='setup'?settings():project(by(at));
+ for(const f of document.querySelectorAll(FORMS))for(const [id,v] of Object.entries(typed[formOf(f)]||{})){const x=document.getElementById(id);if(x)x.value=v}
+ // Whoever is typing goes on in the same place.
+ const same=was&&!top&&(was.id?document.getElementById(was.id):was.dataset.t&&document.querySelector(`[data-t="${was.dataset.t}"]`));if(same){same.focus({preventScroll:true});try{if(spot?.[0]!=null)same.setSelectionRange(...spot)}catch{}}
+ scrollTo(0,top?0:y)
+}
+function notice(){
  const stale=!S.preview&&S.checked&&Date.now()-Date.parse(S.checked)>S.every*3,m=!online?'Can’t reach your server. You see the last page it sent.':stale&&!S.stream?`GitHub was last read ${low(S.checked)}. Check the key in Settings.`:'';
  $('#alert').innerHTML=m?`<p class="bar2">${e(m)}</p>`:'';
- slots();const y=scrollY;$('#main').innerHTML=at==='today'?today():at==='setup'?settings():project(by(at));scrollTo(0,top?0:y)
 }
 const typing=()=>document.activeElement?.matches?.('textarea,input,select');
 let turn=0;
@@ -176,13 +186,14 @@ async function poll(force){
   const r=await fetch('/api/state'+(mode?'?stream=1':''),{signal:AbortSignal.timeout(9000)});if(!r.ok)throw 0;const t=await r.text();
   if(n!==turn||mode!==air)return;
   const was=online;online=true;
-  if(force||t!==seen||!was){const x=JSON.parse(t);if(!typing()&&!dirty&&S?.build&&x.build!==S.build)return location.reload();if(force||!typing()&&!dirty){seen=t;S=x;draw()}}
- }catch{if(n!==turn)return;if(mode!==(S?.stream??mode)){S=null;seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}else if(S){online=false;if(!typing())draw()}else $('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}
+  if(force||t!==seen||!was){const x=JSON.parse(t);if(!typing()&&!Object.keys(typed).length&&S?.build&&x.build!==S.build)return location.reload();if(force||!typing()){seen=t;S=x;draw()}else notice()}
+ }catch{if(n!==turn)return;if(mode!==(S?.stream??mode)){S=null;seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}else if(S){online=false;force?draw():notice()}else $('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}
 }
-// Reads it all again while somebody edits a page, and keeps what they typed and didn't save yet.
-async function again(){
- const typed=dirty?[...$('#edit')?.elements||[]].filter(x=>x.id&&x.type!=='file').map(x=>[x.id,x.value]):[];
- await poll(true);for(const [id,v] of typed){const x=document.getElementById(id);if(x)x.value=v}
+// Sends a form. What was typed stays until it's saved, and what was typed meanwhile stays after that too.
+async function sends(f,to,body){
+ const k=formOf(f),was={...typed[k]},r=await post(to,body);
+ if(r===200&&typed[k]){for(const [id,v] of Object.entries(was))if(typed[k][id]===v)delete typed[k][id];if(!Object.keys(typed[k]).length)delete typed[k]}
+ return r
 }
 async function post(to,body){try{const r=await fetch('/api/'+to,{method:'POST',headers:{'Content-Type':'application/json','X-Savepoint':to},body:JSON.stringify(body)});return r.status}catch{return 0}}
 const saveAnswer=(id,answer,wait=0)=>{drafts[id]=answer;clearTimeout(sent.get(id));sent.set(id,setTimeout(async()=>{const s=await post('answer',{id,answer});
@@ -197,8 +208,8 @@ document.addEventListener('click',async ev=>{
   // Clear the private page first, then load the other one.
   if(air){S={...S,stream:true,projects:[],answers:{},notes:[],words:[],others:[],pcs:null};seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Getting the stream page…</p>'}
   if(!air&&new URLSearchParams(location.search).has('stream'))history.replaceState(null,'','/');
-  drafts={};open={};setup={};at=at==='setup'?'today':at;dirty=false;return poll(true)}
- if(d.go){at=d.go;shot=0;setup={};open.edit='';dirty=false;draw(true)}
+  drafts={};open={};setup={};at=at==='setup'?'today':at;delete typed.connect;return poll(true)}
+ if(d.go){at=d.go;shot=0;setup={};open.edit='';delete typed.connect;draw(true)}
  else if(d.ask){const a=mine({id:d.ask})===d.a?'':d.a;open[d.ask]=false;saveAnswer(d.ask,a);draw();document.querySelector(`[data-ask="${d.ask}"][data-a="${CSS.escape(d.a)}"]`)?.focus({preventScroll:true})}
  else if(d.own){open[d.own]=b.getAttribute('aria-expanded')!=='true';draw();document.querySelector(`[data-t="${d.own}"]`)?.focus()}
  else if(d.copy){const p=by(d.copy);if(await copy(b,`My answers for ${p.name}:\n${asks(p.id).filter(mine).map(a=>`- ${a.title} ${mine(a)}`).join('\n')}\n\nPut them on the board and carry on.`,'Copied. Paste it to the Lead')&&p.lead)window.open(p.lead,'_blank','noopener,noreferrer')}
@@ -209,25 +220,25 @@ document.addEventListener('click',async ev=>{
  else if(d.week){open['week'+d.week]=!open['week'+d.week];draw()}
  else if(d.show)present(by(d.of),+d.show,b);
  else if(d.tab){open['tab'+d.of]=d.tab;draw();document.querySelector(`[data-tab="${d.tab}"]`)?.focus({preventScroll:true})}
- else if(d.edit){const same=at===d.edit&&open.edit===d.edit&&!d.why;at=d.edit;dirty=false;setup=d.why?{e:['Paste the link to this Lead’s chat once. Then every T3 Code button for it works.']}:{};open.edit=same?'':d.edit;draw();$('#edit')?.scrollIntoView({block:'center'})}
+ else if(d.edit){const same=at===d.edit&&open.edit===d.edit&&!d.why;at=d.edit;if(same)delete typed['edit '+d.edit];setup=d.why?{e:['Paste the link to this Lead’s chat once. Then every T3 Code button for it works.']}:{};open.edit=same?'':d.edit;draw();$('#edit')?.scrollIntoView({block:'center'})}
  else if(d.hide){if(await post('hide',{id:d.hide,hidden:d.off==='1'})===200)poll(true)}
  else if(b.id==='pick'){open.hide=!open.hide;draw()}
  else if(d.more){open['jobs'+d.more]=!open['jobs'+d.more];draw()}
  else if(d.big){const x=$('#big');x.innerHTML=`<img src="${e(d.big)}" alt="Larger picture. Click to close.">`;x.showModal()}
  else if(d.air){if(await post('project',{id:d.air,stream:d.on==='1'})===200)poll(true)}
- else if(d.drop){if(!open['drop'+d.drop]){open['drop'+d.drop]=true;draw()}else if(await post('project',{id:d.drop,removed:true})===200){delete open['drop'+d.drop];poll(true)}}
- else if(b.id==='savewords'){const w=$('#words').value.split('\n').map(x=>x.trim()).filter(Boolean),r=await post('words',{words:w});setup={w:r===200?['Saved.']:['Not saved. Keep each line under 80 letters.',1],...(r===200?{}:{words:$('#words').value})};poll(true)}
+ else if(d.drop){if(!open['drop'+d.drop]){open['drop'+d.drop]=true;draw()}else if(await post('project',{id:d.drop,removed:true})===200){delete open['drop'+d.drop];delete typed['edit '+d.drop];poll(true)}}
+ else if(b.id==='savewords'){const w=$('#words').value.split('\n').map(x=>x.trim()).filter(Boolean),r=await sends($('#words'),'words',{words:w});setup={w:r===200?['Saved.']:['Not saved. Keep each line under 80 letters.',1]};poll(true)}
  else if(d.fill){const l=d.fill==='all'?S.projects.filter(p=>p.repo&&p.ok&&lacks(p).length):[by(d.fill)];if(await copy(b,fill(l),'Copied. Paste it to your AI')&&l.length===1&&l[0].lead)window.open(l[0].lead,'_blank','noopener,noreferrer')}
- else if(d.find){if(await post('project',{id:d.find,find:d.on==='1'})===200)again()}
- else if(d.first||d.off){const f=b.closest('#edit');if(f&&await post('project',{id:f.dataset.id,...(d.first?{first:d.first}:{off:d.off})})===200)again()}
+ else if(d.find){if(await post('project',{id:d.find,find:d.on==='1'})===200)poll(true)}
+ else if(d.first||d.off){const f=b.closest('#edit');if(f&&await post('project',{id:f.dataset.id,...(d.first?{first:d.first}:{off:d.off})})===200)poll(true)}
  else if(b.id==='auto'){if(await post('auto',{on:!S.auto})===200)poll(true)}
  else if(b.id==='get'&&ask){const x=ask;ask=null;x.prompt();b.hidden=true}
 });
 document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target;
- if(f.id==='add'){const r=await post('project',{repo:$('#a-repo').value.trim(),name:$('#a-name').value,kind:$('#a-kind').value});setup={a:r===200?['Added. Its first reading takes up to two minutes.']:r===409?['That one is on the page already.',1]:['That didn’t work. Check the project’s name.',1]};poll(true)}
+ if(f.id==='add'){const r=await sends(f,'project',{repo:$('#a-repo').value.trim(),name:$('#a-name').value,kind:$('#a-kind').value});setup={a:r===200?['Added. Its first reading takes up to two minutes.']:r===409?['That one is on the page already.',1]:['That didn’t work. Check the project’s name.',1]};poll(true)}
  if(f.id==='edit'){const links=$('#e-links').value.split('\n').filter(x=>x.trim()).map(x=>{const i=x.lastIndexOf('|');return {name:x.slice(0,Math.max(0,i)).trim(),url:x.slice(i+1).trim()}});
-  const r=await post('project',{id:f.dataset.id,name:$('#e-name').value,kind:$('#e-kind').value,line:$('#e-line').value,lead:$('#e-lead').value.trim(),links});if(r===200){setup={e:['Saved.']};dirty=false;poll(true)}else{f.querySelector('.say')?.remove();f.insertAdjacentHTML('beforeend','<p class="say bad" role="status">Not saved. The chat needs a T3 Code thread link. Each link needs a name, a | and an address that starts with https:// or drift://open.</p>')}}
- if(f.id==='connect'){const i=$('#token'),token=i.value.trim();i.value='';setup={k:['Checking the key…']};draw();const r=await post('connect',{token});setup={k:r===200?['Connected.']:r===422?['GitHub didn’t accept that key, or it can’t see your projects.',1]:r===400?['That isn’t a GitHub key. It starts with github_pat_.',1]:r===409?['It’s busy reading. Try again in a moment.',1]:['Couldn’t connect. Try again.',1]};poll(true)}
+  const r=await sends(f,'project',{id:f.dataset.id,name:$('#e-name').value,kind:$('#e-kind').value,line:$('#e-line').value,lead:$('#e-lead').value.trim(),links});setup={e:r===200?['Saved.']:['Not saved. The chat needs a T3 Code thread link. Each link needs a name, a | and an address that starts with https:// or drift://open.',1]};if(r===200)poll(true);else draw()}
+ if(f.id==='connect'){const i=$('#token'),token=i.value.trim();i.value='';delete typed.connect;setup={k:['Checking the key…']};draw();const r=await post('connect',{token});setup={k:r===200?['Connected.']:r===422?['GitHub didn’t accept that key, or it can’t see your projects.',1]:r===400?['That isn’t a GitHub key. It starts with github_pat_.',1]:r===409?['It’s busy reading. Try again in a moment.',1]:['Couldn’t connect. Try again.',1]};poll(true)}
 });
 // Pictures become small ones here, before they go to the server: at most 1600 wide.
 async function addPictures(files){
@@ -237,11 +248,12 @@ async function addPictures(files){
   const g=c.getContext('2d');g.fillStyle='#101116';g.fillRect(0,0,c.width,c.height);g.drawImage(pic,0,0,c.width,c.height);
   if(await post('picture',{id,data:c.toDataURL('image/jpeg',.86).split(',')[1]})!==200)bad++
  }catch{bad++}
- setup={e:bad?[`${count(bad,'picture')} didn’t work. Use a PNG, JPG or WebP. A page holds twelve of your own.`,1]:['Added.']};again()
+ setup={e:bad?[`${count(bad,'picture')} didn’t work. Use a PNG, JPG or WebP. A page holds twelve of your own.`,1]:['Added.']};poll(true)
 }
-document.addEventListener('change',ev=>{if(ev.target.id==='e-pic')addPictures(ev.target.files);else if(ev.target.closest('#edit,#add'))dirty=true});
+function keep(x){const f=x.type!=='file'&&x.id&&x.closest(FORMS);if(f)(typed[formOf(f)]??={})[x.id]=x.value}
+document.addEventListener('change',ev=>{if(ev.target.id==='e-pic')addPictures(ev.target.files);else keep(ev.target)});
 document.addEventListener('paste',ev=>{const l=[...ev.clipboardData?.files||[]];if(l.length&&$('#edit')){ev.preventDefault();addPictures(l)}});
 addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();ask=ev;$('#get').hidden=false});addEventListener('appinstalled',()=>{ask=null;$('#get').hidden=true});
-document.addEventListener('input',ev=>{if(ev.target.type!=='file'&&ev.target.closest('#edit,#add'))dirty=true;const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const x=$('#send');if(x)x.outerHTML=sendBar(x.dataset.only);slots()});
+document.addEventListener('input',ev=>{keep(ev.target);const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const x=$('#send');if(x)x.outerHTML=sendBar(x.dataset.only);slots()});
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>{const l=document.querySelectorAll('.hero>img');if(l.length>1){shot++;l.forEach((x,i)=>x.classList.toggle('on',i===shot%l.length))}},9000);
 setInterval(()=>poll(),20000);poll(true);

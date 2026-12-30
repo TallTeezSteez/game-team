@@ -55,7 +55,7 @@ export function openStore(file,folder=''){
    if(!/^[0-9a-f]{16}$/.test(x?.id)||typeof x.hidden!=='boolean')return 400;
    const s=store.settings(),set=new Set(s.hidden);
    // A job's issue goes along: once it's finished it may come back under the issue's own name.
-   const ids=[x.id],f=store.feed().projects;for(const p of store.projects())for(const j of f[p.id]?.board?.jobs||[])if(j.issue&&idOf(p,j.title)===x.id)ids.push(key(p.id,'issue',String(j.issue)));
+   const ids=[x.id],f=store.feed().projects;for(const p of store.projects())for(const j of [...(f[p.id]?.board?.jobs||[]),...(f[p.id]?.todo||[])])if(j.issue&&idOf(p,j.title)===x.id)ids.push(key(p.id,'issue',String(j.issue)));
    // Which project it belongs to, so what is hidden in one leaves the others as they are.
    const at=x.hidden&&ownerOf(store.projects(),f)(x.id);
    for(const id of ids){set.delete(id);if(x.hidden)set.add(id)}store.saveSettings(kept({...s,where:{...s.where,...(at&&Object.fromEntries(ids.map(id=>[id,at])))}},set));return 200
@@ -86,6 +86,8 @@ export function openStore(file,folder=''){
     if(x.first!==undefined||x.off!==undefined){
      const n=x.first??x.off;if(!PICTURE.test(n||''))return 400;
      if(x.first)change.first=n;else if((known.mine||[]).includes(n)){change.mine=known.mine.filter(m=>m!==n)}else{const l=new Set(known.off||[]);l.delete(n)||l.add(n);change.off=[...l].slice(-60)}
+     // The cover is always a picture you can see.
+     if(x.first)change.off=(known.off||[]).filter(m=>m!==n)
     }
     if(x.lead!==undefined){if(x.lead!==''&&!chat(x.lead))return 400;change.lead=x.lead}
     if(x.links!==undefined){if(!Array.isArray(x.links)||x.links.length>12||!x.links.every(l=>text(l?.name,60)&&link(l.url)))return 400;change.links=x.links.map(l=>({name:l.name.trim(),url:l.url}))}
@@ -120,9 +122,9 @@ const ownerOf=(projects,feed)=>{
  const all=new Map();
  for(const p of projects){
   const d=feed[p.id]||{},b=d.board,add=x=>all.set(x,p.id);
-  for(const x of [...(b?.jobs||[]),...(b?.asks||[])]){add(idOf(p,x.title));if(x.issue)add(key(p.id,'issue',String(x.issue)))}
+  for(const x of [...(b?.jobs||[]),...(b?.asks||[]),...(d.todo||[])]){add(idOf(p,x.title));if(x.issue)add(key(p.id,'issue',String(x.issue)))}
   for(const x of [...(d.history||[]),...(b?.done||[])]){add(idOf(p,x[0]));if(x[2])add(key(p.id,'issue',String(x[2])))}
-  for(const x of [...(d.pulls||[]).map(x=>x.number),...(d.changes||[]).map(x=>x[2])])if(x)add(key(p.id,'pull',String(x)))
+  for(const x of [...[...(d.pulls||[]),...(d.drafts||[])].map(x=>x.number),...(d.changes||[]).map(x=>x[2])])if(x)add(key(p.id,'pull',String(x)))
  }
  return id=>all.get(id)
 };
@@ -140,6 +142,8 @@ export function carry(set,projects,was,now){
    // A hidden job that has an issue by now is known by it from here on.
    if(part==='jobs'){for(const x of fresh)if(x.issue&&hidden.has(idOf(p,x.title)))hidden.add(issue(p,x.issue));lost=gone.some(g=>!g.issue)}
   }
+  // An open issue of a project without a board: the same, by its number.
+  for(const x of [...(a?.todo||[]),...(b?.todo||[])])if(x.issue&&hidden.has(idOf(p,x.title)))hidden.add(issue(p,x.issue));
   // The same for finished work. A hidden job that left the board without an issue may be any of what is new there, so all of that waits for the owner.
   const old=new Set((a?.history||[]).map(x=>x[0])),done=b?.history||[],fresh=done.filter(x=>!old.has(x[0]));
   if(lost&&a?.history&&!fresh.some(x=>hidden.has(idOf(p,x[0]))))for(const x of fresh)hidden.add(idOf(p,x[0]));
@@ -170,8 +174,8 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
   const pics=all.filter(x=>!(p.off||[]).includes(nameOf(x))).sort((a,b)=>(nameOf(b)===p.first)-(nameOf(a)===p.first)).slice(0,8),icon=d.icon&&pictures(d.icon)?'/pictures/'+d.icon:'';
   // Without a board the same bench is filled from GitHub: open work, finished work that waits for a look, and the open list.
   const asPull=x=>({id:key(p.id,'pull',String(x.number)),title:x.title,hidden:mine(p,x.number,x.refs),secret:MARK.test(x.title),...(stream?{}:{pull:x.number})}),todo=!b&&items(p,(d.todo||[]).map(({busy,...x})=>({...x,state:busy?'open':'hold',secret:MARK.test(x.title)})),true);
-  const bench=!b&&d.ok&&{jobs:[...(d.drafts||[]).map(x=>({...asPull(x),state:'open'})),...(d.pulls||[]).map(x=>({...asPull(x),state:'sent'})),...todo].filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title))};
-  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:[p.line,d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)),about:d.about&&{intro:clear(d.about.intro)?d.about.intro:'',points:pairs(d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
+  const bench=!b&&(d.ok||[d.drafts,d.pulls,d.todo,d.history].some(x=>x?.length))&&{jobs:[...(d.drafts||[]).map(x=>({...asPull(x),state:'open'})),...(d.pulls||[]).map(x=>({...asPull(x),state:'sent'})),...todo].filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title))};
+  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:[p.line,d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)),about:d.about&&{intro:clear(d.about.intro)?d.about.intro:'',points:pairs(d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
    changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:pairs(d.news),milestones:(d.milestones||[]).filter(m=>clear(m.title)&&clear(m.can)),
    board:b&&{focus:clear(b.focus)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:b.steps.filter(x=>clear(x.title)),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!off(p,'issue',x[2])&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
@@ -212,7 +216,8 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
  const manifest={name:'Save Point',short_name:'Save Point',id:'/',start_url:'/',display:'standalone',background_color:'#101116',theme_color:'#14151b',icons:[192,512].map(n=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose:'any maskable'}))};
  // Pages that also work by a double-click, so their script is inside them.
  const whole=Object.fromEntries(['cheat-sheet','team-settings'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
- const hash=x=>[...x.toString().matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
+ // A browser counts Windows line ends as normal ones before it checks a script.
+ const hash=x=>[...x.toString().replace(/\r\n?/g,'\n').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
  const art=new Set(fs.existsSync(path.join(own,'art'))?fs.readdirSync(path.join(own,'art')):[]),folder=path.join(dir,'pictures');
  const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project',picture:'picture',auto:'auto'};
  return async(req,res)=>{

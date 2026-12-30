@@ -42,7 +42,7 @@ Save Point checks Cloudflare's signature on every request itself, so a mistake i
 Works with a folder of Markdown pages and Excalidraw boards, like Drift or Obsidian keep.
 
 1. Tell it where the folder is: put `SAVEPOINT_NOTES=/path/to/notes` before the start command (on Windows, `set SAVEPOINT_NOTES=C:\path\to\notes` on a line of its own first), or `SP_NOTES=/path/to/notes` with Docker. It only reads there, and only the pages you link.
-2. Open the project, press Edit this page and add the page under Links: `Storyboard | drift://open?page=Notes/My Game/Storyboard.md`. In Drift, right-click the page and pick Copy link. In Obsidian, use Copy Obsidian URL.
+2. Open the project, press Edit this page and add the page under Links: `Storyboard | drift://open?page=Notes/My%20Game/Storyboard.md`. In Drift, right-click the page and pick Copy link. In Obsidian, use Copy Obsidian URL.
 
 A frame on a board is one slide. A page is cut at `---` lines, or else at its headings. Without the folder the same button opens the notes app.
 

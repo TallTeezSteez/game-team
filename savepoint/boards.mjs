@@ -97,18 +97,31 @@ export const parseMilestones=raw=>{
 };
 export const parseNews=raw=>raw.split('\n').map(x=>x.split('|').map(plain)).filter(x=>x.length>1&&x[0]&&x[1]).slice(0,4).map(x=>[withMark(x[0],marked(x)),x[1]]);
 // For a project without a board: what its README, its changelog and its releases say.
-const cut=(x,n)=>x.length>n?x.slice(0,n).replace(/\s+\S*$/,'')+'…':x,isVersion=x=>/^(?:version |v)?\d+(?:\.\d+)+\b/i.test(x);
+// A mark that would be cut off comes back at the end.
+const cut=(x,n)=>{if(x.length<=n)return x;const to=n=>x.slice(0,n-1).replace(/\s+\S*$/,'')+'…',short=to(n);return MARK.test(x)&&!MARK.test(short)?to(n-10)+' (private)':short},isVersion=x=>/^(?:version |v)?\d+(?:\.\d+)+\b/i.test(x);
 // "**Meetings:** records the call" gives its name and the rest. Without bold words, the first sentence and the rest.
-function point(raw,version=''){
+const point=(raw,version='')=>{const on=marked([raw]),[title,more]=split(raw,version);return [withMark(title,on),more]};
+function split(raw,version){
  const bold=raw.match(/^\*\*(.+?)\*\*[:,.]?\s*(.*)$/),lead=bold&&plain(bold[1]).replace(/[:.,]$/,'');
  if(bold&&bold[2]&&!isVersion(lead))return [lead,cut(plain(bold[2]),220).replace(/^[a-z]/,c=>c.toUpperCase())];
  const all=plain(bold&&isVersion(lead)?bold[2]:raw),v=bold&&isVersion(lead)?'Version '+lead.replace(/^(version |v)/i,''):version,end=all.search(/[.:!?]\s+(?=[A-Z"“])/);
  return end>12&&end<130?[all.slice(0,end+1).replace(/[.:]$/,''),[cut(all.slice(end+1).trim(),220),v].filter(Boolean).join(' ')]:[cut(all,170).replace(/\.$/,''),v]
 }
+// A mark in a heading counts for all that is under it, and one on a point for its other lines. Gives the text with a mark on each of those points.
+function underMarks(raw){
+ const open=[];let start=true,code=false;
+ return carryMarks(even(raw.replaceAll('\r','')).split('\n').map(line=>{
+  if(/^\s*```/.test(line))code=!code;
+  const head=!code&&line.match(/^(#{1,6}) /);if(head){while(open.length&&open.at(-1)[0]>=head[1].length)open.pop();open.push([head[1].length,MARK.test(line)]);start=true;return line}
+  if(!line.trim()){start=true;return line}
+  const first=start||/^\s*([-*+]|\d+[.)]) /.test(line);start=false;
+  return !code&&first&&open.some(x=>x[1])&&!MARK.test(line)?line+' (private)':line
+ }).join('\n')).raw
+}
 // Bullets with the lines that belong to them, outside code.
 const bullets=raw=>{const out=[];let on=false;for(const l of raw.replaceAll('\r','').replace(/```[\s\S]*?(```|$)/g,'').split('\n')){const m=l.match(/^[-*+] (?!\[[ x]\])(.+)/);if(m){out.push(m[1]);on=true}else if(on&&/^ {2,}\S/.test(l)&&!/^\s+[-*+] /.test(l))out[out.length-1]+=' '+l.trim();else on=false}return out};
 export function parseReadme(raw){
- const body=raw.replaceAll('\r','').replace(/<!--[\s\S]*?-->/g,'').replace(/```[\s\S]*?(```|$)/g,'');
+ const body=underMarks(raw).replace(/<!--[\s\S]*?-->/g,'').replace(/```[\s\S]*?(```|$)/g,'');
  // What it does, never how to install it or what is wrong with it.
  const parts=body.replace(/^.*\b(known to be wrong|known issues|not working|doesn['’]t work)\b.*:\s*\n+(?:[-*+] .*\n(?: +.*\n)*)+/gim,'').split(/^(?=#{1,6} )/m).filter(x=>!/^#{2,6} .*\b(known|issues?|problems?|limits?|missing|wrong|still|next|install|download|get it|start|set ?up|windows|mac|linux|build|run|develop\w*|work(ing)? on|contribut\w*|licen[cs]e|credits|updat\w*|rules|files|folders|where|good to know|for the ai|reports?)\b/i.test(x.split('\n')[0]));
  const intro=body.split(/\n\s*\n/).map(x=>x.trim()).find(x=>x&&!/^(#|[-*+] |\||<|!\[|\[!\[|>|\d+\. )/.test(x))||'',how=/\b(download|install|npm|run |build|clone|open source|licen[cs]e|open|double-click)\b/i;
@@ -119,13 +132,13 @@ export function parseReadme(raw){
 const SMALL=/download|windows may show|run anyway|unzip|protected your pc|^full changelog/i;
 export function parseChangelog(raw){
  const out=[];
- for(const part of raw.replaceAll('\r','').split(/^#{1,3} /m)){
+ for(const part of underMarks(raw).split(/^#{1,3} /m)){
   const [head,...rest]=part.split('\n'),name=plain(head).replace(/[[\]]/g,''),version=isVersion(name)?'Version '+name.replace(/^(version |v)/i,''):/^\d{4}-\d\d/.test(name)?name:'';
   let once=version;for(const b of bullets(rest.length?rest.join('\n'):part))if(!SMALL.test(b)&&out.length<6){out.push(point(b,once));once=''}
  }
  return out.filter(x=>x[0])
 }
-export const parseRoadmap=raw=>[...raw.matchAll(/^[-*] \[([ x])\] (.+)/gim)].slice(0,12).map(m=>({title:cut(plain(m[2]),90),can:'',done:m[1]!==' '})).filter(x=>x.title);
+export const parseRoadmap=raw=>[...underMarks(raw).matchAll(/^[-*] \[([ x])\] (.+)/gim)].slice(0,12).map(m=>({title:cut(plain(m[2]),90),can:'',done:m[1]!==' '})).filter(x=>x.title);
 const changeName=x=>plain(x.split('\n')[0]).replace(/^(feat|fix|chore|docs|refactor|style|perf|test|build|ci)(\([^)]*\))?!?:\s*/i,'').replace(/^./,c=>c.toUpperCase());
 export const day=(when,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(when));
 
@@ -193,16 +206,22 @@ export function findIcon(files){
 // The picture a website shows when somebody shares its link. No key goes along, and only to a normal https address.
 export async function sharePicture(home,request=fetch){
  const ok=u=>{try{const x=new URL(u);return x.protocol==='https:'&&!x.port&&/\.[a-z]{2,}$/i.test(x.hostname)&&!/\.(local|internal|home|lan)$/i.test(x.hostname)?x.href:null}catch{return null}};
- const load=async u=>{const at=ok(u),r=at&&await request(at,{redirect:'follow',signal:AbortSignal.timeout(9000)});return r?.ok&&(!r.url||ok(r.url))?r:null};
+ // One step at a time: where a page sends us on to is looked at before anything goes there.
+ const load=async u=>{
+  for(let step=0;step<5;step++){
+   const at=ok(u);if(!at)return null;const r=await request(at,{redirect:'manual',signal:AbortSignal.timeout(9000)}),next=r.status>300&&r.status<400&&r.headers.get('location');
+   if(!next)return r.ok?{r,at}:null;u=new URL(next,at).href
+  }
+  return null};
  try{
-  const page=await load(home);if(!page||!/html/.test(page.headers.get('content-type')||''))return;
+  const {r:page,at:from}=await load(home)||{};if(!page||!/html/.test(page.headers.get('content-type')||''))return;
   const tag=(await page.text()).slice(0,4e5).match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*>/i)?.[0],at=tag?.match(/content=["']([^"']+)/i)?.[1];
-  const r=at&&await load(new URL(at.replaceAll('&amp;','&'),page.url||home).href),data=r&&Buffer.from(await r.arrayBuffer());
+  const r=at&&(await load(new URL(at.replaceAll('&amp;','&'),from).href))?.r,data=r&&Buffer.from(await r.arrayBuffer());
   if(data&&data.length<MAX&&kindOf(data))return data
  }catch{}
 }
 // What a saved copy holds. A copy from before gets read in full once: what identifies a finished change has become stricter since.
-export const MADE=6;
+export const MADE=7;
 // One project. What can't be read keeps its last good copy, and says why.
 export async function readProject(p,old={},get,{zone,owner,savePicture,hasPicture=()=>true,request}){
  const base=`/repos/${p.repo?.includes('/')?p.repo:owner+'/'+p.repo}`,now={...old,problems:{}};
@@ -241,6 +260,10 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
   const all=(await get(`${base}/pulls?state=open&per_page=50`)).map(x=>({number:x.number,title:changeName(x.title),since:x.created_at,who:x.user?.login,refs:refs(x.title,x.body),draft:!!x.draft}));
   now.drafts=all.filter(x=>x.draft);return all.filter(x=>!x.draft).map(({draft,...x})=>x)
  }));
+ // GitHub's own milestones and releases change without a push, so they are looked at every time. Asking again costs nothing while they're the same.
+ let shipped;const releases=()=>shipped??=get(`${base}/releases?per_page=5`),planned=async()=>(await get(`${base}/milestones?state=all&sort=due_on&direction=asc&per_page=20`).catch(e=>{if(e.message==='missing')return [];throw e})).sort((a,b)=>a.number-b.number).map(x=>({title:plain(x.title),can:plain(x.description||''),done:x.state==='closed'}));
+ const fromReleases=async()=>(await releases()).filter(x=>!x.draft).slice(0,3).flatMap(x=>parseChangelog(`## ${x.tag_name}${MARK.test(even(x.name))?' (private)':''}\n${(x.body||'').replace(/^\*\*what['’]s new:?\*\*:?\s*/gim,'- ')}`)).slice(0,6);
+ jobs.push(part('releases',async()=>(await releases()).filter(x=>!x.draft&&x.published_at).map(x=>({name:plain(x.name||x.tag_name),tag:plain(x.tag_name),when:x.published_at}))));
  // The rest only changes when something is saved to GitHub.
  if(old.saved!==repo.pushed_at||!old.complete||old.made!==MADE||old.team!==teamed||[...(old.pictures||[]),old.icon].some(x=>x&&!hasPicture(x))){
   // All files, only when something needs to be looked for. Also when there are too many for one answer: then it's the first part of them.
@@ -248,7 +271,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
   const text=path=>get(`${base}/contents/${path.split('/').map(encodeURIComponent).join('/')}`,'text'),maybe=x=>x.catch(e=>{if(e.message==='missing')return undefined;throw e});
   const named=async re=>(await files()).filter(f=>re.test(f.path)&&!AWAY.test(f.path)&&f.size<4e5).sort((a,b)=>a.path.length-b.path.length)[0]?.path;
   const readme=maybe(get(`${base}/readme`,'text')).then(x=>x===undefined?undefined:parseReadme(x));readme.catch(()=>{});
-  jobs.push(part('about',async()=>{const x=await readme;return {line:plain(repo.description||'')||x?.intro.match(/^.+?[.!?](?= |$)/)?.[0]||x?.intro||'',intro:x?.intro||'',points:x?.points||[]}}));
+  jobs.push(part('about',async()=>{const x=await readme;return {line:plain(repo.description||'')||withMark(x?.intro.match(/^.+?[.!?](?= |$)/)?.[0]||x?.intro||'',MARK.test(x?.intro||'')),intro:x?.intro||'',points:x?.points||[]}}));
   // How the owner set the team in this game, for the Team settings page.
   jobs.push(part('setup',async()=>{
    const about=await maybe(text('.team/manifest.json'));let version='';try{version=JSON.parse(about).version}catch{}if(!/^\d+\.\d+\.\d+$/.test(version||''))return undefined;
@@ -257,15 +280,14 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
   }));
   // The plan: the team's own page, else GitHub's milestones, else the ticked list of a roadmap.
   jobs.push(part('milestones',async()=>{
-   const own=await maybe(text('docs/milestones.md'));if(own!==undefined)return parseMilestones(own);
-   const all=await maybe(get(`${base}/milestones?state=all&sort=due_on&direction=asc&per_page=20`))||[];
-   if(all.length)return all.sort((a,b)=>a.number-b.number).map(x=>({title:plain(x.title),can:plain(x.description||''),done:x.state==='closed'}));
-   const road=!teamed&&await named(/^(docs\/)?roadmap\.md$/i);return road?parseRoadmap(await text(road)):[]
+   const own=await maybe(text('docs/milestones.md'));if(own!==undefined){now.plan='own';return parseMilestones(own)}
+   const road=!teamed&&await named(/^(docs\/)?roadmap\.md$/i);now.road=road?parseRoadmap(await text(road)):[];
+   const all=await planned();now.plan='github';return all.length?all:now.road
   }));
   jobs.push(part('news',async()=>{
-   const own=await maybe(text('Launcher/whats-new.txt'));if(own!==undefined)return parseNews(own);if(teamed)return [];
+   now.told='own';const own=await maybe(text('Launcher/whats-new.txt'));if(own!==undefined)return parseNews(own);if(teamed)return [];
    const log=await named(/^(docs\/)?(changelog|changes|whats-new)\.(md|txt)$/i),said=log?parseChangelog(await text(log)):[];if(said.length)return said;
-   return (await get(`${base}/releases?per_page=5`)).filter(x=>!x.draft).slice(0,3).flatMap(x=>parseChangelog(`## ${x.tag_name}\n${(x.body||'').replace(/^\*\*what['’]s new:?\*\*:?\s*/gim,'- ')}`)).slice(0,6)
+   now.told='releases';return fromReleases()
   }));
   jobs.push(part('changes',async()=>{
    // Newest first, over a few pages when most of them were closed without a merge. A repo without merges shows its commits. A number in
@@ -278,7 +300,6 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
    if(!teamed)now.past=list.map(([t,d,...x])=>[t,day(d,zone),...x]);
    now.made=MADE;return list.sort((a,b)=>b[1].localeCompare(a[1])).slice(0,12)
   }));
-  jobs.push(part('releases',async()=>(await get(`${base}/releases?per_page=5`)).filter(x=>!x.draft&&x.published_at).map(x=>({name:plain(x.name||x.tag_name),tag:plain(x.tag_name),when:x.published_at}))));
   // Who saved something, on which day, on any branch. Only what came after the last reading.
   jobs.push(part('activity',async()=>{
    const stop=old.activity||new Date(Date.now()-15*864e5).toISOString();let next=`${base}/activity?time_period=month&per_page=100`,newest=stop;
@@ -304,6 +325,9 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
    }));
    if(!teamed)jobs.push(part('icon',async()=>{const f=findIcon(await files());return f&&keep(f,[old.icon].filter(Boolean),true)}));
   }
+ }else{
+  if(old.plan==='github')jobs.push(part('milestones',async()=>{const all=await planned();return all.length?all:old.road||[]}));
+  if(old.told==='releases')jobs.push(part('news',fromReleases))
  }
  await Promise.all(jobs);
  if(now.problems.activity&&repo.pushed_at)add(owner,repo.pushed_at);
@@ -312,7 +336,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  // "Dec 20" on a board means the last one there was.
  const iso=d=>{if(!/^[A-Z][a-z]{2,8} \d{1,2}$/.test(d))return d;const at=y=>{const t=new Date(`${d} ${y} 12:00 UTC`);return isNaN(t)?d:t.toISOString().slice(0,10)},x=at(+today.slice(0,4));return x>today&&x!==d?at(today.slice(0,4)-1):x};
  // What was marked private once stays private: when its issue is closed, whatever that one is called, and in the pull requests that belong to it.
- now.quiet=[...new Set([...(old.quiet||[]),...[old.board,now.board].flatMap(b=>[...(b?.quiet||[]),...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.issue),...(b?.done||[]).filter(x=>MARK.test(x[0])).map(x=>x[2])]),...[...(now.closed||[]),...(old.history||[]),...(now.changes||[]),...(now.pulls||[]).map(x=>[x.title,'',x.number])].filter(x=>MARK.test(x[0])).map(x=>x[2])].filter(Boolean))].slice(-2000);
+ now.quiet=[...new Set([...(old.quiet||[]),...[old.board,now.board].flatMap(b=>[...(b?.quiet||[]),...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.issue),...(b?.done||[]).filter(x=>MARK.test(x[0])).map(x=>x[2])]),...[...(now.closed||[]),...(old.history||[]),...(now.changes||[]),...[old,now].flatMap(d=>[...(d.pulls||[]),...(d.drafts||[]),...(d.todo||[])]).map(x=>[x.title,'',x.number||x.issue])].filter(x=>MARK.test(x[0])).map(x=>x[2])].filter(Boolean))].slice(-2000);
  // Without a number it's known by its name, with or without the mark.
  const bare=t=>word(String(t).replace(MARK,'')),names=new Set([...[old.board,now.board].flatMap(b=>[...(b?.jobs||[]).filter(j=>j.secret).map(j=>j.title),...(b?.done||[]).map(x=>x[0]).filter(t=>MARK.test(t))]),...[...(now.closed||[]),...(old.history||[])].map(x=>x[0]).filter(t=>MARK.test(t))].map(bare).filter(Boolean));
  const quiet=new Set(now.quiet),mark=([t,d,n,r])=>[withMark(t,[n,...(r||[])].some(x=>quiet.has(x))||names.has(bare(t))),d,...(r?[n,r]:n?[n]:[])];
@@ -335,17 +359,22 @@ export async function works(token,projects,data,request=fetch){
  return reader(token,request)('/user').then(x=>!!x.login,()=>false)
 }
 // Pictures from one place for many projects, like the folder of the owner's website: "kit-list-home.webp" belongs to the project kit-list.
-async function readGallery(gallery,projects,out,feed,get,{owner,savePicture,hasPicture=()=>true}){
+// Each picture belongs to one project, the one with the longest name that fits: "kit-pro-1.webp" is kit-pro's, never kit's.
+async function readGallery(gallery,projects,others,out,feed,get,{owner,savePicture,hasPicture=()=>true}){
  if(!gallery?.repo||!savePicture)return;
  const base=`/repos/${gallery.repo.includes('/')?gallery.repo:owner+'/'+gallery.repo}/contents/${gallery.folder||'images'}`;
  let files;try{files=(await get(base)).filter(x=>x.type==='file'&&x.size<MAX&&/\.(jpe?g|png|webp)$/i.test(x.name))}catch{return}
+ const startOf=p=>(p.look||p.repo||'').split('/').at(-1).toLowerCase(),starts=[...new Set([...projects.map(startOf),...others.map(x=>x.toLowerCase())])].filter(Boolean).sort((a,b)=>b.length-a.length);
+ const whose=f=>starts.find(s=>f.name.toLowerCase().startsWith(s+'-'));
  for(const p of projects){
-  const start=(p.look||p.repo||'').split('/').at(-1).toLowerCase(),was=feed.projects?.[p.id]?.gallery||[],list=[];if(!start||!out[p.id])continue;
-  for(const f of files.filter(f=>f.name.toLowerCase().startsWith(start+'-')).sort((a,b)=>nice(b.name)-nice(a.name)||a.name.localeCompare(b.name)).slice(0,6)){
+  let failed=false;const start=startOf(p),was=feed.projects?.[p.id]?.gallery||[],list=[];if(!start||!out[p.id])continue;
+  for(const f of files.filter(f=>whose(f)===start).sort((a,b)=>nice(b.name)-nice(a.name)||a.name.localeCompare(b.name)).slice(0,6)){
    const old=was.find(x=>x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)&&hasPicture(x));if(old){list.push(old);continue}
-   try{const data=await get(`${base}/${encodeURIComponent(f.name)}`,'file'),kind=kindOf(data);if(kind){const name=`${p.id}-${f.sha.slice(0,12)}.${kind}`;savePicture(name,data);list.push(name)}}catch{}
+   try{const data=await get(`${base}/${encodeURIComponent(f.name)}`,'file'),kind=kindOf(data);if(kind){const name=`${p.id}-${f.sha.slice(0,12)}.${kind}`;savePicture(name,data);list.push(name)}}catch{failed=true}
   }
-  out[p.id].gallery=list
+  // What didn't come keeps the pictures from before, but never one that is another project's.
+  if(failed)for(const x of was)if(!list.includes(x)&&hasPicture(x)&&!files.some(f=>whose(f)!==start&&x.startsWith(`${p.id}-${f.sha.slice(0,12)}.`)))list.push(x);
+  out[p.id].gallery=list.slice(0,6)
  }
 }
 const known=new Map();
@@ -354,10 +383,10 @@ export async function readAll(projects,feed,token,options,request=fetch){
  if(!owner)try{owner=(await get('/user')).login}catch{}
  options={...options,owner,request};
  await Promise.all(projects.map(async p=>{out[p.id]=await readProject(p,feed.projects?.[p.id],get,options)}));
- await readGallery(options.gallery,projects,out,feed,get,options);
  const pcs=await readPcs(projects,feed.pcs,get,owner);
  let others=feed.others||[],found=[];
  try{const all=(await get('/user/repos?affiliation=owner&sort=pushed&per_page=100')).filter(x=>!x.archived&&!x.fork);others=all.map(x=>x.name);
   found=all.map(x=>({repo:x.name,line:cut(plain(x.description||''),140),saved:x.pushed_at,game:/^(GDScript|ShaderLab|HLSL)$/.test(x.language||'')||(x.topics||[]).some(t=>/game/.test(t))}))}catch{}
+ await readGallery(options.gallery,projects,others,out,feed,get,options);
  return {checked:new Date().toISOString(),owner,projects:out,others,found,pcs}
 }
