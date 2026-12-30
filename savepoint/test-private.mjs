@@ -91,6 +91,7 @@ for(let round=from;round<until&&bad<20;round++){
   // After a full reading: what is private now or was at an earlier one. In between: what was private from its first day on, and what the board says.
   for(const p of Object.values(all)){
    if(full(p)){for(const x of p.now.marks)known.add(x);for(const [key,list] of p.now.ties)links.set(key,[...new Set([...(links.get(key)||[]),...list])])}
+   if(got(p).ok&&served.has(p.name))for(const x of p.now.jobs)if(x.also&&x.where<2)links.set(x.key,[...new Set([...(links.get(x.key)||[]),x.also])]);
    if(got(p).ok&&served.has(p.name))for(const x of [...p.now.jobs,...p.now.done])if(x.on){known.add(x.key);if(x.also)known.add(x.also);hot.add(x.w)}
    if(got(p).ok&&p.now.about.on)hot.add(p.now.about.w)
   }

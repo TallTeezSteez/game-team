@@ -341,7 +341,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  const jobs=[],hushed=[],links=[];let listed=false;
  const note=list=>{for(const x of list){if(MARK.test(even(x.title)))hushed.push(x.number);if(x.pull_request)link(x);else if(!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title))links.push([x.number,numbers(x.title),[]])}},link=x=>{if(MARK.test(even(x.title)))hushed.push(x.number);links.push([x.number,numbers(x.title),numbers(x.body)])};
  // The marks on a board count from the moment it's here, whatever fails after that.
- const heard=[],hear=raw=>{const all=carryMarks(raw||'');hushed.push(...all.quiet,...all.raw.split('\n').filter(x=>MARK.test(x)).flatMap(numbers));try{const b=parseBoard(raw||'');heard.push(...[...b.jobs,...b.asks].filter(x=>x.secret).map(x=>x.title),...b.done.map(x=>x[0]).filter(t=>MARK.test(t)))}catch{}};
+ const heard=[],hear=raw=>{const all=carryMarks(raw||'');hushed.push(...all.quiet,...all.raw.split('\n').filter(x=>MARK.test(x)).flatMap(numbers));try{const b=parseBoard(raw||'');for(const x of b.jobs)if(x.issue)links.push([x.issue,[],x.of||[]]);for(const x of b.done)if(x[2])links.push([x[2],[],x[3]||[]]);heard.push(...[...b.jobs,...b.asks].filter(x=>x.secret).map(x=>x.title),...b.done.map(x=>x[0]).filter(t=>MARK.test(t)))}catch{}};
  // Every project may have a board. One that had it and lost it says so, one that never had it shows what GitHub knows instead: its open issues.
  jobs.push(part('board',async()=>{
   const isBoard=x=>x&&!x.pull_request&&x.state==='open'&&x.title?.startsWith('BOARD |'),open=[];let issue;

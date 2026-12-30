@@ -269,6 +269,9 @@ console.log('Passed: read only, limited key, saved copies');
   assert.deepEqual([...chain.kit.pulls,...chain.den.pulls].map(x=>is(x.title)),[true,true,false,true,true]);
   // A chain through an issue: its title names the private one, or its row on the board does. And numbers in bold, italics or struck out.
   const row=(await go({kit:{board:page('| New scene #13 | working | Finish #12 | | |'),issues:[{state:'open',number:12,title:'Twin (private)'}],pulls:[pull(5,'Queen','Closes #13')]},den:{}})).projects.kit;assert(is(row.pulls[0].title));
+  // Such a row that comes while the issues after the first hundred don't: it counts at once, and at the next reading.
+  {const at=(row,last)=>({kit:{board:page(row),issues:[{state:'open',number:12,title:'Twin (private)'},...Array.from({length:150},(_,i)=>({state:'open',number:1000+i,title:'Filler '+i}))],pulls:[pull(5,'Queen','Closes #13')],last},den:{pulls:[pull(6,'King','Part of Somebody/kit#13')]}}),bad=at('| New scene #13 | working | Finish #12 | | |',1),was=at('| New scene #13 | working | go on | | |');
+   for(const f of [await go(was,bad),await go(was,bad,was),await go(bad)]){assert(is(f.projects.kit.pulls[0].title));if(f.projects.kit.safe?.pulls)assert(is(f.projects.kit.safe.pulls[0].title));assert(is(f.projects.den.pulls[0].title))}}
   const title=(await go({kit:{issues:[{state:'open',number:12,title:'Twin (private)'},{state:'open',number:13,title:'New scene for #12'},{state:'open',number:14,title:'Boat'}],pulls:[pull(5,'Queen','Closes #13'),pull(6,'Sail','Closes #14')]},den:{}})).projects.kit;assert.deepEqual(title.pulls.map(x=>is(x.title)),[true,false]);
   for(const x of ['_See #12_','__See #12__','***#12***','~~#12~~','`#12`','_#12_','_GH-12_','_Somebody/kit#12_','__https://github.com/Somebody/kit/issues/12__','_issue 12_'])
    assert(is((await go({kit:{issues:[{state:'open',number:12,title:'Twin (private)'}],pulls:[pull(5,'Work',x)]},den:{}})).projects.kit.pulls[0].title),x);
