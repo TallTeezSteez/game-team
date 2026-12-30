@@ -71,7 +71,8 @@ for(let round=from;round<until&&bad<20;round++){
    const left=air();for(const x of [...now.lines,...now.issues,...now.pulls])if(secret.has(x.n)&&left.includes(x.w))wrong('On stream after hiding,',at,x.k||(x.refs?'pull request':'issue'),x.text||x.w)
   }
  }
- fs.rmSync(dir,{recursive:true,force:true})
+ // Windows only removes files that nobody has open.
+ db.close();fs.rmSync(dir,{recursive:true,force:true})
 }
 if(bad||shown<looks){console.log(`${bad} wrong in ${looks} readings, ${shown} lines shown`);process.exit(1)}
 console.log(`Passed: nothing private on stream in ${looks} readings of made-up projects, ${shown} open lines there`);
