@@ -839,9 +839,59 @@ class Board(WithHub):
             board.main()
         return said.getvalue()
 
+    def test_done_refuses_a_changed_issue_between_read_and_save(self):
+        self.started()
+        for n in (7, 8):
+            self.hub.issues[n] = dict(self.hub.issues[3], number=n, state="OPEN", isPinned=False)
+        self.hub.before_edit = lambda text: text.replace("Cannons (#7)", "Cannons (#8)")
+        message = self.stopped(self.run_main, "--done", "Cannons", "--by", "Cannon chat", "--where", "#20")
+        self.assertIn("No issue was closed", message)
+        self.assertTrue({7, 8} <= self.hub.issues.keys())
+        self.assertEqual(board.must_have(self.body(), "Cannons")[1][0], "**012** Cannons (#8)")
+
+    def test_done_keeps_pins_and_full_links(self):
+        for pin, link in [(True, ""), (False, "https://github.com/Group/Game/issues/7#issuecomment-9")]:
+            with self.subTest(pin=pin):
+                self.hub.issues[7] = dict(self.hub.issues[3], number=7, state="OPEN", isPinned=pin,
+                                          url="https://github.com/group/game/issues/7")
+                self.hub.write(5, board.template().replace("1. The next job.", f"1. The next job. {link}"))
+                self.started()
+                self.run_main("--done", "Cannons", "--by", "Cannon chat", "--where", "#20")
+                self.assertIn(7, self.hub.issues)
+
+    def test_save_cannot_move_someone_elses_row_either_way(self):
+        self.started()
+        for part in (board.WAITING, "Doing now"):
+            path = self.base / (part + ".md")
+            board.edit(self.game, path)
+            page = path.read_text(encoding="utf-8")
+            moved = board.move(page, board.must_have(page, "Cannons")[0], part)
+            path.write_text(moved, encoding="utf-8")
+            self.assertIn("belongs to", self.stopped(board.save, self.game, path, "Other"))
+            board.save(self.game, path, "Cannon chat")
+        self.run_main("--take", "Cannons", "--by", "Other", "--from", "Cannon chat")
+        self.assertEqual(board.must_have(self.body(), "Cannons")[1][4], "Other")
+
+    @mock.patch.object(board, "quiet", return_value=[])
+    def test_legacy_builds_move_before_the_overnight_count(self, _quiet):
+        page = board.session(older(board.template()), "build")
+        for n in range(9):
+            page = board.take(page, f"Ship {n}x", "A", "In play, not fully checked at abc1234", "Saves", f"job/{n}")
+        page = board.take(page, "Trees", "B", "Fixing", "Check later", "job/trees")
+        page = board.take(page, "Mill", "B", "Started", "Go", "job/mill")
+        self.hub.write(5, board.built(page, "Mill", "B", "In play", "Saves"))
+        said = self.run_main()
+        self.assertIn("10 JOBS WAIT", said)
+        self.assertIn("for the night", next(line for line in said.splitlines() if line.startswith("BUILDING SINCE")))
+        self.assertEqual([r[0] for _, r in board.table(self.body(), "Doing now")], ["Trees"])
+        self.assertEqual(len(board.table(self.body(), board.WAITING)), 10)
+        self.assertEqual(len(self.hub.pages[5]), 3)
+        self.run_main()
+        self.assertEqual(len(self.hub.pages[5]), 3)
+
     def test_finished_jobs_close_their_own_page(self):
         def issue(number, title="A job", url="issues"):
-            self.hub.issues[number] = {"number": number, "title": title, "url": f"https://example.com/{url}/{number}", "body": "x", "state": "OPEN"}
+            self.hub.issues[number] = {"number": number, "title": title, "url": f"https://example.com/{url}/{number}", "body": "x", "state": "OPEN", "isPinned": False}
         issue(7), issue(8), issue(70), issue(20, "A pull request", "pull"), issue(15, "DIRECTIONS | What the owner wants")
         page = board.template()
         for name in "Mill (#7)", "Oars (#8)", "Oars, colours (#80)", "Voices (#15)", "Batch (#20)", "Fog":

@@ -62,7 +62,8 @@ QUIET = 12  # hours without a commit before a job gets a second look
 STAMP = re.compile(r"^Last updated:.*$", re.M)
 CHATS = re.compile(r"^Chats: .*\n?", re.M)
 SESSION = re.compile(r"^\*\*Session:\*\* (.+)$", re.M)
-SAYS = {"Building": "only the short check for each change, no full tests, until the owner says \"test session\"",
+SAYS = {"Building": 'only the short check per change. Full tests start only on "test session" or when the owner hands '
+                    f'over a PC for the night with {PILE}+ jobs waiting. "Just build tonight" skips the overnight test',
         "Testing": "one full test of what's in play. New jobs wait unless the owner says to keep building"}
 GUIDE = Path(__file__).resolve().with_name("board.md")
 
@@ -344,7 +345,7 @@ def chat_link():
 def with_chat(text, by):
     """The page with one line of links to the chats that have a job here, so the owner gets to the right one with a click."""
     link = chat_link()
-    if PAGE is not BOARD or not link:
+    if PAGE is not BOARD or not link or by == "Board migration":
         return text
     by = " ".join(re.sub(r"[\[\]|]", " ", by).split())
     threads = [row[4] for _, row in jobs(text) if len(row) == len(COLUMNS)]
@@ -436,7 +437,7 @@ def change(root, by, how, about=None):
             raise
         saved, newer = put(root, live, page, (base, text) if covered else None)
         if newer is None:
-            return
+            return text  # the exact input to the change that succeeded, including any retry
         if covered:
             clash((base, text), (live, newer))
         if saved:
@@ -624,8 +625,11 @@ def close(root, title, where):
         try:
             text = need(root)["body"]
             lines, start, end = span(text, "Done")
-            issue = ask_gh(root, "issue", "view", number, "--json", "title,url,state")
-            if re.search(rf"#{number}(?!\d)", "\n".join(lines[:start] + lines[end:])):
+            issue = ask_gh(root, "issue", "view", number, "--json", "title,url,state,isPinned")
+            refs = rf"(?:#{number}|{re.escape(issue['url'])})(?!\d)"
+            if issue["isPinned"] is not False:
+                print(f"#{number} stays open: it may be pinned.")
+            elif re.search(refs, "\n".join(lines[:start] + lines[end:]), re.I):
                 print(f"#{number} stays open: the board still names it.")
             elif "/pull/" not in issue["url"] and not re.match(r"[A-Z][A-Z ]* \|", issue["title"]) and issue["state"] == "OPEN":
                 gh(root, "issue", "close", number, "--comment", f"Finished: {cell(where)}")
@@ -741,10 +745,13 @@ def save(root, path, by):
         print("Nothing changed, so nothing was saved.")
         return
     mine = ready(mine, by)
-    kept = [row for _, row in jobs(mine)]
-    for _, row in jobs(before):
-        if len(row) == len(COLUMNS) and not same(row[4], by) and row not in kept:
-            mine_only(row, by)
+    for part in ("Doing now", WAITING):
+        if not heads(before, part):
+            continue
+        kept = [row for _, row in table(mine, part)] if heads(mine, part) else []
+        for _, row in table(before, part):
+            if len(row) == len(COLUMNS) and row not in kept:
+                mine_only(row, by)
     saved, newer = put(root, before, mine)
     if newer is not None:
         if saved:  # it landed on top of theirs, so theirs goes back
@@ -778,8 +785,19 @@ def new(root):
     print(f"Pinned it. Now fill it in with {PAGE.fill}.")
 
 
+def move_built(text):
+    """Migrate explicit delivery statuses from older boards, keeping each job's owner and notes."""
+    for _, row in table(text, "Doing now"):
+        if len(row) == len(COLUMNS) and re.match(r"^(?:in play(?:$|,? not fully checked\b| at\b)|(?:sent|delivered) [0-9a-f]{7,40}\b)", key(row[1])):
+            text = built(text, row[0], row[4], row[1], row[2])
+    return text
+
+
 def show(root):
     board = need(root)
+    if PAGE is BOARD and move_built(board["body"]) != board["body"]:
+        change(root, "Board migration", move_built)
+        board = need(root)
     print(f"{board['title']}\n{board['url']}\n\n{board['body']}")
     if PAGE is BOARD:
         now = SESSION.search(board["body"])
@@ -864,9 +882,12 @@ def main():
     elif args.done is not None:
         if not args.where:
             parser.error("--done needs --where, like \"#12\", so anyone can see the proof")
-        title = must_have(need(root)["body"], args.done)[1][0]
-        change(root, by, lambda text: done(text, args.done, by, args.where, args.what),
-               lambda text: about_job(text, args.done))
+        try:
+            source = change(root, by, lambda text: done(text, args.done, by, args.where, args.what),
+                            lambda text: about_job(text, args.done))
+        except SystemExit as problem:
+            sys.exit(f"{problem}\nNo issue was closed.")
+        title = must_have(source, args.done)[1][0]
         pcs.mark(root, title, "Ready")
         close(root, title, args.where)
     elif args.ask is not None:

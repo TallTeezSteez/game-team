@@ -55,7 +55,7 @@ Use `.team/handoff.md`: the job card with its SKILLS line, the T3 Code call, and
 For a cross-discipline feature, name the existing specialist responsible for each decision in the issue. The designer owns the play rules, the gameplay programmer owns the technical design and the modeler or world builder owns the visual target. Record the agreed inputs, outputs, performance budget and who takes the next step. The Lead resolves conflicts against the game's goals. These are responsibilities, no extra calls.
 
 ## 5. Check it once, properly, without making him wait
-- **Build first, check in batches.** He plays a quick build within minutes. The full checks below run once for a batch of jobs. Follow `.team/builds.md`. In a build session they wait for his word (`team-session`).
+- **Build first, check in batches.** He plays a quick build within minutes. The full checks below run once for a batch of jobs. Follow `.team/builds.md`. During a build session only "test session" or the overnight handover with 10+ waiting jobs starts a full check.
 - For medium and large batches use fresh checkers who built none of it. Prefer the other side when available. If both sides built it, choose by available usage.
 - **Proof counts for the commit it was run on.** Don't repeat a passing check unless something it measures has changed.
 - **Send-backs** go to the same builder thread, all fixes in one message. A fresh check covers fixes and affected regressions. Two send-backs: stop, and rewrite the card or ask the owner.
