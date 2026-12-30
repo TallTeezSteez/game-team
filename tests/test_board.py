@@ -889,6 +889,31 @@ class Board(WithHub):
         self.run_main()
         self.assertEqual(len(self.hub.pages[5]), 3)
 
+    @mock.patch.object(board, "quiet", return_value=[])
+    def test_refused_migration_still_shows_the_board(self, _quiet):
+        page = board.take(older(board.template()), "Sails", "A", "In play", "Look", "job/sails")
+        self.hub.write(5, page)
+        with mock.patch.object(board, "put", side_effect=SystemExit("Write refused")):
+            said = self.run_main()
+        self.assertIn("Write refused", said)
+        self.assertIn(page, said)
+        self.assertEqual(self.body(), page.strip())
+
+    def test_legacy_migration_keeps_notes_and_leaves_active_repairs_alone(self):
+        page = older(board.template())
+        for title, status in [("Sails", "In play"), ("Sails (#12)", "In play at abc1234, fixing the door")]:
+            page = board.add_row(page, "Doing now", [title, status, "x" * 401, "job/sails", "A"])
+        moved = board.move_built(page)
+        self.assertEqual([r[0] for _, r in board.table(moved, "Doing now")], ["Sails (#12)"])
+        self.assertEqual(board.table(moved, board.WAITING)[0][1][2], "x" * 401)
+
+    def test_done_stops_if_issue_changes_during_write(self):
+        self.started()
+        self.hub.at_edit = lambda text: text.replace("Cannons (#7)", "Cannons (#8)")
+        message = self.stopped(self.run_main, "--done", "Cannons", "--by", "Cannon chat", "--where", "#20")
+        self.assertIn("No issue was closed", message)
+        self.assertIn("Cannons (#8)", self.body())
+
     def test_finished_jobs_close_their_own_page(self):
         def issue(number, title="A job", url="issues"):
             self.hub.issues[number] = {"number": number, "title": title, "url": f"https://example.com/{url}/{number}", "body": "x", "state": "OPEN", "isPinned": False}

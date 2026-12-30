@@ -544,11 +544,16 @@ def built(text, name, by, stands, following):
     line, row = must_have(text, name)
     mine_only(row, by)
     text = fill(text, line, row, row[4], stands, following, None)
+    text = with_waiting(text)
+    return text if any(i == line for i, _ in table(text, WAITING)) else move(text, line, WAITING)
+
+
+def with_waiting(text):
     if not heads(text, WAITING):
         lines, _, end = span(text, "Doing now")
         lines[end:end] = [f"## {WAITING}", "", row_text(COLUMNS), "|---|---|---|---|---|", ""]
         text = "\n".join(lines)
-    return text if any(i == line for i, _ in table(text, WAITING)) else move(text, line, WAITING)
+    return text
 
 
 def take(text, name, by, stands=None, following=None, branch=None, giver=None):
@@ -787,17 +792,26 @@ def new(root):
 
 def move_built(text):
     """Migrate explicit delivery statuses from older boards, keeping each job's owner and notes."""
-    for _, row in table(text, "Doing now"):
-        if len(row) == len(COLUMNS) and re.match(r"^(?:in play(?:$|,? not fully checked\b| at\b)|(?:sent|delivered) [0-9a-f]{7,40}\b)", key(row[1])):
-            text = built(text, row[0], row[4], row[1], row[2])
+    commit = r"[0-9a-f]{7,40}"
+    delivered = rf"in play(?:,? not fully checked)?(?: at {commit})?|(?:sent|delivered) {commit}"
+    rows = {i: row for i, row in table(text, "Doing now")
+            if len(row) == len(COLUMNS) and re.fullmatch(delivered, key(row[1]))}
+    if rows:
+        text = with_waiting("\n".join(line for i, line in enumerate(text.split("\n")) if i not in rows))
+        for row in rows.values():
+            text = add_row(text, WAITING, row)
     return text
 
 
 def show(root):
     board = need(root)
-    if PAGE is BOARD and move_built(board["body"]) != board["body"]:
-        change(root, "Board migration", move_built)
-        board = need(root)
+    if PAGE is BOARD:
+        try:
+            if move_built(board["body"]) != board["body"]:
+                change(root, "Board migration", move_built)
+                board = need(root)
+        except SystemExit as problem:
+            print(f"Couldn't confirm the move to Waiting for test. Check the queue before counting. {problem}")
     print(f"{board['title']}\n{board['url']}\n\n{board['body']}")
     if PAGE is BOARD:
         now = SESSION.search(board["body"])
@@ -901,7 +915,8 @@ def main():
         git(root, "fetch", "--quiet", "origin")
         commit = next((found for name in ("origin/play", "origin/main") if (found := git(root, "rev-parse", "--short", name).strip())), "")
         change(root, by, lambda text: session(text, args.session, commit), about_session)
-        print({"build": "Build session is on. " + SAYS["Building"].capitalize(), "test": "Test session is on. " + SAYS["Testing"].capitalize(),
+        print({"build": "Build session is on. " + SAYS["Building"][0].upper() + SAYS["Building"][1:],
+               "test": "Test session is on. " + SAYS["Testing"].capitalize(),
                "off": "No session. A full check is due after five jobs again (.team/builds.md)"}[args.session] + ".")
     elif args.note:
         note(root, *args.note)

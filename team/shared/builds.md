@@ -7,7 +7,7 @@ The owner keeps building while testing happens beside it. He never waits for a c
 ## Two lanes
 | | Build lane | Check lane |
 |---|---|---|
-| When | Every change he asks for | During a build session use the two triggers above. Outside it follow the schedule below |
+| When | Every change he asks for | During a build session use the two triggers above. Outside it, check when he says "check it", when he stops for the day, after five jobs or two days, and before anyone else gets the build, including friends through the launcher |
 | What | It compiles, starts, and each change works | Every scripted check, the odd cases, two players, speed, then whoever the batch needs (below) |
 | How long | Five minutes of checking at most | As long as it needs, without him waiting |
 | Result | In his launcher, marked as not fully checked | Problems as jobs, then one pull request for the whole batch |

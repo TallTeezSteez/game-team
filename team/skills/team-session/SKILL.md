@@ -1,6 +1,6 @@
 ---
 name: team-session
-description: Build sessions and test sessions. Use when the owner says "build session", "just build", "no tests" or "test later", and when they say "test session", "test it now", "test tonight" or "I like it, check everything", or hand over a PC for the night while ten or more jobs wait for a test.
+description: Build sessions and test sessions. Use when the owner says "build session", "just build", "no tests" or "test later", and when they say "test session" or hand over a PC for the night while ten or more jobs wait for a test.
 ---
 
 # Build all day, test once
@@ -30,7 +30,7 @@ It stays on, also overnight and in new chats, until the owner says "test session
 - Text, models and plans go on while a build runs.
 - **"I like this"?** Mark it: `git tag liked/20260131-2 COMMIT` and push the tag. "Go back to how it was" is then one step.
 - Look at `worklog.py` once an hour. Building takes longer than 15 minutes? Tell them which step, and make fixing that the next job.
-- At the end of the day, one line: how many changes are waiting for a test, and "Shall I test tonight?" No answer means no.
+- At the end of the day, give the number of jobs waiting and say that "test session" starts the test.
 
 ## Test session
 **Start:** During a build session, start only on "test session" or the overnight handover below. Run `.team/run.cmd board.py --session test --by NAME`. Freeze what's in `play` as a batch (`.team/builds.md`, "Check lane"), and test the build they liked. New jobs wait unless they say "keep building too".
