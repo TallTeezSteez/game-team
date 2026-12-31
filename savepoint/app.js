@@ -18,17 +18,35 @@ const path=p=>p.milestones.length?p.milestones:(p.board?.steps||[]);
 const asks=only=>S.projects.filter(p=>!only||p.id===only).flatMap(p=>(p.board?.asks||[]).map(a=>({...a,p})));
 const mine=a=>(drafts[a.id]??S.answers[a.id]??'').trim(),left=()=>asks().filter(a=>!mine(a)).length;
 const live=p=>p.board?.paused?['On hold',1]:p.saved&&Date.now()-Date.parse(p.saved)<1.5*DAY?['Building now',0]:p.saved?['Last saved '+low(p.saved),1]:['Not connected yet',1];
-// A project's small picture: its best one, else its own icon on its colour, else its first letter.
-const face=(p,tile)=>p.pics[0]?`<img src="${e(p.pics[0])}" alt="">`:p.icon?`<img class="icon" style="--c:${e(p.c)}" src="${e(p.icon)}" alt="">`:tile?`<div class="tile" style="background:${e(p.c)}">${e(p.name[0])}</div>`:'';
+// A game keeps its own mark even as new screenshots arrive.
+function gameMark(p){
+ const letters=(p.name.match(/[\p{L}\p{N}]+/gu)||[]).slice(0,2).map(w=>[...w][0]).join('').toUpperCase()||[...p.name][0];
+ const style=[...p.name].reduce((n,c)=>(n*31+c.codePointAt(0))%4,0);
+ const frame=[
+  'M43 3 68 26 43 49 18 26Z M7 26H23 M63 26H79 M43 1V9 M43 43V51',
+  'M43 5A21 21 0 1 0 43 47A21 21 0 1 0 43 5 M5 26H18 M68 26H81 M10 22H15 M71 30H76',
+  'M12 29V14L43 5 74 14V29 M16 33V17L43 9 70 17V33 M20 36L43 47 66 36 M29 36L43 43 57 36',
+  'M6 36L22 12H62 M11 40L27 16 M80 16L64 40H24 M75 12L59 36'
+ ][style];
+ return `<svg class="crest mark${style}" viewBox="0 0 86 52" aria-hidden="true" style="--c:${e(p.c)}"><path d="${frame}" fill="none" stroke="currentColor" opacity=".74"/><text x="43" y="33" text-anchor="middle">${e(letters)}</text></svg>`
+}
+function face(p,tile){
+ const art=p.titleArt||p.icon;
+ if(art)return `<img class="${p.titleArt?'title-art':'icon'}" style="--c:${e(p.c)}" src="${e(art)}" alt="">`;
+ if(tile&&p.kind==='Games')return gameMark(p);
+ return p.pics[0]?`<img src="${e(p.pics[0])}" alt="">`:tile?`<div class="tile" style="background:${e(p.c)}">${e([...p.name][0])}</div>`:''
+}
 const pics=(p,app)=>!p.pics.length?`<div class="hero plain" style="--c:${e(p.c)}">${p.icon?`<img class="mark" src="${e(p.icon)}" alt="">`:`<span class="mark" aria-hidden="true">${e(p.name[0])}</span>`}<div>`:`<div class="hero ${app?'app':''}">${p.pics.slice(0,4).map((x,i,l)=>`<img class="${i===shot%l.length?'on':''}" src="${e(x)}" alt="">`).join('')}<div>`;
 const eye=x=>S.stream?'':!open.hide?(x.hidden||x.secret?'<span class="tagoff">Hidden on stream</span>':''):`<button class="quiet" data-hide="${x.id}" data-off="${x.hidden?0:1}">${x.secret?'Marked private':x.hidden?'Show on stream':HIDE}</button>`;
 
 function slots(){
- const one=(id,pic,b,t,x='')=>`<button class="slot" data-go="${id}" aria-current="${id===at}">${pic}<div><b>${e(b)}</b><span>${e(t)}</span>${x}</div></button>`;
- let h=one('today',`<div class="tile">${left()}</div>`,S.stream?'Being decided':'Waiting on you','Over all games'),k='';
+ const one=(id,pic,b,t,x='')=>`<button class="slot" data-go="${e(id)}" aria-current="${id===at}">${pic}<div><b>${e(b)}</b><span>${e(t)}</span>${x}</div></button>`;
+ let h=one('today',`<div class="tile">${left()}</div>`,S.stream?'Being decided':'Waiting on you','Across all projects'),k='';
  for(const p of S.projects){if(p.kind!==k)h+=`<h2>${e(k=p.kind)}</h2>`;const m=path(p),done=m.filter(x=>x.done).length;
   h+=one(p.id,face(p,true),p.name,p.saved?when(p.saved):'No date yet',m.length?`<span class="pips" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'')}
- const n=$('#slots'),x=n.scrollLeft;n.innerHTML=h;n.scrollLeft=x
+ const n=$('#slots'),x=n.scrollLeft,y=n.scrollTop,focus=n.contains(document.activeElement)&&document.activeElement.dataset.go;
+ n.innerHTML=h;n.scrollLeft=x;n.scrollTop=y;
+ if(focus)Array.from(n.querySelectorAll('button')).find(b=>b.dataset.go===focus)?.focus({preventScroll:true})
 }
 function askList(only){
  const l=asks(only);if(!l.length)return `<p class="dim" style="padding:14px 0">${S.stream?'Nothing to decide right now.':'Nothing is waiting on you.'}</p>`;
@@ -68,7 +86,7 @@ function days(){
 function today(){
  const p=S.projects.filter(p=>p.board&&!p.board.paused&&p.pics.length).sort((a,b)=>(b.saved||'').localeCompare(a.saved||''))[0]||S.projects.find(p=>p.pics.length),n=left();
  const last=S.projects.filter(x=>x.saved).sort((a,b)=>b.saved.localeCompare(a.saved))[0];
- return (p?pics(p):'<div class="hero"><div>')+`<p class="state">${last?`Last save: ${e(last.name)}, ${e(low(last.saved))}`:''}</p><h1>${S.stream?(n?`${count(n,'decision')} to make`:'Everything is decided'):n?`${count(n,'question')} ${n===1?'is':'are'} waiting on you`:S.projects.length?'You’re all caught up':'A new save file'}</h1><p>${!S.projects.length&&!S.stream?'Open Settings, connect your GitHub, then add your first game or app.':S.stream?'What gets decided here goes to the AI teams that build the games.':'Tap an answer. Everything that doesn’t need you keeps going.'}</p></div></div>
+ return (p?pics(p):'<div class="hero"><div>')+`<p class="state">${last?`Last save: ${e(last.name)}, ${e(low(last.saved))}`:''}</p><h1>${S.stream?(n?`${count(n,'decision')} to make`:'Everything is decided'):n?`${count(n,'question')} ${n===1?'is':'are'} waiting on you`:S.projects.length?'You’re all caught up':'A new save file'}</h1><p>${!S.projects.length&&!S.stream?'Open Settings, connect your GitHub, then add your first game or app.':S.stream?'What gets decided here goes to the AI teams that build the games.':!n?'New questions will appear here.':'Tap an answer. Everything that doesn’t need you keeps going.'}</p></div></div>
  <div class="pad">${left()||asks().length?picker():''}${askList()}${sendBar()}</div>`+pulls()+week()+days()+foot()
 }
 function foot(){return `<footer>${S.preview?`This is a preview with real data from ${e(low(S.checked))}. It doesn’t update itself until it runs on your server.`:S.checked?`Read from GitHub ${e(low(S.checked))}. It checks again every two minutes.`:'Nothing read from GitHub yet.'}</footer>`}
@@ -90,6 +108,55 @@ const fill=l=>`My progress page (Save Point) reads this project's GitHub by itse
 function versions(p){
  const l=[...p.releases].reverse().slice(-6);if(!l.length)return '';
  return `<div class="pad"><h2>Newest version: ${e(p.releases[0].name)}</h2><ol class="path" style="padding:0">${l.map(x=>`<li class="on">${e(x.tag||x.name)}<br><span class="dim small">${e(when(x.when))}</span></li>`).join('')}<li class="now">The next one</li></ol></div>`}
+const groups={all:'All images',reference:'References',screenshot:'Screenshots',title:'Title art',document:'PDFs',approved:'For stream'};
+const group=(items,k)=>items.filter(x=>k==='all'?x.category!=='document':k==='approved'?x.approved:x.category===k);
+function gallery(p){
+ const items=p.media||[],docs=items.filter(x=>x.category==='document');
+ if(!items.length&&(S.stream||p.kind!=='Games'))return '';
+ const match=k=>group(items,k);
+ const tabs=Object.keys(groups).filter(k=>match(k).length),active=tabs.includes(open.filter)?open.filter:tabs[0];
+ const list=match(active),full=open.gallery||active==='document',shown=full?list:list.slice(0,4);
+ return `<div class="pad library"><div class="head"><h2>Gallery</h2><div class="row">
+ ${!S.stream?'<button class="btn" data-import="1" aria-expanded="'+!!open.import+'">Add files</button>':''}
+ ${list.length>4&&active!=='document'?`<button class="btn" data-expand="1">${full?'Show latest':'View all '+list.length}</button>`:''}</div></div>
+ ${!S.stream&&open.import?`<div class="upload"><label>Import as <select id="category"><option value="reference">Reference</option><option value="screenshot">Screenshot</option><option value="title">Title art</option></select></label>
+ <input type="file" id="library-files" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
+ <p class="dim small">PNG, JPG, WebP or PDF up to 32 MB each. PDFs stay private. New title art replaces the sidebar image.</p></div>`:''}
+ ${!S.stream&&setup.gallery?`<p role="status">${e(setup.gallery)}</p>`:''}
+ ${tabs.length?`<div class="filters">${tabs.map(k=>`<button data-filter="${k}" aria-pressed="${k===active}">${groups[k]} <span>${match(k).length}</span></button>`).join('')}</div>`:''}
+ ${!S.stream&&items.length?`<p class="dim small">${!p.stream?'This game is hidden on stream. Enable it in Settings when ready. ':''}Only images you approve here can appear in the stream gallery.</p>`:''}
+ ${!items.length?'<p class="dim">Add reference art, screenshots or a PDF to start this gallery.</p>':''}
+ ${active==='document'?`<div class="documents">${docs.map(x=>`<a href="${e(x.src)}" target="_blank" rel="noopener"><b>PDF</b><span>${e(x.name)}<small>${e(when(x.time))}</small></span> ↗</a>`).join('')}</div>`:
+ `<div class="plates">${shown.map((x,i)=>`<div><button class="plate" data-big="${e(x.src)}" aria-label="Open ${e(x.name||'image '+(i+1))}"><img alt="" loading="lazy" src="${e(x.src)}"></button>
+ ${S.stream?'':`<b title="${e(x.name)}">${e(x.name)}</b><span class="small dim">${e(when(x.time))}</span>
+ ${x.canShare||x.approved?`<button class="quiet" data-approve="${x.id}" aria-pressed="${x.approved}">${x.approved?'✓ Approved · Undo':'Approve for stream'}</button>`:'<span class="tagoff">Private</span>'}`}</div>`).join('')}</div>`}
+ </div>`
+}
+let slides=[],position=0;
+function enlarge(src,move=0){
+ const modal=$('#big'),p=by(at);if(!p)return;
+ if(src){
+  const filter=document.querySelector('[data-filter][aria-pressed=true]')?.dataset.filter;
+  slides=src.startsWith('/library/')?group(p.media,filter).map(x=>x.src):p.pics;
+  position=slides.indexOf(src)
+ }
+ if(!slides.length||position<0)return;
+ position=(position+move+slides.length)%slides.length;
+ const here=slides[position],label=p.media?.find(x=>x.src===here)?.name;
+ modal.innerHTML=`<img src="${e(here)}" alt="${e(label||'Gallery picture')}"><div class="viewer"><button class="btn" data-move="-1" aria-label="Previous image">←</button><span role="status">${label?e(label)+' · ':''}${position+1} / ${slides.length}</span><button class="btn" data-move="1" aria-label="Next image">→</button><button class="btn" data-close="1">Close</button></div>`;
+ if(!modal.open)modal.showModal();else modal.querySelector('[data-move="'+move+'"]')?.focus()
+}
+document.addEventListener('keydown',ev=>{if($('#big').open&&['ArrowLeft','ArrowRight'].includes(ev.key)){ev.preventDefault();enlarge('',ev.key==='ArrowLeft'?-1:1)}});
+async function importFiles(files){
+ const id=at,category=$('#category').value;let bad=0;
+ setup.gallery='Importing…';draw();
+ for(const file of files)try{
+  if(file.size>32*1024*1024||!(await fetch('/api/import',{method:'POST',headers:{'X-Savepoint':'import','X-Project':id,'X-Name':encodeURIComponent(file.name),'X-Category':category},body:file})).ok)bad++
+ }catch{bad++}
+ if(id!==at||S.stream)return;
+ setup.gallery=bad?`${bad} files couldn’t be added. Check the format, size and connection.`:'Added to your private gallery. Identical files appear once.';
+ open.filter=files.every(f=>/\.pdf$/i.test(f.name))?'document':'all';open.import=!!bad;poll(true)
+}
 function project(p){
  const b=p.board||p.bench,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p),focus=p.board?.focus;
  const bad=!S.stream&&(p.problems.repo||p.problems.board||p.problems.changes||p.problems.milestones);
@@ -97,6 +164,7 @@ function project(p){
  if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
  if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.home?[['Open it',p.home]]:[]),...(p.releases.length&&p.repo?[['Download',`${GH}${encodeURI(p.repo)}/releases/latest`]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
   h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>x.page?`<button class="btn" data-show="${i}" data-of="${p.id}">${e(x.name)}</button>`:x.url.startsWith('https:')?out(x.url,e(x.name),''):`<a class="btn" href="${e(x.url)}">${e(x.name)}</a>`).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button></div>${open.edit===p.id?edit(p):''}</div>`}
+ h+=gallery(p);
  if(m.length)h+=`<div class="pad"><div class="head"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2></div><ol class="path" style="padding:0">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}">${e(x.title)}</li>`).join('')}</ol>${m[now]?.can?`<p style="margin-top:22px;max-width:70ch"><b>Next you can:</b> <span class="dim">${e(m[now].can[0].toLowerCase()+m[now].can.slice(1))}</span></p>`:''}${focus&&p.line?`<p style="margin-top:10px;max-width:70ch"><b>Right now:</b> <span class="dim">${e(focus)}</span></p>`:''}</div>`;
  else h+=versions(p);
  const app=!p.board||p.kind!=='Games',about=app&&p.about&&(p.about.points.length||p.about.intro.length>90)?`<h2>What it does</h2>${p.about.intro&&p.about.intro!==p.line?`<p class="dim" style="max-width:70ch;margin-top:6px">${e(p.about.intro)}</p>`:''}`:'',points=about?p.about.points.map(([t,x])=>`<li><b>${e(t)}</b>${x?`<span class="dim">${e(x)}</span>`:''}</li>`).join(''):'';
@@ -201,16 +269,21 @@ const saveAnswer=(id,answer,wait=0)=>{drafts[id]=answer;clearTimeout(sent.get(id
  if(s===200){S.answers[id]=answer;if(drafts[id]===answer)delete drafts[id]}else{online=s!==0&&online;$('#alert').innerHTML=`<p class="bar2">${s===409?'That question just changed on the board. Reload and answer the new one.':'Your answer isn’t saved yet. Keep this page open and try again.'}</p>`}},wait))};
 async function copy(b,t,ok){let good=true;try{await navigator.clipboard.writeText(t)}catch{const x=document.createElement('textarea');x.value=t;document.body.append(x);x.select();good=document.execCommand('copy');x.remove()}b.textContent=good?ok:'Couldn’t copy here';return good}
 document.addEventListener('click',async ev=>{
- if(ev.target.closest('#big'))return $('#big').close();if(ev.target.closest('dialog'))return;
+ if(ev.target.closest('#big')){
+  const move=ev.target.closest('[data-move]')?.dataset.move;
+  if(move)enlarge('',Number(move));else if(!ev.target.closest('.viewer')||ev.target.closest('[data-close]'))$('#big').close();
+  return
+ }
+ if(ev.target.closest('dialog'))return;
  const b=ev.target.closest('button');if(!b||!S)return;const d=b.dataset;
  if(b.id==='air'){
   if(S.stream&&!sure){sure=true;draw();setTimeout(()=>{if(sure){sure=false;draw()}},4000);return}
   air=!S.stream;sure=false;box.set(air);
   // Clear the private page first, then load the other one.
-  if(air){S={...S,stream:true,projects:[],answers:{},notes:[],words:[],others:[],pcs:null};seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Getting the stream page…</p>'}
+  if(air){$('#big').close();$('#big').replaceChildren();slides=[];S={...S,stream:true,projects:[],answers:{},notes:[],words:[],others:[],pcs:null};seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Getting the stream page…</p>'}
   if(!air&&new URLSearchParams(location.search).has('stream'))history.replaceState(null,'','/');
   drafts={};open={};setup={};at=at==='setup'?'today':at;delete typed.connect;return poll(true)}
- if(d.go){at=d.go;shot=0;setup={};open.edit='';delete typed.connect;draw(true)}
+ if(d.go){at=d.go;shot=0;setup={};open.edit='';open.filter='';open.gallery=open.import=false;delete typed.connect;draw(true)}
  else if(d.ask){const a=mine({id:d.ask})===d.a?'':d.a;open[d.ask]=false;saveAnswer(d.ask,a);draw();document.querySelector(`[data-ask="${d.ask}"][data-a="${CSS.escape(d.a)}"]`)?.focus({preventScroll:true})}
  else if(d.own){open[d.own]=b.getAttribute('aria-expanded')!=='true';draw();document.querySelector(`[data-t="${d.own}"]`)?.focus()}
  else if(d.copy){const p=by(d.copy);if(await copy(b,`My answers for ${p.name}:\n${asks(p.id).filter(mine).map(a=>`- ${a.title} ${mine(a)}`).join('\n')}\n\nPut them on the board and carry on.`,'Copied. Paste it to the Lead')&&p.lead)window.open(p.lead,'_blank','noopener,noreferrer')}
@@ -226,7 +299,11 @@ document.addEventListener('click',async ev=>{
  else if(d.back){if(await post('hide',{id:d.back,hidden:false,left:true})===200)poll(true)}
  else if(b.id==='pick'){open.hide=!open.hide;draw()}
  else if(d.more){open['jobs'+d.more]=!open['jobs'+d.more];draw()}
- else if(d.big){const x=$('#big');x.innerHTML=`<img src="${e(d.big)}" alt="Larger picture. Click to close.">`;x.showModal()}
+ else if(d.big)enlarge(d.big);
+ else if(d.expand){open.gallery=!open.gallery;draw()}
+ else if(d.filter){open.filter=d.filter;open.gallery=true;draw()}
+ else if(d.import){open.import=!open.import;delete setup.gallery;draw()}
+ else if(d.approve){if(await post('project',{id:at,approve:d.approve,show:b.getAttribute('aria-pressed')!=='true'})===200)poll(true);else b.textContent='Not saved. Try again.'}
  else if(d.air){if(await post('project',{id:d.air,stream:d.on==='1'})===200)poll(true)}
  else if(d.drop){if(!open['drop'+d.drop]){open['drop'+d.drop]=true;draw()}else if(await post('project',{id:d.drop,removed:true})===200){delete open['drop'+d.drop];delete typed['edit '+d.drop];poll(true)}}
  else if(b.id==='savewords'){const w=$('#words').value.split('\n').map(x=>x.trim()).filter(Boolean),r=await sends($('#words'),'words',{words:w});setup={w:r===200?saved('words'):['Not saved. Keep each line under 80 letters.',1]};poll(true)}
@@ -261,7 +338,7 @@ function keep(x){
 }
 // Closing the window with something that isn't saved yet: the browser asks first.
 addEventListener('beforeunload',ev=>{if(Object.keys(typed).some(k=>k!=='connect'))ev.preventDefault()});
-document.addEventListener('change',ev=>{if(ev.target.id==='e-pic')addPictures(ev.target.files);else keep(ev.target)});
+document.addEventListener('change',ev=>{if(ev.target.id==='library-files')importFiles([...ev.target.files]);else if(ev.target.id==='e-pic')addPictures(ev.target.files);else keep(ev.target)});
 document.addEventListener('paste',ev=>{const l=[...ev.clipboardData?.files||[]];if(l.length&&$('#edit')){ev.preventDefault();addPictures(l)}});
 addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();ask=ev;$('#get').hidden=false});addEventListener('appinstalled',()=>{ask=null;$('#get').hidden=true});
 document.addEventListener('input',ev=>{keep(ev.target);const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const x=$('#send');if(x)x.outerHTML=sendBar(x.dataset.only);slots()});

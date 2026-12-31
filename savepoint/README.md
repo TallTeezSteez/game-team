@@ -38,6 +38,26 @@ Save Point checks Cloudflare's signature on every request itself, so a mistake i
 
 **Somebody you build with:** put their sign-in in `viewers` (and in the Access application) and restart. They see the stream page with days built by person, and can't change anything.
 
+## Game galleries
+
+Open a game and choose **Add files**. Add PNG, JPEG, WebP or PDF files up to 32 MB each. Choose **Title art** for a logo in the sidebar. Without one, the game uses its icon or initials. Use **View all** to see the whole gallery, then open a picture and use the arrow keys.
+
+Gallery imports are private. To share a picture, use **Approve for stream** and switch the project on in Settings. Viewers get the approved picture without its file name. Check the picture itself first. PDFs stay private. A changed image is a new entry that needs its own approval. Identical files appear once. The existing project cover and website pictures still use **Edit this page**.
+
+For ongoing collection, choose a private folder outside the game that both computers can reach. On the computer making the pictures, run this at sign-in with a separate destination per game.
+
+```
+node savepoint/collect.mjs "/path/to/game" "/private/share/my-game" --watch
+```
+
+On the computer running Save Point, put the matching full GitHub name in lowercase and the folder as seen from that computer in `data/library.json`.
+
+```json
+{"owner/my-game":"/private/share/my-game"}
+```
+
+The collector checks every 12 seconds for root PDFs and title art, references in `References` and `SourceArt`, and pictures in `Screenshots`, `Saved/Screenshots`, `Game/Saved/Screenshots`, `docs/showcase`, `LocalEvidence` and `Production/Evidence`. It skips hidden, private and spoiler-marked paths. Save Point checks the share every 15 seconds. Open pages refresh every 20 seconds. Imports are copies. Removing a source file leaves its gallery history in the private folder and in `data/library`.
+
 ## Show your storyboard and notes
 Works with a folder of Markdown pages and Excalidraw boards, like Drift or Obsidian keep.
 

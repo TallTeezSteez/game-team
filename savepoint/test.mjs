@@ -1,6 +1,8 @@
 // node test.mjs   Uses made-up boards and a throwaway folder. Never talks to GitHub.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import assert from 'node:assert/strict';
 import vm from 'node:vm';import {createServer} from 'node:http';import {DatabaseSync} from 'node:sqlite';
+import './test-collect.mjs';
+import {library,saveFile} from './library.mjs';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';import {spawnSync} from 'node:child_process';
 import {works,chat,parsePcs,parseBoard,parseAsk,parseMilestones,parseNews,parseReadme,parseChangelog,parseRoadmap,findPictures,findIcon,sharePicture,plain,reader,readAll,key} from './boards.mjs';
 // The owner's own files, made up: three games and apps, one of them kept off the stream.
@@ -575,6 +577,29 @@ try{
  const v={...h,'Tailscale-User-Login':'friend@example.com'},guest=await (await get('/api/state',v)).json();assert(guest.guest&&guest.stream);assert(guest.projects.some(p=>p.people?.Friend));assert(!/took the money|my own words|kraken|"links"|"repo"|"pcs"/.test(JSON.stringify(guest)));
  assert.equal(await post('answer',{id:asks[0].id,answer:'x'},v),403);
  const seen=async p=>(await get(p,v)).status;assert.deepEqual([await seen('/art/one-1.webp'),await seen('/pictures/one-aaaaaaaaaaaa.jpg'),await seen('/art/style-photo.webp'),await seen('/art/home-1.webp'),await seen('/art/style-own.webp')],[200,200,200,404,404],'a viewer gets no picture of a hidden project');
+ {
+  const img=n=>fs.readFileSync(new URL('./icon-'+n+'.png',import.meta.url)),source=path.join(dir,'source');
+  const upload=async(name,body,headers=h)=>(await fetch(base+'/api/import',{method:'POST',headers:{...headers,'X-Name':encodeURIComponent(name),'X-Savepoint':'import','X-Project':'one','X-Category':'reference'},body})).status;
+  assert.equal(await upload('draft.pdf','%PDF-1.4\n%%EOF'),201);
+  assert.equal(await upload('wrong.png','plain text'),400);assert.equal(await upload('secret.png',img(192),v),403);
+  assert.equal(await upload('secret.png',img(192)),201);
+  const gallery=async(stream=false)=>(await (await get('/api/state',stream?v:h)).json()).projects.find(p=>p.id==='one').media;
+  const items=await gallery(),pdf=items.find(x=>x.category==='document'),pic=items.find(x=>x.category==='reference');
+  assert.equal(items.length,2);assert.equal((await get(pdf.src)).headers.get('content-type'),'application/pdf');
+  assert.deepEqual(await gallery(true),[]);assert.equal(await seen(pic.src),404);assert.equal(await seen(pdf.src),404);
+  const allow=(x,show=true)=>post('project',{id:'one',approve:x.id,show});
+  await allow(pdf);await allow(pic);assert.equal(await seen(pdf.src),404);assert.equal(await seen(pic.src),200);
+  assert.equal((await gallery(true))[0].name,undefined);
+  await saveFile(source,'secret.png',img(512),'title');fs.writeFileSync(path.join(dir,'library.json'),JSON.stringify({'somebody/one':source}));
+  const files=library(dir);await files.sync(db.projects(),'Somebody');await files.sync(db.projects(),'Somebody');
+  assert.equal((await gallery()).length,3);assert.equal((await gallery(true)).length,1);
+  const title=(await gallery()).find(x=>x.category==='title');assert.equal(await seen(title.src),404);
+  await allow(title);assert.equal((await state()).projects.find(p=>p.id==='one').titleArt,title.src);
+  await allow(pic,false);assert.equal(await seen(pic.src),404);
+  await post('project',{id:'one',stream:false});assert.equal(await seen(title.src),404);
+  await post('project',{id:'one',stream:true});fs.writeFileSync(files.list('one').get(title.id).file,img(192));
+  assert.equal(await seen(title.src),404,'cannot swap an approved image');
+ }
  assert.equal((await get('/art/home-1.webp')).status,200);assert.equal(await post('project',{id:'one',stream:false}),200);assert.equal(await seen('/pictures/one-aaaaaaaaaaaa.jpg'),404);assert.equal(await post('project',{id:'one',stream:true}),200);
  const note=s.notes.find(x=>x.id==='n1');assert.equal(await post('note',{...note,body:'Two krakens',archived:false}),200);assert.equal(await post('note',{...note,body:'stale',archived:false}),409);
  assert.equal(await post('connect',{token:'github_pat_'+'a'.repeat(40)}),403);
