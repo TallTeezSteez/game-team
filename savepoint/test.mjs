@@ -175,6 +175,7 @@ console.log('Passed: read only, limited key, saved copies');
  listed=false;incomplete=true;await read();await read();assert(slot(),'incomplete list');
  incomplete=false;await read();assert(slot());await read();assert(!slot()&&!slot(true));
  gone=false;listed=true;await read();assert.equal(slot(true).id,id);assert.equal(slot().kind,'Apps');
+ repo.id=89;number=0;await read();assert(slot()&&!slot(true),'a different repo with the same name starts off stream');
  db.close()
 }
 

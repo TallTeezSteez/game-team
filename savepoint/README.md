@@ -56,7 +56,7 @@ On the computer running Save Point, put the matching full GitHub name in lowerca
 {"owner/my-game":"/private/share/my-game"}
 ```
 
-The collector checks every 12 seconds for root PDFs and title art, references in `References` and `SourceArt`, and pictures in `Screenshots`, `Saved/Screenshots`, `Game/Saved/Screenshots`, `docs/showcase`, `LocalEvidence` and `Production/Evidence`. It skips hidden, private and spoiler-marked paths. Save Point checks the share every 15 seconds. Open pages refresh every 20 seconds. Imports are copies. Removing a source file leaves its gallery history in the private folder and in `data/library`.
+The collector checks every 12 seconds for root PDFs and title art, references in `Reference`, `References`, `ArtSource/ConceptArt` and `SourceArt`, and pictures in `Screenshots`, `Saved/Screenshots`, `Game/Saved/Screenshots`, `docs/showcase`, `LocalEvidence` and `Production/Evidence`. It skips hidden, private and spoiler-marked paths. Save Point checks the share every 15 seconds. Open pages refresh every 20 seconds. Imports are copies. Removing a source file leaves its gallery history in the private folder and in `data/library`.
 
 ## Show your storyboard and notes
 Works with a folder of Markdown pages and Excalidraw boards, like Drift or Obsidian keep.

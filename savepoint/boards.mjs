@@ -329,10 +329,12 @@ const atHome=(get,names)=>{
 };
 // One project. What can't be read keeps its last good copy, and says why.
 export async function readProject(p,old={},get,{zone,owner,savePicture,hasPicture=()=>true,request,called=[]}){
- const base=`/repos/${p.repo?.includes('/')?p.repo:owner+'/'+p.repo}`,now={...old,problems:{}};
+ const base=`/repos/${p.repo?.includes('/')?p.repo:owner+'/'+p.repo}`;let now={...old,problems:{}};
  if(!p.repo)return {...now,ok:false,problems:{repo:'none'}};
  let repo;
  try{repo=await get(base);get=atHome(get,[...new Set([...(called.find(g=>g.includes(nameOf(p,owner)))||[]),nameOf(p,owner),(repo.full_name||nameOf(p,owner)).toLowerCase()])]);repo=get.one(repo)}catch(e){return {...now,ok:false,problems:{repo:e.message}}}
+ // A new repository can take a deleted one's name. Its work starts from scratch.
+ if(repo.id&&old.gid&&repo.id!==old.gid){old={};now={problems:{}}}
  now.ok=true;if(repo.id)now.gid=repo.id;now.named=(repo.full_name||nameOf(p,owner)).toLowerCase();now.saved=repo.pushed_at;now.read=new Date().toISOString();now.home=/^https:\/\/[^\s"<>]+$/.test(repo.homepage||'')?repo.homepage:'';
  // With a board, the board tells what is going on. What is expected to have one and doesn't is read again as a project without.
  const teamed=!!(old.board||p.board&&!old.todo);now.team=teamed;

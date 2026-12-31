@@ -158,9 +158,11 @@ async function importFiles(files){
  open.filter=files.every(f=>/\.pdf$/i.test(f.name))?'document':'all';open.import=!!bad;poll(true)
 }
 function project(p){
+ // Give a new game a cover before it has a showcase. Only images visible in this view qualify.
+ const cover=p.media?.find(x=>x.category==='screenshot')||p.media?.find(x=>x.category==='reference');
  const b=p.board||p.bench,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p),focus=p.board?.focus;
  const bad=!S.stream&&(p.problems.repo||p.problems.board||p.problems.changes||p.problems.milestones);
- let h=pics(p,p.kind!=='Games')+`<p class="state ${off?'off':''}">${e(state)}</p><h1>${e(p.name)}</h1><p>${e(p.line||focus)}</p>${p.board?.session?`<p>${e(p.board.session)}</p>`:''}</div></div>`;
+ let h=pics(!p.pics.length&&cover?{...p,pics:[cover.src]}:p,p.kind!=='Games')+`<p class="state ${off?'off':''}">${e(state)}</p><h1>${e(p.name)}</h1><p>${e(p.line||focus)}</p>${p.board?.session?`<p>${e(p.board.session)}</p>`:''}</div></div>`;
  if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
  if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.home?[['Open it',p.home]]:[]),...(p.releases.length&&p.repo?[['Download',`${GH}${encodeURI(p.repo)}/releases/latest`]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
   h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>x.page?`<button class="btn" data-show="${i}" data-of="${p.id}">${e(x.name)}</button>`:x.url.startsWith('https:')?out(x.url,e(x.name),''):`<a class="btn" href="${e(x.url)}">${e(x.name)}</a>`).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button></div>${open.edit===p.id?edit(p):''}</div>`}
@@ -231,6 +233,10 @@ function settings(){
 }
 function draw(top){
  if(!S)return;
+ if($('#big').open){
+  const p=by(at),available=new Set([...(p?.pics||[]),...(p?.media||[]).map(x=>x.src)]);
+  if(slides.some(src=>!available.has(src))){$('#big').close();$('#big').replaceChildren();slides=[]}
+ }
  if(!['today','setup'].includes(at)&&!by(at)||S.stream&&at==='setup')at='today';
  $('#air').className='btn'+(S.stream?' air':'');$('#air').textContent=sure?'Sure? Show everything':S.stream?'On stream':'Go on stream';$('#air').setAttribute('aria-pressed',S.stream);
  $('#setup').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;

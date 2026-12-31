@@ -6,7 +6,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {saveFile,MAX_FILE} from './library.mjs';
 
 const folders=new Map([
- ['references','reference'],['sourceart','reference'],
+ ['reference','reference'],['references','reference'],['sourceart','reference'],['artsource/conceptart','reference'],
  ['docs/showcase','screenshot'],['screenshots','screenshot'],['game/saved/screenshots','screenshot'],
  ['saved/screenshots','screenshot'],['localevidence','screenshot'],['production/evidence','screenshot']
 ]);

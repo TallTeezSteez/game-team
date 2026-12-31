@@ -31,7 +31,14 @@ export function openStore(file,folder=''){
  const put=(table,id,data)=>db.prepare(`INSERT INTO ${table} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`).run(id,JSON.stringify(data));
  const store={
   feed:()=>row('feed',2,shipped.feed),
-  saveFeed(x){const s=store.settings(),kept=carry(s,store.projects(),store.feed(),x);if(kept!==s)store.saveSettings(kept);put('feed',2,x);store.remember()},
+  saveFeed(x){
+   const s=store.settings(),before=store.feed(),kept=carry(s,store.projects(),before,x);let changed=kept!==s;
+   for(const [id,d] of Object.entries(x.projects)){
+    const old=before.projects[id]?.gid;
+    if(old&&d.gid&&d.gid!==old){kept.projects[id]={...kept.projects[id],stream:false,shared:[]};changed=true}
+   }
+   if(changed)store.saveSettings(kept);put('feed',2,x);store.remember()
+  },
   // Writes down which work on GitHub each hidden thing is about, with the full name of its project. So it stays hidden under any name, in every
   // project, and also when its own project is taken off the page.
   remember(){
