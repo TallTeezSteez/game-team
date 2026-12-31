@@ -32,7 +32,7 @@ function gameMark(p){
 }
 function face(p,tile){
  const art=p.titleArt||p.icon;
- if(art)return `<img class="${p.titleArt?'title-art':'icon'}" style="--c:${e(p.c)}" src="${e(art)}" alt="">`;
+ if(art)return `<img class="${p.kind==='Games'&&p.titleArt?'title-art':'icon'}" style="--c:${e(p.c)}" src="${e(art)}" alt="">`;
  if(tile&&p.kind==='Games')return gameMark(p);
  return p.pics[0]?`<img src="${e(p.pics[0])}" alt="">`:tile?`<div class="tile" style="background:${e(p.c)}">${e([...p.name][0])}</div>`:''
 }

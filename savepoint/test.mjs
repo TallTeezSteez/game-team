@@ -533,6 +533,10 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
  const ui=vm.createContext({state,document:{addEventListener(){}},addEventListener(){},location:{search:''},URLSearchParams,
   matchMedia:()=>({matches:true}),setInterval(){},AbortSignal,fetch:()=>new Promise(()=>{})});
  vm.runInContext(fs.readFileSync(new URL('./app.js',import.meta.url),'utf8'),ui);
+ for(const kind of ['Apps','Games']){
+  const tile=ui.face({kind,titleArt:'/art/mark.png',c:'#ffccee'},true);
+  assert.match(tile,kind==='Games'?/class="title-art"/:/class="icon"/);
+ }
  const render=before=>vm.runInContext(before+';today()',ui);
  const all=render('S=state');
  assert.match(all,/Choose oak/);assert.match(all,/Choose elm/);assert.doesNotMatch(all,/github.com/);
