@@ -500,6 +500,25 @@ assert(boardFile);const bd=readPage(boardFile);assert.deepEqual(bd.board.frames.
 assert.equal(readPicture(boardFile,'pic').type,'image/png');assert.equal(readPicture(boardFile,'bad'),null);assert.equal(readPicture(boardFile,'__proto__'),null);
 console.log('Passed: pages and boards from the notes folder, and nothing else');
 
+// Home uses the current view only. Filtering must keep answers and links with their own question.
+{
+ const project=id=>({id,name:id,kind:'Games',pics:[],pulls:[],days:[],changes:[],history:[],repo:'team/'+id,issue:9,
+  board:{asks:[{id,title:'Choose '+id,options:['Yes','No'],waiting:'Waiting for the owner'}]}});
+ const state={projects:[project('oak'),project('elm')],zone:'UTC',answers:{}};
+ const ui=vm.createContext({state,document:{addEventListener(){}},addEventListener(){},location:{search:''},URLSearchParams,
+  matchMedia:()=>({matches:true}),setInterval(){},AbortSignal,fetch:()=>new Promise(()=>{})});
+ vm.runInContext(fs.readFileSync(new URL('./app.js',import.meta.url),'utf8'),ui);
+ const render=before=>vm.runInContext(before+';today()',ui);
+ const all=render('S=state');
+ assert.match(all,/Choose oak/);assert.match(all,/Choose elm/);assert.doesNotMatch(all,/github.com/);
+ const selected=render("open.group='elm';open.context='elm';drafts.elm='Yes'");
+ assert.doesNotMatch(selected,/Choose oak/);assert.match(selected,/github.com\/team\/elm\/issues\/9#user-content-waiting-for-the-owner/);
+ assert.match(selected,/data-copy="elm"/);assert.match(selected,/id="total-questions">1</);
+ state.projects.pop();assert.match(render(''),/Choose oak/);
+ assert.match(render("open.section='progress'"),/Days built/);assert.match(render("open.section='reviews'"),/No pull requests/);
+ assert.doesNotMatch(render("S.stream=true;open={context:'oak'}"),/data-context|data-own|github.com|data-copy/);
+}
+
 // A private page that arrives after "Go on stream" stays closed.
 for(const [air,opened] of [[true,0],[false,1]]){
  let come,opens=0;const thing=()=>new Proxy(()=>{},{get:(_,k)=>k==='showModal'?()=>{opens++}:k==='open'?false:k===Symbol.toPrimitive?()=>'':thing(),apply:()=>thing(),set:()=>true}),x=vm.createContext({document:thing(),addEventListener(){},$:thing(),e:String,AbortSignal,fetch:()=>new Promise(ok=>come=ok)});

@@ -126,6 +126,42 @@ summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;font-wei
 .context .original{white-space:pre-wrap;font-size:17px}.context p,.context ol{max-width:80ch;margin-top:12px}.context .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
 @media(min-width:1021px) and (max-width:1170px){.ask{grid-template-columns:1fr}}
 .note-link{display:flex}.note-link a.btn{flex:1;border-radius:10px 0 0 10px;overflow-wrap:anywhere}.note-link button.btn{color:var(--accent);border-radius:0 10px 10px 0;border-left:0;min-width:36px;font-size:13px}
+.slot .home-icon{background:#393052;color:var(--accent)}
+.overview{background:radial-gradient(ellipse at 15% 0,#29223f,transparent 72%);padding-top:36px}
+.overview h1{font-size:clamp(32px,4vw,44px)}.overview h2{font-size:15px;letter-spacing:0;color:var(--dim);margin:26px 0 12px}
+.recent{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px}
+.recent button{display:flex;align-items:center;gap:14px;background:var(--sheet);padding:12px;border-radius:14px;border:1px solid var(--line)}
+.recent button:hover{border-color:var(--accent);background:var(--up)}
+.recent img,.recent .tile,.recent svg{width:32%;max-width:96px;aspect-ratio:86/52;object-fit:contain;border-radius:8px;flex:none;background:#101116}
+.recent .tile{color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:24px}
+.recent b,.recent small{display:block;line-height:1.35;overflow-wrap:anywhere}.recent small{color:var(--dim);margin-top:4px}
+.sections,.groups,.choices{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.sections{margin-top:24px;border-bottom:1px solid var(--line);gap:clamp(12px,3vw,32px)}
+.sections button{color:var(--dim);padding:12px 0;border-bottom:3px solid transparent;font-weight:600}
+.sections b{font-size:13px;padding:2px 7px;border-radius:12px;background:var(--up)}
+.sections button[aria-pressed=true]{color:var(--accent);border-color:currentColor}.sections [aria-pressed=true] b{background:#342c50}
+.groups button{font-size:14px;border-radius:20px;padding:7px 14px;background:var(--up);color:var(--dim)}
+.groups button[aria-pressed=true]{color:#211636;background:var(--accent);font-weight:600}
+.sections button:hover,.groups button:hover{color:white}.groups button:hover{background:#443864}
+.inbox{padding-top:18px}.inbox .head{margin-bottom:16px}
+.ask.question{display:block;background:var(--sheet);border:1px solid var(--line);border-radius:16px;margin:12px 0;padding:clamp(14px,2vw,24px);overflow-wrap:anywhere}
+.question .from{font-weight:600;flex-wrap:wrap;margin-bottom:10px}.question .from:empty{display:none}
+.question .from span{font-size:13px;font-weight:400;margin-left:auto}
+.question h3{font-size:19px;text-wrap:pretty}.question p{margin-top:5px;max-width:80ch}
+.choices{margin-top:16px}.choices .btn{border-radius:24px;min-width:72px;padding:7px 18px;font-size:15px}
+.choices .write{background:transparent;border-style:dashed;color:var(--dim)}
+.choices .btn[aria-pressed=true],.choices .write[aria-expanded=true]{border-color:var(--good);background:#1d4337;color:#d6fff0}
+.choices .read-question{margin:0 0 0 auto;text-decoration:none}.read-question:after{content:'⌄';margin-left:6px}
+.read-question[aria-expanded=true]:after{content:'⌃'}
+.question textarea,.question .context{margin-top:16px;width:100%;background:var(--bg)}
+.opts{grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr))}
+@media(max-width:760px){
+ .overview{padding-top:20px}.overview h2{margin-top:16px}.overview .head p{font-size:14px}
+ .recent{display:flex;overflow-x:auto;padding:4px;scroll-snap-type:x proximity}.recent button{flex:0 0 min(88%,260px);scroll-snap-align:center}
+ .sections{margin-top:12px;font-size:14px;gap:12px}.sections b{padding:1px 5px}
+ .groups button{padding:6px 10px}.choices .btn{min-width:54px;padding:7px 12px}
+ .choices .read-question{margin-left:0}.question h3{font-size:17px}
+}
 </style></head><body>
 <header><div class="brand"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><path fill="#bda3ff" d="M9 3h18v3h4v4h3v18h-4v4h-6v-4h-3v-3h-6v3h-3v4H6v-4H2V10h3V6h4z"/><path fill="#171225" d="M9 12h4v-4h3v4h4v4h-4v4h-3v-4H9zm14 3h4v4h-4zm4-6h4v4h-4z" transform="translate(-2 1)"/></svg>Save Point</div>
 <button class="btn" id="air" aria-pressed="false">Go on stream</button><button class="btn main" id="get" hidden>Get the app</button><a class="btn" href="/cheat-sheet" target="_blank" rel="noopener">Cheat sheet</a><button class="btn" id="setup" data-go="setup">Settings</button></header>

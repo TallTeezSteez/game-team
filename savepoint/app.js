@@ -36,12 +36,13 @@ function face(p,tile){
  if(tile&&p.kind==='Games')return gameMark(p);
  return p.pics[0]?`<img src="${e(p.pics[0])}" alt="">`:tile?`<div class="tile" style="background:${e(p.c)}">${e([...p.name][0])}</div>`:''
 }
-const pics=(p,app)=>!p.pics.length?`<div class="hero plain" style="--c:${e(p.c)}">${p.icon?`<img class="mark" src="${e(p.icon)}" alt="">`:`<span class="mark" aria-hidden="true">${e(p.name[0])}</span>`}<div>`:`<div class="hero ${app?'app':''}">${p.pics.slice(0,4).map((x,i,l)=>`<img class="${i===shot%l.length?'on':''}" src="${e(x)}" alt="">`).join('')}<div>`;
+const pics=(p,app)=>!p.pics.length?`<div class="hero plain" style="--c:${e(p.c)}">${p.titleArt||p.icon?`<img class="mark" src="${e(p.titleArt||p.icon)}" alt="">`:`<span class="mark" aria-hidden="true">${e(p.name[0])}</span>`}<div>`:`<div class="hero ${app?'app':''}">${p.pics.slice(0,4).map((x,i,l)=>`<img class="${i===shot%l.length?'on':''}" src="${e(x)}" alt="">`).join('')}<div>`;
 const eye=x=>S.stream?'':!open.hide?(x.hidden||x.secret?'<span class="tagoff">Hidden on stream</span>':''):`<button class="quiet" data-hide="${x.id}" data-off="${x.hidden?0:1}">${x.secret?'Marked private':x.hidden?'Show on stream':HIDE}</button>`;
 
 function slots(){
  const one=(id,pic,b,t,x='')=>`<button class="slot" data-go="${e(id)}" aria-current="${id===at}">${pic}<div><b>${e(b)}</b><span>${e(t)}</span>${x}</div></button>`;
- let h=one('today',`<div class="tile">${left()}</div>`,S.stream?'Being decided':'Waiting on you','Across all projects'),k='';
+ const home='<svg class="crest home-icon" viewBox="0 0 86 52" aria-hidden="true"><path d="M27 25 43 11 59 25M31 23V40H40V30H46V40H55V23" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+ let h=one('today',home,'Home',left()?count(left(),S.stream?'decision':'open question'):'All caught up'),k='';
  for(const p of S.projects){if(p.kind!==k)h+=`<h2>${e(k=p.kind)}</h2>`;const m=path(p),done=m.filter(x=>x.done).length;
   h+=one(p.id,face(p,true),p.name,p.saved?when(p.saved):'No date yet',m.length?`<span class="pips" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'')}
  const n=$('#slots'),x=n.scrollLeft,y=n.scrollTop,focus=n.contains(document.activeElement)&&document.activeElement.dataset.go;
@@ -55,7 +56,6 @@ function boardLink(a){
 function contextOf(a){
  const p=a.p,source=a.context?.source||[a.title,a.detail].filter(Boolean).join(' '),related=a.context?.related||[];
  const goal=p.board.focus,steps=/milestones/i.test(source)?p.milestones:[];
- const url=p.issue&&p.repo?boardLink(a):'';
  return `<div class="context" id="context-${a.id}">
  <div class="head"><b>${e(p.name)} · ${e(a.waiting||'Waiting on the board')}</b>${p.board.updated?`<span class="dim small">Board updated ${e(low(p.board.updated))}</span>`:''}</div>
  <p class="original">${e(source)}</p>
@@ -63,13 +63,23 @@ function contextOf(a){
  ${steps.length?`<ol>${steps.map(x=>`<li><b>${e(x.title)}</b> ${e(x.can)}</li>`).join('')}</ol>`:''}
  ${p.repo&&/docs\/milestones\.md/i.test(source)?`<p><a class="link" href="${GH}${e(encodeURI(p.repo))}/blob/HEAD/docs/milestones.md" target="_blank" rel="noopener noreferrer">Read the milestones on GitHub</a></p>`:''}
  ${related.map(r=>`<p><a class="link" href="${GH}${e(encodeURI(p.repo))}/issues/${r.n}" target="_blank" rel="noopener noreferrer">#${r.n} ${e(r.title||'Read the issue')}</a>${r.summary?`<br>${e(r.summary)}`:''}</p>`).join('')}
- <div class="row">${url?out(url,'Open board',''):''}<button class="btn" data-question="${a.id}">Copy question</button>
+ <div class="row">${doors(p,a.chat,a.issue,'out',a)}<button class="btn" data-question="${a.id}">Copy question</button>
  ${a.chat||p.lead?'':'<span class="small dim">No chat linked. Paste the question into T3 Code for more context.</span>'}</div></div>`
 }
 function askList(only){
  const l=asks(only);if(!l.length)return `<p class="dim" style="padding:14px 0">${S.stream?'Nothing to decide right now.':'Nothing is waiting on you.'}</p>`;
- return l.map(a=>{const x=mine(a),more=!S.stream&&open.context===a.id,own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x)));
- return `<div class="ask ${a.hidden||a.secret?'isoff':''}"><div>${only?'':`<div class="from">${face(a.p)}${e(a.p.name)}</div>`}<h3>${e(a.title)}</h3><p class="dim">${e(a.detail)}${age(a.since)?` <span class="small">${age(a.since)}.</span>`:''}</p>${S.stream?'':`<button class="quiet read-question" data-context="${a.id}" aria-expanded="${more}">${more?'Close details':'Read question &amp; context'}</button>`}${eye(a)}</div><div class="acts">${a.options.map((o,i)=>`<button class="btn ${a.options.length===1?'half':''}" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}${S.stream?'':`<button class="btn ${a.options.length===1?'half':''}" data-own="${a.id}" aria-expanded="${own}">Write it</button>${doors(a.p,a.chat,a.issue,'out half',a)}`}</div>${more?contextOf(a):''}${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}</div>`}).join('')
+ return l.map(a=>{
+  const x=mine(a),more=!S.stream&&open.context===a.id,own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x)));
+  return `<article class="ask question ${a.hidden||a.secret?'isoff':''}">
+   <div class="from">${only?'':face(a.p)+e(a.p.name)}${age(a.since)?`<span>${age(a.since)}</span>`:''}${eye(a)}</div>
+   <h3>${e(a.title)}</h3>${a.detail?`<p class="dim">${e(a.detail)}</p>`:''}
+   <div class="choices">${a.options.map(o=>`<button class="btn" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}
+    ${S.stream?'':`<button class="btn write" data-own="${a.id}" aria-expanded="${own}">${own?'Close editor':'Write my own'}</button>
+    <button class="quiet read-question" data-context="${a.id}" aria-expanded="${more}">${more?'Hide details':'Details &amp; links'}</button>`}
+   </div>
+   ${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}
+   ${more?contextOf(a):''}</article>`
+ }).join('')
 }
 // Only offer a chat when we know where it goes.
 // T3 Code is always purple and GitHub always orange, each with its own sign.
@@ -104,10 +114,20 @@ function days(){
   :S.projects.map(p=>[p.name,d=>p.days.includes(d)&&[p.name],p.days.filter(d=>d>=D[0]).length,p.c]).filter(x=>x[2]);
  return `<div class="pad" style="padding-top:44px"><div class="head"><h2>${S.stream&&!S.guest?'Days with progress':people?'Days built, by person':'Days built'}</h2>${can?`<button class="btn" id="people" aria-pressed="${!!people}">${people?'Show by project':'Show by person'}</button>`:''}</div><p class="dim">A square lights up when something was saved to GitHub that day.${people&&rows.length<2?' Somebody you build with shows up here with their first save.':''}</p><div class="days"><span></span>${D.map(d=>`<em class="d">${+d.slice(8)}</em>`).join('')}${rows.map(([n,on,c,col])=>`<span title="${count(c,'day')}">${e(n)}</span>${D.map(d=>`<i class="${on(d)?'on':''}" style="--c:${e(col)}" title="${on(d)?e(short(d)+': '+on(d).join(', ')):''}"></i>`).join('')}`).join('')}</div></div>`}
 function today(){
- const p=S.projects.filter(p=>p.board&&!p.board.paused&&p.pics.length).sort((a,b)=>(b.saved||'').localeCompare(a.saved||''))[0]||S.projects.find(p=>p.pics.length),n=left();
- const last=S.projects.filter(x=>x.saved).sort((a,b)=>b.saved.localeCompare(a.saved))[0];
- return (p?pics(p):'<div class="hero"><div>')+`<p class="state">${last?`Last save: ${e(last.name)}, ${e(low(last.saved))}`:''}</p><h1>${S.stream?(n?`${count(n,'decision')} to make`:'Everything is decided'):n?`${count(n,'question')} ${n===1?'is':'are'} waiting on you`:S.projects.length?'You’re all caught up':'A new save file'}</h1><p>${!S.projects.length&&!S.stream?'Open Settings, connect your GitHub, then add your first game or app.':S.stream?'What gets decided here goes to the AI teams that build the games.':!n?'New questions will appear here.':'Tap an answer. Everything that doesn’t need you keeps going.'}</p></div></div>
- <div class="pad">${left()||asks().length?picker():''}${askList()}${sendBar()}</div>`+pulls()+week()+days()+foot()
+ const recent=S.projects.filter(p=>p.saved).sort((a,b)=>b.saved.localeCompare(a.saved)).slice(0,3);
+ const groups=S.projects.filter(p=>p.board?.asks?.length),only=groups.find(p=>p.id===open.group)?.id;
+ const reviews=S.projects.reduce((sum,p)=>sum+p.pulls.length,0),section=open.section||'questions';
+ const tabs=[['questions',S.stream?'Decisions':'Questions',left()],['reviews',S.stream?'In review':'Pull requests',reviews],['progress','Progress']];
+ const chip=(id,name)=>`<button data-group="${e(id)}" aria-pressed="${id===(only||'')}">${e(name)}</button>`;
+ const header=`<section class="pad overview"><div class="head"><h1>Home</h1><p class="dim">${e(date(Date.now(),{weekday:'long',month:'long',day:'numeric'}))}</p></div>
+ ${recent.length?`<h2>Recently saved</h2><div class="recent">${recent.map(p=>`<button data-go="${e(p.id)}">${face(p,true)}<span><b>${e(p.name)}</b><small>${e(when(p.saved))}</small></span></button>`).join('')}</div>`:''}
+ <nav class="sections" aria-label="Overview">${tabs.map(([id,name,n])=>`<button data-section="${id}" aria-pressed="${section===id}">${name}${n!=null?` <b id="total-${id}">${n}</b>`:''}</button>`).join('')}</nav></section>`;
+ if(!S.projects.length)return header+`<p class="pad">${S.stream?'No projects to show.':'Open Settings, connect your GitHub, then add your first game or app.'}</p>`;
+ if(section==='progress')return header+week()+days()+foot();
+ if(section==='reviews')return header+(reviews?`<div class="pad">${picker()}</div>`+pulls():'<p class="pad dim">No pull requests to review.</p>')+foot();
+ return header+`<div class="pad inbox"><div class="head">
+ ${groups.length>1?`<div class="groups" role="group" aria-label="Filter questions by project">${chip('','All projects')}${groups.map(p=>chip(p.id,p.name)).join('')}</div>`:''}
+ ${groups.length?picker():''}</div>${askList(only)}${sendBar(only)}</div>`+foot()
 }
 function foot(){return `<footer>${S.preview?`This is a preview with real data from ${e(low(S.checked))}. It doesn’t update itself until it runs on your server.`:S.checked?`Read from GitHub ${e(low(S.checked))}. It checks again every two minutes.`:'Nothing read from GitHub yet.'}</footer>`}
 const pairs=(l,f=x=>x)=>`<ul class="list">${l.map(([a,b])=>`<li><b>${e(a)}</b><span class="dim">${e(f(b))}</span></li>`).join('')}</ul>`;
@@ -315,7 +335,12 @@ document.addEventListener('click',async ev=>{
   if(air){$('#big').close();$('#big').replaceChildren();slides=[];S={...S,stream:true,projects:[],answers:{},notes:[],words:[],others:[],pcs:null};seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Getting the stream page…</p>'}
   if(!air&&new URLSearchParams(location.search).has('stream'))history.replaceState(null,'','/');
   drafts={};open={};setup={};at=at==='setup'?'today':at;delete typed.connect;return poll(true)}
- if(d.go){at=d.go;shot=0;setup={};open.edit='';open.filter='';open.gallery=open.import=false;delete typed.connect;draw(true)}
+ if(d.section||d.group!==undefined){
+  if(d.section)open.section=d.section;else open.group=d.group;
+  open.context='';draw();
+  document.querySelector(d.section?'.sections [aria-pressed=true]':'.groups [aria-pressed=true]')?.focus({preventScroll:true})
+ }
+ else if(d.go){if(d.go==='today'){open.section='';open.group=''}at=d.go;shot=0;setup={};open.edit='';open.filter='';open.gallery=open.import=false;delete typed.connect;draw(true)}
  else if(d.context){open.context=open.context===d.context?'':d.context;draw();document.querySelector(`[data-context="${d.context}"]`)?.focus({preventScroll:true})}
  else if(d.question){const a=asks().find(x=>x.id===d.question);if(a)await copy(b,[a.p.name,a.context?.source||[a.title,a.detail].join(' '),a.p.issue&&boardLink(a),'Explain this question, what led to it and what each choice means. Please leave it unanswered.'].filter(Boolean).join('\n\n'),'Copied')}
  else if(d.ask){const a=mine({id:d.ask})===d.a?'':d.a;open[d.ask]=false;saveAnswer(d.ask,a);draw();document.querySelector(`[data-ask="${d.ask}"][data-a="${CSS.escape(d.a)}"]`)?.focus({preventScroll:true})}
@@ -379,6 +404,6 @@ addEventListener('beforeunload',ev=>{if(Object.keys(typed).some(k=>k!=='connect'
 document.addEventListener('change',ev=>{if(ev.target.id==='library-files')importFiles([...ev.target.files]);else if(ev.target.id==='e-pic')addPictures(ev.target.files);else keep(ev.target)});
 document.addEventListener('paste',ev=>{const l=[...ev.clipboardData?.files||[]];if(l.length&&$('#edit')){ev.preventDefault();addPictures(l)}});
 addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();ask=ev;$('#get').hidden=false});addEventListener('appinstalled',()=>{ask=null;$('#get').hidden=true});
-document.addEventListener('input',ev=>{keep(ev.target);const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const x=$('#send');if(x)x.outerHTML=sendBar(x.dataset.only);slots()});
+document.addEventListener('input',ev=>{keep(ev.target);const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const x=$('#send');if(x)x.outerHTML=sendBar(x.dataset.only);const total=$('#total-questions');if(total)total.textContent=left();slots()});
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>{const l=document.querySelectorAll('.hero>img');if(l.length>1){shot++;l.forEach((x,i)=>x.classList.toggle('on',i===shot%l.length))}},9000);
 setInterval(()=>poll(),20000);poll(true);
