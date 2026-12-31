@@ -50,9 +50,11 @@ const Factory=(()=>{
  function mount(p,focus){
   const threads=crew(p,S.stream),floor=$('#factory-floor'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const state=open.mill??={};
-  if(state.game!==p.id){state.game=p.id;state.selected=null;state.byJob=false}
+  if(state.game!==p.id){state.game=p.id;state.selected=null;state.byJob=null}
   const shared=threads.some(w=>w.jobs.length>1);
-  const all=shared&&state.byJob?crew(p,S.stream,true):threads;
+  // A single lead can carry the whole board. Give each job a station without inventing extra people.
+  const byJob=shared&&(state.byJob??threads.length===1);
+  const all=byJob?crew(p,S.stream,true):threads;
   let selected=all.find(x=>x.key===state.selected)||all[0],start=0,elapsed=state.time||0,previous=0;
   const floors=Math.ceil(all.length/6),motion=$('#factory-motion');
   let team,targets,greetUntil=0;
@@ -75,16 +77,21 @@ const Factory=(()=>{
     card.innerHTML=`<div class="mill-person" style="--uniform:${person.color}"><canvas width="32" height="32" aria-hidden="true"></canvas><div><small>Station ${number(person.i)}</small><h2>${e(person.name===('Station '+number(person.i))?'Work order':person.name)}</h2></div></div>${person.jobs.map(j=>order(p,j)).join('')}`;
     sprite(card.querySelector('canvas').getContext('2d'),person,16,35,0,'idle',1);
    }
+   card.style.maxHeight=person?.jobs.length>2?'min(68vh,580px)':'';
    card.scrollTop=0;paint()
   }
   function shift(person){
    start=Math.floor((person?.i||0)/6)*6;team=all.slice(start,start+6);
    const attrs=w=>`data-factory="worker" data-index="${w.i}" title="${e(w.name+' · '+w.jobs[0].title)}"`;
-   $('#mill-workers').innerHTML=team.map(w=>`<button id="figure-${w.i}" class="mill-worker" ${attrs(w)} aria-label="Inspect ${e(w.name)}"></button>`).join('');
+   $('#mill-workers').innerHTML=team.map(w=>`<button id="figure-${w.i}" class="mill-worker" ${attrs(w)} aria-label="Inspect ${e(w.name)} · ${e(w.jobs[0].title)}"></button>`).join('');
    targets=$('#mill-workers').children;
-   $('#mill-roster').innerHTML=team.map(w=>`<button id="crew-${w.i}" ${attrs(w)} style="--uniform:${w.color}"><i>${number(w.i)}</i><span><b>${e(w.name)}</b><small>${e(w.jobs[0].title)}${w.jobs.length>1?' +'+(w.jobs.length-1):''}</small></span></button>`).join('');
-   const view=shared?`<button id="mill-mode" data-factory="group">${state.byJob?'Group by thread':'Show one station per job'}</button>`:'';
-   const hint=p.board?.paused?'Board paused':!person?'No assignments':shared?(state.byJob?'One station per job':'Grouped by thread'):'Select a worker to see their assignment';
+   $('#mill-roster').innerHTML=team.map(w=>{
+    const heading=byJob?w.jobs[0].title:w.name;
+    const sub=byJob?labels[w.state]+' · '+w.name:w.jobs[0].title+(w.jobs.length>1?' +'+(w.jobs.length-1):'');
+    return `<button id="crew-${w.i}" ${attrs(w)} style="--uniform:${w.color}"><i>${number(w.i)}</i><span><b>${e(heading)}</b><small>${e(sub)}</small></span></button>`
+   }).join('');
+   const view=shared?`<button id="mill-mode" data-factory="group">${byJob?'Group by thread':'Show one station per job'}</button>`:'';
+   const hint=p.board?.paused?'Board paused':!person?'No assignments':shared?(byJob?count(threads.length,'thread')+' · '+count(all.length,'job station'):'Grouped by thread'):'Select a worker to see their assignment';
    $('#mill-tools').innerHTML=`<span>${hint}</span>${view}${floors>1?`<div><button data-factory="prev" id="mill-prev" aria-label="Previous floor">‹</button> Floor ${start/6+1} / ${floors} <button id="mill-next" data-factory="next" aria-label="Next floor">›</button></div>`:''}`;
    select(person);
   }
@@ -106,7 +113,7 @@ const Factory=(()=>{
     if(!state.paused)greetUntil=elapsed+1.15;
    }
    else if(d.factory==='group'){
-    state.byJob=!state.byJob;
+    state.byJob=!byJob;
     const job=selected.jobs[0];
     state.selected=state.byJob?'job:'+job.id:threads.find(w=>w.jobs.some(j=>j.id===job.id))?.key;
     stop();mount(p,'mill-mode')
