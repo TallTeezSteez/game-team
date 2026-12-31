@@ -162,6 +162,35 @@ summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;font-wei
  .groups button{padding:6px 10px}.choices .btn{min-width:54px;padding:7px 12px}
  .choices .read-question{margin-left:0}.question h3{font-size:17px}
 }
+.factory-enter{gap:10px;margin-top:18px;color:#e0d5ff;background:#211b33;border-color:#8d73c4;text-shadow:none;padding:8px 15px}
+.factory-enter:hover{background:#453361}.factory-enter span{font-size:22px;line-height:1}
+.factory{container-type:inline-size;max-width:1590px;margin:auto;padding:22px clamp(15px,2.5vw,40px);--edge:#373849;overflow-wrap:anywhere}
+.factory nav,.mill-top,.mill-tools,.mill-links,.mill-person{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.factory nav,.mill-top{justify-content:space-between}.factory nav button{font-size:14px;color:var(--dim)}
+.factory nav button:hover{color:white}.mill-top{margin:16px 0 20px}.mill-top h1{font-size:clamp(27px,3vw,40px);letter-spacing:-.04em;line-height:1.1}
+.mill-kicker{display:flex;gap:9px;align-items:center;color:#c6b2ff;text-transform:uppercase;font:700 12px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.12em;margin-bottom:6px}
+.mill-counts{display:flex;gap:18px;font-size:14px;color:var(--dim);flex-wrap:wrap}.mill-counts b{font-size:19px;margin-right:5px}
+.mill-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,27%);gap:16px;align-items:start}
+.mill-machine,.mill-card{background:#191b25;border:1px solid var(--edge);border-radius:16px;overflow:hidden}
+.mill-stage{position:relative;isolation:isolate}.mill-stage canvas{display:block;width:100%;image-rendering:pixelated}
+.mill-worker{position:absolute;transform:translate(-50%,-100%);padding:0;width:8.2%;height:17%;min-width:30px;min-height:36px;border-radius:10px;cursor:pointer}
+.mill-worker:hover,.mill-worker:focus-visible{box-shadow:inset 0 0 0 2px #fff9;background:#ffffff12}
+.mill-tools{padding:12px 16px;justify-content:space-between;border-top:1px solid var(--edge);color:var(--dim);font-size:14px}
+.mill-tools button{padding:4px 10px;border:1px solid #454655;border-radius:8px}.mill-tools button:hover{background:#353549}
+.mill-card{padding:20px;max-height:max(420px,44cqw);overflow:auto;scrollbar-width:thin}.mill-card h2{font-size:20px;line-height:1.25}
+.mill-card h3{font-size:17px;line-height:1.35;margin:7px 0}.mill-card p{font-size:15px;color:var(--dim);white-space:pre-line}
+.mill-person{flex-wrap:nowrap}.mill-person canvas{width:54px;height:54px;image-rendering:pixelated;flex:none;border-radius:12px;background:color-mix(in srgb,var(--uniform) 18%,#13141c)}
+.mill-person small{display:block;font-size:12px;color:var(--uniform);letter-spacing:.09em;text-transform:uppercase;font-weight:700}
+.mill-order{border-top:1px solid var(--edge);padding-top:16px;margin-top:18px}.mill-order strong{display:block;font-size:13px;margin:12px 0 3px}
+.mill-state{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--signal)}.mill-state:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.mill-links{margin-top:16px;gap:6px}.mill-links .btn{font-size:14px;min-width:0;padding:6px 10px;flex:auto}
+.mill-roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.mill-roster button{border:1px solid var(--edge);border-radius:11px;padding:10px;background:#191b25;display:flex;gap:10px;align-items:center}
+.mill-roster button:is(:hover,[aria-pressed=true]){border-color:var(--uniform);background:color-mix(in srgb,var(--uniform) 10%,#191b25)}
+.mill-roster i{font:700 15px Consolas,monospace;color:var(--uniform);flex:none;white-space:nowrap}.mill-roster b,.mill-roster small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mill-roster b{font-size:14px}.mill-roster small{font-size:13px;color:var(--dim)}
+.factory .mill-note{font-size:13px;color:var(--dim);margin-top:14px}.mill-card:focus{outline:none}
+@container(max-width:900px){.mill-layout{grid-template-columns:1fr}.mill-card{max-height:none}.mill-roster{grid-template-columns:repeat(2,minmax(0,1fr))}.mill-machine-wrap{display:contents}.mill-card{grid-row:2}.mill-roster{margin-top:0}.mill-tools{padding:10px}}
+@container(max-width:480px){.mill-counts{gap:11px;font-size:13px}.mill-counts b{font-size:16px}.mill-roster button{padding:8px;gap:6px}.mill-card{padding:15px}.mill-top{margin:12px 0}.mill-worker{min-width:26px}}
 </style></head><body>
 <header><div class="brand"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><path fill="#bda3ff" d="M9 3h18v3h4v4h3v18h-4v4h-6v-4h-3v-3h-6v3h-3v4H6v-4H2V10h3V6h4z"/><path fill="#171225" d="M9 12h4v-4h3v4h4v4h-4v4h-3v-4H9zm14 3h4v4h-4zm4-6h4v4h-4z" transform="translate(-2 1)"/></svg>Save Point</div>
 <button class="btn" id="air" aria-pressed="false">Go on stream</button><button class="btn main" id="get" hidden>Get the app</button><a class="btn" href="/cheat-sheet" target="_blank" rel="noopener">Cheat sheet</a><button class="btn" id="setup" data-go="setup">Settings</button></header>
@@ -170,4 +199,4 @@ summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;font-wei
 <dialog id="big" aria-label="Picture"></dialog>
 <dialog id="show" aria-labelledby="show-name"><div class="top"><p><b id="show-name"></b><span id="show-at"></span></p><div><button class="btn" id="show-all">Whole page</button><button class="btn" id="show-full">Full screen</button><a class="btn" id="show-link">Open in Drift</a><button class="btn" id="show-close">Close</button></div></div>
 <div id="stage" tabindex="0"></div><div id="show-nav"><button class="btn" id="show-back">Back</button><div><span id="show-count" role="status"></span><div class="track"><div id="show-bar"></div></div></div><button class="btn" id="show-next">Next</button></div></dialog>
-<script src="/app.js" defer></script><script src="/present.js" defer></script></body></html>
+<script src="/factory.js" defer></script><script src="/app.js" defer></script><script src="/present.js" defer></script></body></html>

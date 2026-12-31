@@ -52,7 +52,9 @@ assert(b.asks[0].all.startsWith('Keep the barn'));assert.deepEqual({...b.asks[0]
 assert.equal(b.asks.length,3);assert.equal(b.lead,'https://app.t3.codes/threads/env-1/abc-2');for(const x of ['https://evil.com/threads/a/b','https://app.t3.codes/new?prompt=x','javascript:1'])assert.equal(chat(x),undefined);assert.equal(b.asks[1].secret,true);assert(!b.asks[1].title.includes('spoiler'));assert.deepEqual(b.asks[2].options,['You pick']);
 assert.deepEqual(b.jobs.map(x=>[x.title,x.state]),[['Goat pen','sent'],['Sound','hold'],['Map','open']]);
 {const w=parseBoard(board.replace('## Next','## Waiting for test\n| Job | Where it stands | Next step | Branch | Thread |\n|---|---|---|---|---|\n| Fog (#6) | In play at 22fbaaf0 | Night | b | c |\n## Next'));assert.deepEqual(w.jobs.map(x=>[x.title,x.state,x.issue]).at(-1),['Fog','sent',6]);assert.equal(w.jobs.length,4)}
-assert(!/secret\/branch|22fbaaf0|Unreal|Lead/.test(JSON.stringify(b)));assert.throws(()=>parseBoard('nope'));
+assert(!/secret\/branch|22fbaaf0|Unreal/.test(JSON.stringify(b)));assert.throws(()=>parseBoard('nope'));
+assert.deepEqual(b.jobs[0].assignment,{worker:'Game: Lead (9)',status:'Sent.',next:'Test'});
+assert(!/Lead/.test(JSON.stringify(b,(k,v)=>k==='assignment'?undefined:v)));
 assert.equal(parseBoard(board.replace('## Doing now','## Doing now\n**Paused since Friday.** Start no job.')).paused,true);
 assert.deepEqual(parseAsk('Yes to all?').options,['Yes','No','You pick']);assert.equal(plain('Sent 509b2fd1 in #42, 2026 see [here](https://x.y)'),'Sent, 2026 see here');
 assert.deepEqual(parseMilestones('| | Milestone | You can | State |\n|---|---|---|---|\n| 1 | **One** | Go | Done, May |\n| 2 | Two | Run | Not done |').map(x=>x.done),[true,false]);
@@ -532,7 +534,20 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
  const state={projects:[project('oak'),project('elm')],zone:'UTC',answers:{}};
  const ui=vm.createContext({state,document:{addEventListener(){}},addEventListener(){},location:{search:''},URLSearchParams,
   matchMedia:()=>({matches:true}),setInterval(){},AbortSignal,fetch:()=>new Promise(()=>{})});
+ vm.runInContext(fs.readFileSync(new URL('./factory.js',import.meta.url),'utf8'),ui);
  vm.runInContext(fs.readFileSync(new URL('./app.js',import.meta.url),'utf8'),ui);
+ const factory=vm.runInContext('Factory',ui);
+ const tasks={board:{jobs:[...b.jobs,{...b.jobs[0],state:'open',title:'Finish'}]}};
+ const crew=factory.crew(tasks,false);
+ assert.equal(crew.length,3);
+ const lead=crew.find(x=>x.name==='Game: Lead (9)');
+ assert.equal(lead.jobs.length,2);assert.equal(lead.jobs[0].title,'Finish');
+ assert.equal(factory.crew(tasks,false,true).length,4);
+ assert(factory.crew(tasks,true).every(x=>x.name.startsWith('Station ')));
+ tasks.board.paused=true;
+ assert(factory.crew(tasks,false).every(x=>x.state==='hold'));
+ assert.equal(factory.crew({},false).length,0);
+ assert.equal(factory.crew({bench:{jobs:[{title:'Fix',state:'open',id:'a'}]}},false)[0].name,'Station 01');
  for(const kind of ['Apps','Games']){
   const tile=ui.face({kind,titleArt:'/art/mark.png',c:'#ffccee'},true);
   assert.match(tile,kind==='Games'?/class="title-art"/:/class="icon"/);
@@ -568,12 +583,14 @@ try{
  const base='http://127.0.0.1:'+server.address().port,h={'Tailscale-User-Login':owner,Origin:url,'Content-Type':'application/json'};
  const get=(p='/api/state',headers=h)=>fetch(base+p,{headers}),post=async(to,x,more={})=>(await fetch(base+'/api/'+to,{method:'POST',headers:{...h,'X-Savepoint':to,...more},body:JSON.stringify(x)})).status,state=async(s='')=>(await get('/api/state'+s)).json();
  assert.equal((await get('/',{})).status,403);assert.equal((await get('/api/state',{'Tailscale-User-Login':'visitor@example.com'})).status,403);
- for(const p of ['/','/app.js','/present.js','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
+ for(const p of ['/','/app.js','/factory.js','/present.js','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
  // A browser counts Windows line ends as normal ones, so the permission for the script has to as well.
  for(const p of ['/cheat-sheet']){const r=await get(p),code=(await r.text()).replace(/\r\n?/g,'\n').match(/<script>([\s\S]*?)<\/script>/)[1];assert(r.headers.get('content-security-policy').includes(createHash('sha256').update(code).digest('base64')),p)}
  for(const p of ['/team-settings','/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
  assert(!(await (await get('/')).text()).includes('Hidden Valley'),'the page itself holds no data');
  let s=await state();const asks=s.projects.find(p=>p.id==='one').board.asks;
+ assert.equal(s.projects.find(p=>p.id==='one').board.jobs[0].assignment.worker,'Game: Lead (9)');
+ assert.doesNotMatch(JSON.stringify(await state('?stream=1')),/"assignment"|Game: Lead|game lead 10/);
  assert(asks[0].context.source.startsWith('Keep the barn (#4)'));
  assert.equal(asks[0].waiting,'Waiting on Sam');assert(!JSON.stringify(await state('?stream=1')).includes('"context"'));
  assert.equal(await post('answer',{id:asks[0].id,answer:'Keep it'}),200);assert.equal(await post('answer',{id:asks[2].id,answer:'my own words'}),200);

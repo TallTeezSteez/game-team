@@ -293,7 +293,7 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const mine=(p,n,all)=>n?gone(p,n):(all||[]).some(x=>gone(p,x));
  // While GitHub answers only in part, viewers get the words of the last full reading.
  const seen=p=>{const d=feed.projects[p.id]||{};return stream&&d.whole===false?{...Object.fromEntries(Object.entries(d).filter(([k])=>!WORDS.includes(k))),...d.safe}:d};
- const items=(p,list,jobs)=>(list||[]).map(({issue,chat,of,all,...x})=>({...x,...(stream?{}:{issue,chat}),open:clear(all),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||(jobs&&issue?gone(p,issue):net.has(net.node(p,{issue,...x},!jobs)))})).filter(x=>!stream||!x.hidden&&!x.secret&&x.open&&clear(x.title,x.detail)&&(x.options||[]).every(o=>clear(o))).map(({open,...x})=>x);
+ const items=(p,list,jobs)=>(list||[]).map(({issue,chat,assignment,of,all,...x})=>({...x,...(stream?{}:{issue,chat,assignment}),open:clear(all),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||(jobs&&issue?gone(p,issue):net.has(net.node(p,{issue,...x},!jobs)))})).filter(x=>!stream||!x.hidden&&!x.secret&&x.open&&clear(x.title,x.detail)&&(x.options||[]).every(o=>clear(o))).map(({open,...x})=>x);
  const pairs=list=>(list||[]).filter(x=>clear(x[0],x[1])).map(x=>stream?x.slice(0,2):x);
  // News, points, steps and milestones that name something hidden go with it. The numbers themselves never leave.
  const free=(p,n)=>!stream||!mine(p,0,n),told=(p,l)=>pairs((l||[]).filter(x=>free(p,x[2])).map(x=>x.slice(0,2))),plan=(p,l)=>(l||[]).filter(x=>free(p,x.of)&&clear(x.title,x.can)).map(({of,...x})=>x);
@@ -343,7 +343,7 @@ export function accessCheck({team,aud},request=fetch){
   }catch{}
  }
 }
-const CODE=['server.mjs','boards.mjs','pages.mjs','library.mjs','app.js','present.js','template.html','cheat-sheet.html'];
+const CODE=['server.mjs','boards.mjs','pages.mjs','library.mjs','app.js','factory.js','present.js','template.html','cheat-sheet.html'];
 // Changes when the page itself is a newer one, so an open page loads again by itself.
 export const build=()=>createHash('sha256').update(CODE.map(x=>fs.existsSync(path.join(root,x))?read(x):'').join('\n')).digest('hex').slice(0,12);
 // local: only this PC, no sign-in. access: signed in with Cloudflare Access, else with Tailscale. viewers: other sign-ins that get the stream page and can't change anything.
@@ -351,7 +351,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
  const open=preview||local,signed=!open&&access&&/^[a-z0-9-]+$/.test(access.team||'')&&/^[0-9a-f]{64}$/.test(access.aud||'');
  if(!open&&(!owner||!(signed?/^https:\/\/[a-z0-9.-]+$/:/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/).test(url||'')))throw Error('Configure the private URL and owner first.');
  const mail=signed&&(typeof access.check==='function'?access.check:accessCheck(access)),version=build();
- const page=read('template.html'),app=read('app.js'),show=read('present.js'),icons=Object.fromEntries(['icon-192.png','icon-512.png'].map(x=>['/'+x,read(x)]));
+ const page=read('template.html'),app=read('app.js'),factory=read('factory.js'),show=read('present.js'),icons=Object.fromEntries(['icon-192.png','icon-512.png'].map(x=>['/'+x,read(x)]));
  const manifest={name:'Save Point',short_name:'Save Point',id:'/',start_url:'/',display:'standalone',background_color:'#101116',theme_color:'#14151b',icons:[192,512].map(n=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose:'any maskable'}))};
  // Pages that also work by a double-click, so their script is inside them.
  const whole=Object.fromEntries(['cheat-sheet'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
@@ -378,6 +378,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
     if(at==='/app.webmanifest')return reply(200,manifest,'application/manifest+json');
     if(Object.hasOwn(icons,at))return reply(200,icons[at],'image/png',undefined,'private, max-age=86400');
     if(at==='/app.js')return reply(200,app,'text/javascript; charset=utf-8');
+    if(at==='/factory.js')return reply(200,factory,'text/javascript; charset=utf-8');
     if(at==='/present.js')return reply(200,show,'text/javascript; charset=utf-8');
     if(Object.hasOwn(whole,at))return reply(200,whole[at],'text/html; charset=utf-8',hash(whole[at]));
     if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,local,files,build:version,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));

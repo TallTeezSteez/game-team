@@ -113,7 +113,9 @@ export function parseBoard(raw,issues=[]){
  return {focus,...(aim.length&&{of:aim}),...(quiet.length&&{quiet}),...(session&&{session}),...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
   steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2]),...of(m[2])})),
   asks,context,waiting:lines[waiting]?.slice(3),
-  jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':tested.includes(r)||/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:marked(r),...of(r.join(' '),number(r[0])||number(r[1]))})),
+  jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),
+   assignment:{worker:plain(r[4]||'').slice(0,90),status:plain(r[1]||''),next:plain(r[2]||'')},
+   state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':tested.includes(r)||/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:marked(r),...of(r.join(' '),number(r[0])||number(r[1]))})),
   next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
   done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[withMark(jobName(r[1]),marked(r)),plain(r[0]),...(n=>n.length>1?[n[0],n]:n)(numbers([...r.slice(1),r[0]].join(' ')))])}
 }

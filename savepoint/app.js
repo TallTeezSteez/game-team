@@ -204,11 +204,13 @@ function noteLink(x,i,p){
  return x.page?`<div class="note-link">${link}<button class="btn" data-show="${i}" data-of="${p.id}" aria-label="Present ${e(x.name)} in Save Point" title="Present in Save Point">▶</button></div>`:link
 }
 function project(p){
+ if(p.kind==='Games'&&open.factory===p.id)return Factory.page(p);
  // Give a new game a cover before it has a showcase. Only images visible in this view qualify.
  const cover=p.media?.find(x=>x.category==='screenshot')||p.media?.find(x=>x.category==='reference');
  const b=p.board||p.bench,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p),focus=p.board?.focus;
  const bad=!S.stream&&(p.problems.repo||p.problems.board||p.problems.changes||p.problems.milestones);
- let h=pics(!p.pics.length&&cover?{...p,pics:[cover.src]}:p,p.kind!=='Games')+`<p class="state ${off?'off':''}">${e(state)}</p><h1>${e(p.name)}</h1><p>${e(p.line||focus)}</p>${p.board?.session?`<p>${e(p.board.session)}</p>`:''}</div></div>`;
+ const factory=p.kind==='Games'?`<button class="btn factory-enter" data-factory="enter">${Factory.icon} Game Factory <span aria-hidden="true">›</span></button>`:'';
+ let h=pics(!p.pics.length&&cover?{...p,pics:[cover.src]}:p,p.kind!=='Games')+`<p class="state ${off?'off':''}">${e(state)}</p><h1>${e(p.name)}</h1><p>${e(p.line||focus)}</p>${p.board?.session?`<p>${e(p.board.session)}</p>`:''}${factory}</div></div>`;
  if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
  if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.home?[['Open it',p.home]]:[]),...(p.releases.length&&p.repo?[['Download',`${GH}${encodeURI(p.repo)}/releases/latest`]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
   h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>noteLink(x,i,p)).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button></div>${open.edit===p.id?edit(p):''}</div>`}
@@ -288,7 +290,10 @@ function draw(top){
  $('#setup').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;
  notice();slots();
  const y=scrollY,was=$('#main').contains(document.activeElement)&&typing()?document.activeElement:null,spot=was&&(()=>{try{return [was.selectionStart,was.selectionEnd]}catch{}})();
+ const factoryFocus=document.activeElement?.closest?.('.factory')?document.activeElement.id:'';
+ Factory.stop();
  $('#main').innerHTML=at==='today'?today():at==='setup'?settings():project(by(at));
+ if($('#factory-floor'))Factory.mount(by(at),factoryFocus);
  for(const f of document.querySelectorAll(FORMS))for(const [id,v] of Object.entries(typed[formOf(f)]||{})){const x=document.getElementById(id);if(x)x.value=v}
  // Whoever is typing goes on in the same place.
  const same=was&&!top&&(was.id?document.getElementById(was.id):was.dataset.t&&document.querySelector(`[data-t="${was.dataset.t}"]`));if(same){same.focus({preventScroll:true});try{if(spot?.[0]!=null)same.setSelectionRange(...spot)}catch{}}
@@ -328,6 +333,13 @@ document.addEventListener('click',async ev=>{
  }
  if(ev.target.closest('dialog'))return;
  const b=ev.target.closest('button');if(!b||!S)return;const d=b.dataset;
+ if(d.factory){
+  if(d.factory==='enter'){open.factory=at;draw(true);$('#factory-back')?.focus({preventScroll:true})}
+  else if(d.factory==='back'){open.factory='';draw(true);$('.factory-enter')?.focus({preventScroll:true})}
+  else Factory.click(d);
+  return
+ }
+ if(d.go||b.id==='air'||b.id==='setup'){Factory.stop();open.factory=''}
  if(b.id==='air'){
   if(S.stream&&!sure){sure=true;draw();setTimeout(()=>{if(sure){sure=false;draw()}},4000);return}
   air=!S.stream;sure=false;box.set(air);

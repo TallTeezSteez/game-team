@@ -10,6 +10,7 @@ One page over all your games, apps and websites. It looks like a game's load scr
 - **Presenting view:** your storyboard, scene list or any other page from your notes, one slide at a time or as a whole. It's off on stream.
 - **Finished in the last 7 days**, and **days built**, by project or by person.
 - **Go on stream:** the same page, safe to show. Hidden projects, lines and words never reach that browser, and neither do your notes, links and typed answers.
+- **Game Factory** opens from a game's cover. Click a person or their numbered station to read their jobs, board updates and next steps. A thread with several jobs can spread them across separate stations. The animations illustrate the workbench, which refreshes with the board. They don't track keystrokes or measure progress. On stream, stations use only visible jobs and omit thread names, work notes and chat links.
 - **Cheat sheet:** game words with moving examples, GitHub in plain language, and what to say to the team.
 
 ## On your PC, like any other program
