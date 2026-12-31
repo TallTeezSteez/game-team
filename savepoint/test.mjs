@@ -41,6 +41,12 @@ A game.
 ## Watch out
 - Save game`;
 const b=parseBoard(board);
+{
+ const q=parseBoard(board.replace('It came first.','See also #17.\n  More here.').replace('game lead 10','unknown').replace('More here.','More here. https://app.t3.codes/threads/e/thread-7').replaceAll('\n','\r\n'),[{number:17,title:'Roof',body:'GOAL: Keep rain out.'}]);
+ assert.equal(q.asks[0].chat,'https://app.t3.codes/threads/e/thread-7');
+ assert.equal(q.waiting,'Waiting on Sam');assert(q.context[0].source.includes('More here.')&&!q.context[0].source.includes('money'));
+ assert.deepEqual(q.context[0].related.map(r=>r.n),[4,17]);assert.equal(q.context[0].related[1].summary,'Keep rain out.');
+}
 assert.equal(b.focus,'Try a second computer');assert.deepEqual(b.steps.map(x=>x.done),[true,false]);assert.equal(b.paused,false);assert.equal(b.session,'Building since 2026-12-28 09:10');
 assert(b.asks[0].all.startsWith('Keep the barn'));assert.deepEqual({...b.asks[0],all:undefined},{all:undefined,title:'Keep the barn?',detail:'It came first.',options:['Keep it','Change it','You pick'],secret:false,issue:4,chat:'https://app.t3.codes/threads/env-1/abc-2'});
 assert.equal(b.asks.length,3);assert.equal(b.lead,'https://app.t3.codes/threads/env-1/abc-2');for(const x of ['https://evil.com/threads/a/b','https://app.t3.codes/new?prompt=x','javascript:1'])assert.equal(chat(x),undefined);assert.equal(b.asks[1].secret,true);assert(!b.asks[1].title.includes('spoiler'));assert.deepEqual(b.asks[2].options,['You pick']);
@@ -520,6 +526,8 @@ try{
  for(const p of ['/team-settings','/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
  assert(!(await (await get('/')).text()).includes('Hidden Valley'),'the page itself holds no data');
  let s=await state();const asks=s.projects.find(p=>p.id==='one').board.asks;
+ assert(asks[0].context.source.startsWith('Keep the barn (#4)'));
+ assert.equal(asks[0].waiting,'Waiting on Sam');assert(!JSON.stringify(await state('?stream=1')).includes('"context"'));
  assert.equal(await post('answer',{id:asks[0].id,answer:'Keep it'}),200);assert.equal(await post('answer',{id:asks[2].id,answer:'my own words'}),200);
  assert.equal(await post('answer',{id:'0'.repeat(16),answer:'x'}),409);assert.equal(await post('answer',{id:'../x',answer:'x'}),400);
  assert.equal(await post('answer',{id:asks[0].id,answer:'x'},{Origin:'https://wrong.example'}),403);assert.equal(await post('answer',{id:asks[0].id,answer:'x'},{'X-Savepoint':'note'}),403);assert.equal(await post('constructor',{}),405);

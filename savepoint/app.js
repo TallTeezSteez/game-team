@@ -48,18 +48,38 @@ function slots(){
  n.innerHTML=h;n.scrollLeft=x;n.scrollTop=y;
  if(focus)Array.from(n.querySelectorAll('button')).find(b=>b.dataset.go===focus)?.focus({preventScroll:true})
 }
+function boardLink(a){
+ const section=(a.waiting||'').toLowerCase().replace(/[^\p{L}\p{N} -]/gu,'').trim().replace(/ +/g,'-');
+ return GH+encodeURI(a.p.repo)+'/issues/'+a.p.issue+(section?'#user-content-'+encodeURIComponent(section):'')
+}
+function contextOf(a){
+ const p=a.p,source=a.context?.source||[a.title,a.detail].filter(Boolean).join(' '),related=a.context?.related||[];
+ const goal=p.board.focus,steps=/milestones/i.test(source)?p.milestones:[];
+ const url=p.issue&&p.repo?boardLink(a):'';
+ return `<div class="context" id="context-${a.id}">
+ <div class="head"><b>${e(p.name)} · ${e(a.waiting||'Waiting on the board')}</b>${p.board.updated?`<span class="dim small">Board updated ${e(low(p.board.updated))}</span>`:''}</div>
+ <p class="original">${e(source)}</p>
+ ${goal?`<p class="dim"><b>Current goal</b> ${e(goal)}</p>`:''}
+ ${steps.length?`<ol>${steps.map(x=>`<li><b>${e(x.title)}</b> ${e(x.can)}</li>`).join('')}</ol>`:''}
+ ${p.repo&&/docs\/milestones\.md/i.test(source)?`<p><a class="link" href="${GH}${e(encodeURI(p.repo))}/blob/HEAD/docs/milestones.md" target="_blank" rel="noopener noreferrer">Read the milestones on GitHub</a></p>`:''}
+ ${related.map(r=>`<p><a class="link" href="${GH}${e(encodeURI(p.repo))}/issues/${r.n}" target="_blank" rel="noopener noreferrer">#${r.n} ${e(r.title||'Read the issue')}</a>${r.summary?`<br>${e(r.summary)}`:''}</p>`).join('')}
+ <div class="row">${url?out(url,'Open board',''):''}<button class="btn" data-question="${a.id}">Copy question</button>
+ ${a.chat||p.lead?'':'<span class="small dim">No chat linked. Paste the question into T3 Code for more context.</span>'}</div></div>`
+}
 function askList(only){
  const l=asks(only);if(!l.length)return `<p class="dim" style="padding:14px 0">${S.stream?'Nothing to decide right now.':'Nothing is waiting on you.'}</p>`;
- return l.map(a=>{const x=mine(a),own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x)));
- return `<div class="ask ${a.hidden||a.secret?'isoff':''}"><div>${only?'':`<div class="from">${face(a.p)}${e(a.p.name)}</div>`}<h3>${e(a.title)}</h3><p class="dim">${e(a.detail)}${age(a.since)?` <span class="small">${age(a.since)}.</span>`:''}</p>${eye(a)}</div><div class="acts">${a.options.map((o,i)=>`<button class="btn ${a.options.length===1?'half':''}" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}${S.stream?'':`<button class="btn ${a.options.length===1?'half':''}" data-own="${a.id}" aria-expanded="${own}">Write it</button>${doors(a.p,a.chat,a.issue)}`}</div>${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}</div>`}).join('')
+ return l.map(a=>{const x=mine(a),more=!S.stream&&open.context===a.id,own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x)));
+ return `<div class="ask ${a.hidden||a.secret?'isoff':''}"><div>${only?'':`<div class="from">${face(a.p)}${e(a.p.name)}</div>`}<h3>${e(a.title)}</h3><p class="dim">${e(a.detail)}${age(a.since)?` <span class="small">${age(a.since)}.</span>`:''}</p>${S.stream?'':`<button class="quiet read-question" data-context="${a.id}" aria-expanded="${more}">${more?'Close details':'Read question &amp; context'}</button>`}${eye(a)}</div><div class="acts">${a.options.map((o,i)=>`<button class="btn ${a.options.length===1?'half':''}" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}${S.stream?'':`<button class="btn ${a.options.length===1?'half':''}" data-own="${a.id}" aria-expanded="${own}">Write it</button>${doors(a.p,a.chat,a.issue,'out half',a)}`}</div>${more?contextOf(a):''}${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}</div>`}).join('')
 }
-// The same two buttons everywhere: the chat that is on it (else the Lead's), and its page on GitHub (else the board).
+// Only offer a chat when we know where it goes.
 // T3 Code is always purple and GitHub always orange, each with its own sign.
 const brand=u=>/\/releases\/latest$/.test(u)?'':/^https:\/\/app\.t3\.codes\//.test(u)?'t3':/^https:\/\/github\.com\//.test(u)?'gh':'',signed=(b,t)=>b==='t3'?`<i>T3</i>${t.replace(/^T3 /,'')}`:b?'<i></i>'+t:t;
 const out=(u,t,c='out half')=>`<a class="btn ${brand(u)} ${c}" href="${e(u)}" target="_blank" rel="noopener noreferrer" aria-label="${t}">${signed(brand(u),t)}</a>`;
-function doors(p,chat,issue,c='out half'){
+function doors(p,chat,issue,c='out half',ask){
  const t=chat||p.lead,n=issue||p.issue;
- return (t?out(t,'T3 Code',c):`<button class="btn t3 ${c}" data-edit="${p.id}" data-why="lead" aria-label="T3 Code">${signed('t3','T3 Code')}</button>`)+out(GH+encodeURI(p.repo)+(n?'/issues/'+n:''),'GitHub',c)}
+ const url=ask&&!issue&&p.issue?boardLink(ask):GH+encodeURI(p.repo)+(n?'/issues/'+n:'');
+ return (t?out(t,chat||!ask?'T3 Code':'T3 Code · Lead',c):'')+(p.repo?out(url,'GitHub',c):'')
+}
 // Answers go by the clipboard, never inside a web address. The Lead's chat opens beside it, ready to paste.
 function sendBar(only){
  if(S.stream)return '';
@@ -111,14 +131,15 @@ function versions(p){
 const groups={all:'All images',reference:'References',screenshot:'Screenshots',title:'Title art',document:'PDFs',approved:'For stream'};
 const group=(items,k)=>items.filter(x=>k==='all'?x.category!=='document':k==='approved'?x.approved:x.category===k);
 function gallery(p){
- const items=p.media||[],docs=items.filter(x=>x.category==='document');
+ const items=p.media||[];
  if(!items.length&&(S.stream||p.kind!=='Games'))return '';
  const match=k=>group(items,k);
  const tabs=Object.keys(groups).filter(k=>match(k).length),active=tabs.includes(open.filter)?open.filter:tabs[0];
- const list=match(active),full=open.gallery||active==='document',shown=full?list:list.slice(0,4);
+ const list=match(active),full=!!open.gallery,shown=full?list:list.slice(0,4);
+ const toggle=list.length>4?`<button class="btn" data-expand="1" aria-expanded="${full}">${full?'Collapse gallery':'View all '+list.length}</button>`:'';
  return `<div class="pad library"><div class="head"><h2>Gallery</h2><div class="row">
  ${!S.stream?'<button class="btn" data-import="1" aria-expanded="'+!!open.import+'">Add files</button>':''}
- ${list.length>4&&active!=='document'?`<button class="btn" data-expand="1">${full?'Show latest':'View all '+list.length}</button>`:''}</div></div>
+ ${toggle}</div></div>
  ${!S.stream&&open.import?`<div class="upload"><label>Import as <select id="category"><option value="reference">Reference</option><option value="screenshot">Screenshot</option><option value="title">Title art</option></select></label>
  <input type="file" id="library-files" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
  <p class="dim small">PNG, JPG, WebP or PDF up to 32 MB each. PDFs stay private. New title art replaces the sidebar image.</p></div>`:''}
@@ -126,11 +147,11 @@ function gallery(p){
  ${tabs.length?`<div class="filters">${tabs.map(k=>`<button data-filter="${k}" aria-pressed="${k===active}">${groups[k]} <span>${match(k).length}</span></button>`).join('')}</div>`:''}
  ${!S.stream&&items.length?`<p class="dim small">${!p.stream?'This game is hidden on stream. Enable it in Settings when ready. ':''}Only images you approve here can appear in the stream gallery.</p>`:''}
  ${!items.length?'<p class="dim">Add reference art, screenshots or a PDF to start this gallery.</p>':''}
- ${active==='document'?`<div class="documents">${docs.map(x=>`<a href="${e(x.src)}" target="_blank" rel="noopener"><b>PDF</b><span>${e(x.name)}<small>${e(when(x.time))}</small></span> ↗</a>`).join('')}</div>`:
+ ${active==='document'?`<div class="documents">${shown.map(x=>`<a href="${e(x.src)}" target="_blank" rel="noopener"><b>PDF</b><span>${e(x.name)}<small>${e(when(x.time))}</small></span> ↗</a>`).join('')}</div>`:
  `<div class="plates">${shown.map((x,i)=>`<div><button class="plate" data-big="${e(x.src)}" aria-label="Open ${e(x.name||'image '+(i+1))}"><img alt="" loading="lazy" src="${e(x.src)}"></button>
  ${S.stream?'':`<b title="${e(x.name)}">${e(x.name)}</b><span class="small dim">${e(when(x.time))}</span>
  ${x.canShare||x.approved?`<button class="quiet" data-approve="${x.id}" aria-pressed="${x.approved}">${x.approved?'✓ Approved · Undo':'Approve for stream'}</button>`:'<span class="tagoff">Private</span>'}`}</div>`).join('')}</div>`}
- </div>`
+ ${full&&toggle?`<div class="fold">${toggle}</div>`:''}</div>`
 }
 let slides=[],position=0;
 function enlarge(src,move=0){
@@ -157,6 +178,11 @@ async function importFiles(files){
  setup.gallery=bad?`${bad} files couldn’t be added. Check the format, size and connection.`:'Added to your private gallery. Identical files appear once.';
  open.filter=files.every(f=>/\.pdf$/i.test(f.name))?'document':'all';open.import=!!bad;poll(true)
 }
+function noteLink(x,i,p){
+ if(x.url.startsWith('https:'))return out(x.url,e(x.name),'');
+ const link=`<a class="btn" href="${e(x.url)}" title="Open in ${x.url.startsWith('drift:')?'Drift':'Obsidian'}">${e(x.name)}</a>`;
+ return x.page?`<div class="note-link">${link}<button class="btn" data-show="${i}" data-of="${p.id}" aria-label="Present ${e(x.name)} in Save Point" title="Present in Save Point">▶</button></div>`:link
+}
 function project(p){
  // Give a new game a cover before it has a showcase. Only images visible in this view qualify.
  const cover=p.media?.find(x=>x.category==='screenshot')||p.media?.find(x=>x.category==='reference');
@@ -165,7 +191,7 @@ function project(p){
  let h=pics(!p.pics.length&&cover?{...p,pics:[cover.src]}:p,p.kind!=='Games')+`<p class="state ${off?'off':''}">${e(state)}</p><h1>${e(p.name)}</h1><p>${e(p.line||focus)}</p>${p.board?.session?`<p>${e(p.board.session)}</p>`:''}</div></div>`;
  if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
  if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.home?[['Open it',p.home]]:[]),...(p.releases.length&&p.repo?[['Download',`${GH}${encodeURI(p.repo)}/releases/latest`]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
-  h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>x.page?`<button class="btn" data-show="${i}" data-of="${p.id}">${e(x.name)}</button>`:x.url.startsWith('https:')?out(x.url,e(x.name),''):`<a class="btn" href="${e(x.url)}">${e(x.name)}</a>`).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button></div>${open.edit===p.id?edit(p):''}</div>`}
+  h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>noteLink(x,i,p)).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button></div>${open.edit===p.id?edit(p):''}</div>`}
  h+=gallery(p);
  if(m.length)h+=`<div class="pad"><div class="head"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2></div><ol class="path" style="padding:0">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}">${e(x.title)}</li>`).join('')}</ol>${m[now]?.can?`<p style="margin-top:22px;max-width:70ch"><b>Next you can:</b> <span class="dim">${e(m[now].can[0].toLowerCase()+m[now].can.slice(1))}</span></p>`:''}${focus&&p.line?`<p style="margin-top:10px;max-width:70ch"><b>Right now:</b> <span class="dim">${e(focus)}</span></p>`:''}</div>`;
  else h+=versions(p);
@@ -290,6 +316,8 @@ document.addEventListener('click',async ev=>{
   if(!air&&new URLSearchParams(location.search).has('stream'))history.replaceState(null,'','/');
   drafts={};open={};setup={};at=at==='setup'?'today':at;delete typed.connect;return poll(true)}
  if(d.go){at=d.go;shot=0;setup={};open.edit='';open.filter='';open.gallery=open.import=false;delete typed.connect;draw(true)}
+ else if(d.context){open.context=open.context===d.context?'':d.context;draw();document.querySelector(`[data-context="${d.context}"]`)?.focus({preventScroll:true})}
+ else if(d.question){const a=asks().find(x=>x.id===d.question);if(a)await copy(b,[a.p.name,a.context?.source||[a.title,a.detail].join(' '),a.p.issue&&boardLink(a),'Explain this question, what led to it and what each choice means. Please leave it unanswered.'].filter(Boolean).join('\n\n'),'Copied')}
  else if(d.ask){const a=mine({id:d.ask})===d.a?'':d.a;open[d.ask]=false;saveAnswer(d.ask,a);draw();document.querySelector(`[data-ask="${d.ask}"][data-a="${CSS.escape(d.a)}"]`)?.focus({preventScroll:true})}
  else if(d.own){open[d.own]=b.getAttribute('aria-expanded')!=='true';draw();document.querySelector(`[data-t="${d.own}"]`)?.focus()}
  else if(d.copy){const p=by(d.copy);if(await copy(b,`My answers for ${p.name}:\n${asks(p.id).filter(mine).map(a=>`- ${a.title} ${mine(a)}`).join('\n')}\n\nPut them on the board and carry on.`,'Copied. Paste it to the Lead')&&p.lead)window.open(p.lead,'_blank','noopener,noreferrer')}
@@ -300,13 +328,17 @@ document.addEventListener('click',async ev=>{
  else if(d.week){open['week'+d.week]=!open['week'+d.week];draw()}
  else if(d.show)present(by(d.of),+d.show,b);
  else if(d.tab){open['tab'+d.of]=d.tab;draw();document.querySelector(`[data-tab="${d.tab}"]`)?.focus({preventScroll:true})}
- else if(d.edit){const same=at===d.edit&&open.edit===d.edit&&!d.why;at=d.edit;if(same)delete typed['edit '+d.edit];setup=d.why?{e:['Paste the link to this Lead’s chat once. Then every T3 Code button for it works.']}:{};open.edit=same?'':d.edit;draw();$('#edit')?.scrollIntoView({block:'center'})}
+ else if(d.edit){const same=at===d.edit&&open.edit===d.edit;at=d.edit;if(same)delete typed['edit '+d.edit];setup={};open.edit=same?'':d.edit;draw();$('#edit')?.scrollIntoView({block:'center'})}
  else if(d.hide){if(await post('hide',{id:d.hide,hidden:d.off==='1'})===200)poll(true)}
  else if(d.back){if(await post('hide',{id:d.back,hidden:false,left:true})===200)poll(true)}
  else if(b.id==='pick'){open.hide=!open.hide;draw()}
  else if(d.more){open['jobs'+d.more]=!open['jobs'+d.more];draw()}
  else if(d.big)enlarge(d.big);
- else if(d.expand){open.gallery=!open.gallery;draw()}
+ else if(d.expand){
+  open.gallery=!open.gallery;draw();
+  const top=document.querySelector('.library .head [data-expand]');top?.focus({preventScroll:true});
+  if(!open.gallery)document.querySelector('.library')?.scrollIntoView({block:'start'})
+ }
  else if(d.filter){open.filter=d.filter;open.gallery=true;draw()}
  else if(d.import){open.import=!open.import;delete setup.gallery;draw()}
  else if(d.approve){if(await post('project',{id:at,approve:d.approve,show:b.getAttribute('aria-pressed')!=='true'})===200)poll(true);else b.textContent='Not saved. Try again.'}

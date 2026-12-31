@@ -74,11 +74,12 @@ const behind=(line,all)=>{const has=numbers(line),more=all.filter(x=>!has.includ
 export const word=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 // A T3 Code thread link, as its "Copy link" gives it.
 export const chat=x=>/^https:\/\/app\.t3\.codes\/(?:threads\/)?[\w.~%-]+\/[\w.~%-]+$/.test(x||'')?x:undefined;
-export function parseBoard(raw){
+export function parseBoard(raw,issues=[]){
+ const lines=raw.replaceAll('\r','').split('\n');
  const all=carryMarks(raw);raw=all.raw;
- const s={};let at='';
- for(const line of raw.split('\n')){
-  if(line.startsWith('## ')){at=line.slice(3).trim().toLowerCase().replace(/^waiting on .+$/,'waiting');if(Object.hasOwn(s,at))throw Error('format');s[at]=''}
+ const s={};let at='',waiting;
+ for(const [i,line] of raw.split('\n').entries()){
+  if(line.startsWith('## ')){at=line.slice(3).trim().toLowerCase().replace(/^waiting on .+$/,'waiting');if(Object.hasOwn(s,at))throw Error('format');s[at]='';if(at==='waiting')waiting=i}
   else if(at)s[at]+=line+'\n'
  }
  for(const k of ['goal','waiting','doing now','next','done'])if(!Object.hasOwn(s,k))throw Error('format');
@@ -92,11 +93,26 @@ export function parseBoard(raw){
  const lead=chat(raw.match(/^Lead chat:\s*<?(https:\/\/\S+?)>?\s*$/im)?.[1])||chats.findLast(x=>/\blead\b/i.test(x[0]))?.[1];
  const tested=rows(s['waiting for test']||''),table=[...rows(s['doing now']),...tested].filter(r=>!none(plain(r[0]))),where=n=>chatOf(table.find(r=>n&&numbers(r[0]+' '+(r[1]||'')).includes(n))?.[4]);
  const link=(issue,url)=>({...(issue&&{issue}),...(url&&{chat:url})});
+ // Match by line, before the display text loses links, numbers and extra paragraphs.
+ const context=[],asks=[];
+ for(const [i,line] of s.waiting.split('\n').entries()){
+  const x=line.match(/^[ \t]*[-*] \[ \] (.+)/)?.[1];if(!x||none(plain(x)))continue;
+  const a=parseAsk(x),at=waiting+1+i,parts=[lines[at].replace(/^\s*[-*] \[ \] /,'')];
+  for(let j=at+1;j<lines.length&&!/^(?:#|\s*[-*] \[[ x]\] )/i.test(lines[j]);j++)parts.push(lines[j]);
+  const source=parts.join('\n').trim(),direct=source.match(/https:\/\/app\.t3\.codes\/[^\s)>]+/)?.[0];
+  asks.push({...a,all:plain(x),...link(a.issue,chat(direct)||where(a.issue)),...of(x,a.issue)});
+  const related=numbers(source).filter(Number.isSafeInteger).map(n=>{
+   const issue=issues.find(y=>y.number===n),body=issue?.body||'';
+   const goal=body.match(/^goal:\s*(.+)/im)?.[1]||body.split(/\r?\n\s*\r?\n/).find(t=>t.trim()&&!/^Follow /i.test(t));
+   return {n,title:plain(issue?.title),summary:plain(goal).slice(0,400)}
+  });
+  context.push({source,related})
+ }
  // Every number on a line with the owner's mark, in any part of the board. What has that number stays private under any name.
  const quiet=[...new Set([...all.quiet,...raw.split('\n').filter(x=>MARK.test(x)).flatMap(numbers)])],aim=numbers(goal.split('\n').filter(x=>!/^\s*[-*] /.test(x)).join('\n'));
  return {focus,...(aim.length&&{of:aim}),...(quiet.length&&{quiet}),...(session&&{session}),...(lead&&{lead}),paused:/\b(on hold|paused)\b/i.test(note)||/\bgame is on hold\b/i.test(focus),
   steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2]),...of(m[2])})),
-  asks:list(s.waiting,/^[ \t]*[-*] \[ \] (.+)/gm).map(x=>[parseAsk(x),x]).map(([a,x])=>({...a,all:plain(x),...link(a.issue,where(a.issue)),...of(x,a.issue)})),
+  asks,context,waiting:lines[waiting]?.slice(3),
   jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':tested.includes(r)||/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:marked(r),...of(r.join(' '),number(r[0])||number(r[1]))})),
   next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
   done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[withMark(jobName(r[1]),marked(r)),plain(r[0]),...(n=>n.length>1?[n[0],n]:n)(numbers([...r.slice(1),r[0]].join(' ')))])}
@@ -356,7 +372,7 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
   for(let page=1;repo.has_issues!==false;page++){if(page>100)throw Error('many');const x=await get(`${base}/issues?state=open&per_page=100&page=${page}`);issue??=x.find(isBoard);open.push(...x);note(x);for(const b of x)if(isBoard(b))hear(b.body);if(x.length<100)break}
   listed=true;
   if(!issue){now.todo=open.filter(x=>!x.pull_request&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>({title:changeName(x.title),issue:x.number,...of(x.title,x.number),busy:!!x.assignees?.length||(x.labels||[]).some(l=>/progress|doing|building/i.test(l.name||l))}));return}
-  const board=parseBoard(issue.body||'');delete now.todo;
+  const board=parseBoard(issue.body||'',open);delete now.todo;
   return {...board,game:/^\s*\**One page that says where this game is right now\./i.test(issue.body),issue:issue.number,updated:issue.updated_at}
  }));
  // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows. Closing one saves nothing to Git, so look every

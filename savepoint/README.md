@@ -3,7 +3,7 @@
 One page over all your games, apps and websites. It looks like a game's load screen: each project is a save slot with its picture and last save. It reads GitHub by itself every two minutes and can never change anything there.
 
 - **Waiting on you:** every open question from every board, with answers to tap. One button copies them and opens that Lead's chat.
-- **Two ways in, on every question, job and pull request:** T3 Code opens the chat that is on it, GitHub opens its page.
+- **Read question & context** shows the original request, the project's current goal and related issues. GitHub opens the issue or board. T3 Code opens a linked chat or the Lead. Without one, use **Copy question** to ask for an explanation in a chat you choose.
 - **Every game, app and website gets the same full page:** milestones or versions, what's new, what it does, pictures, and the workbench: being built, to check, on the list, and everything done so far. With a team board it comes from there, without one from the README, changelog, releases, issues and pull requests on GitHub.
 - **It fills itself:** pictures come from the project (README, `docs/showcase`, screenshots), then from its website. New GitHub projects can show up by themselves. "Edit this page" lets you pick, add or hide pictures, and a page with gaps has a message for its own AI that fills them.
 - **Automatic updates** follow new or closed team boards. With automatic discovery on, a game board, game team manifest, game topic or game language can put a project in Games. Your own choice under Edit this page wins. A previously read repo missing twice from both GitHub and the full list drops out of view. If access returns, so do its settings.
@@ -64,7 +64,7 @@ Works with a folder of Markdown pages and Excalidraw boards, like Drift or Obsid
 1. Tell it where the folder is: put `SAVEPOINT_NOTES=/path/to/notes` before the start command (on Windows, `set SAVEPOINT_NOTES=C:\path\to\notes` on a line of its own first), or `SP_NOTES=/path/to/notes` with Docker. It only reads there, and only the pages you link.
 2. Open the project, press Edit this page and add the page under Links: `Storyboard | drift://open?page=Notes/My%20Game/Storyboard.md`. In Drift, right-click the page and pick Copy link. In Obsidian, use Copy Obsidian URL.
 
-A frame on a board is one slide. A page is cut at `---` lines, or else at its headings. Without the folder the same button opens the notes app.
+The page name opens that note in its app. When Save Point can read the file, the play button next to the name presents it here. A frame on a board is one slide. A page is cut at `---` lines, or else at its headings.
 
 ## Your computers
 Settings starts with every PC on your list: working, ready, yours or offline, what it's doing and what it can do. The list comes from the team (`team/shared/pcs.md`): say "add this PC to my list" in a chat on each one. The buttons copy the right words and open the right chat, because this page can only read. Viewers never see it.

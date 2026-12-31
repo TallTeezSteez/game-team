@@ -121,6 +121,11 @@ summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;font-wei
 #big{background:#101116;border-radius:14px}#big img{margin:auto;max-height:calc(92dvh - 68px);object-fit:contain}.viewer{flex-wrap:nowrap;padding:10px;justify-content:center}.viewer span{text-align:center;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.viewer button{flex-shrink:0}
 @media(max-width:840px){.plates{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.viewer .btn{padding:4px 9px}.library .row{gap:5px}}
 @media(max-width:650px){.hero,.hero.plain{min-height:clamp(180px,29dvh,275px)}.hero p{font-size:16px}}
+.fold{text-align:center;margin-top:16px}.fold .btn{min-width:180px}
+.ask .read-question{color:var(--accent);font-weight:600}.context{grid-column:1/-1;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--sheet);overflow-wrap:anywhere}
+.context .original{white-space:pre-wrap;font-size:17px}.context p,.context ol{max-width:80ch;margin-top:12px}.context .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
+@media(min-width:1021px) and (max-width:1170px){.ask{grid-template-columns:1fr}}
+.note-link{display:flex}.note-link a.btn{flex:1;border-radius:10px 0 0 10px;overflow-wrap:anywhere}.note-link button.btn{color:var(--accent);border-radius:0 10px 10px 0;border-left:0;min-width:36px;font-size:13px}
 </style></head><body>
 <header><div class="brand"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><path fill="#bda3ff" d="M9 3h18v3h4v4h3v18h-4v4h-6v-4h-3v-3h-6v3h-3v4H6v-4H2V10h3V6h4z"/><path fill="#171225" d="M9 12h4v-4h3v4h4v4h-4v4h-3v-4H9zm14 3h4v4h-4zm4-6h4v4h-4z" transform="translate(-2 1)"/></svg>Save Point</div>
 <button class="btn" id="air" aria-pressed="false">Go on stream</button><button class="btn main" id="get" hidden>Get the app</button><a class="btn" href="/cheat-sheet" target="_blank" rel="noopener">Cheat sheet</a><button class="btn" id="setup" data-go="setup">Settings</button></header>

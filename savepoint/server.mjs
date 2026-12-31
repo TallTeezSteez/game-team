@@ -286,6 +286,8 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const free=(p,n)=>!stream||!mine(p,0,n),told=(p,l)=>pairs((l||[]).filter(x=>free(p,x[2])).map(x=>x.slice(0,2))),plan=(p,l)=>(l||[]).filter(x=>free(p,x.of)&&clear(x.title,x.can)).map(({of,...x})=>x);
  const projects=everyone.filter(p=>feed.projects[p.id]?.absent!==2&&(!stream||p.stream!==false&&clear(p.name))).map(p=>{
   const d=seen(p),b=d.board,asks=items(p,b?.asks);
+  // Keep the board's original wording and the linked issue excerpts off stream.
+  if(!stream&&b?.context)asks.forEach((a,i)=>{a.context=b.context[i];a.waiting=b.waiting});
   const approved=new Set(p.shared||[]);
   const media=files?[...files.list(p.id).values()].filter(x=>!stream||x.ext!=='pdf'&&approved.has(x.id)&&clear(x.name))
    .sort((a,b)=>b.time-a.time||a.name.localeCompare(b.name)).map(x=>({src:'/library/'+p.id+'/'+x.id,category:x.category,time:x.time,
