@@ -221,7 +221,7 @@ export function reader(token,request=fetch,known=new Map()){
    headers:{Authorization:'Bearer '+token,Accept:kind==='json'||kind==='page'?'application/vnd.github+json':'application/vnd.github.raw','User-Agent':'progress-page',...(old&&{'If-None-Match':old.tag})}})}
   catch{throw Error('network')}
   if(old&&r.status===304){known.delete(kind+path);known.set(kind+path,old);return structuredClone(old.data)}
-  if(!r.ok)throw Error(r.status===404?'missing':r.status===429||r.headers?.get('x-ratelimit-remaining')==='0'?'busy':[401,403].includes(r.status)?'access':'network');
+  if(!r.ok)throw Error(r.status===404||r.status===410&&/\/issues\/\d+$/.test(path)?'missing':r.status===429||r.headers?.get('x-ratelimit-remaining')==='0'?'busy':[401,403].includes(r.status)?'access':'network');
   if(kind==='file')return Buffer.from(await r.arrayBuffer());
   const data=kind==='page'?{list:await r.json(),next:r.headers?.get('link')?.match(/<https:\/\/api\.github\.com([^>]+)>;\s*rel="next"/)?.[1]}:kind==='json'?await r.json():await r.text(),tag=r.headers?.get('etag');
   // A question with a time in it never comes back the same, and the list of all files is big.
@@ -339,23 +339,23 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  // A game with a board has its own pages for what is new and for pictures. An app or a website with one still shows what its project holds.
  const lean=teamed&&p.kind==='Games';now.lean=lean;
  const from=day(Date.now()-40*864e5,zone),people=Object.fromEntries(Object.entries(old.people||{}).map(([k,v])=>[k,new Set(v)])),add=(who,t)=>(people[who]??=new Set()).add(day(t,zone));
- const part=async(name,fn)=>{try{now[name]=await fn()}catch(e){if(e.message==='missing'){delete now[name]}else now.problems[name]=e.message}};
+ const part=async(name,fn)=>{try{now[name]=await fn()}catch(e){if(e.message==='missing'&&name!=='board'){delete now[name]}else now.problems[name]=e.message}};
  // hushed: the numbers of all issues with the owner's mark, open or closed, for whatever reason.
  // links: what each pull request names, in its title and in its text. GitHub has pull requests in its lists of issues too.
  const jobs=[],hushed=[],links=[];let listed=false;
  const titles={},note=list=>{for(const x of list){if(MARK.test(even(x.title))){hushed.push(x.number);heard.push(changeName(even(x.title)))}if(x.pull_request)link(x);else if(!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title))titles[x.number]=bare(changeName(x.title)),links.push([x.number,numbers(x.title),[]])}},link=x=>{if(MARK.test(even(x.title)))hushed.push(x.number);links.push([x.number,numbers(x.title),numbers(x.body)])};
  // The marks on a board count from the moment it's here, whatever fails after that.
  const heard=[],hear=raw=>{const all=carryMarks(raw||'');hushed.push(...all.quiet,...all.raw.split('\n').filter(x=>MARK.test(x)).flatMap(numbers));try{const b=parseBoard(raw||'');for(const x of b.jobs)if(x.issue)links.push([x.issue,[],x.of||[]]);for(const x of b.done)if(x[2])links.push([x[2],[],x[3]||[]]);heard.push(...[...b.jobs,...b.asks].filter(x=>x.secret).map(x=>x.title),...b.done.map(x=>x[0]).filter(t=>MARK.test(t)))}catch{}};
- // Every project may have a board. One that had it and lost it says so, one that never had it shows what GitHub knows instead: its open issues.
+ // Only a complete look through open issues can retire a board. A missing page of issues is a failed read.
  jobs.push(part('board',async()=>{
   const isBoard=x=>x&&!x.pull_request&&x.state==='open'&&x.title?.startsWith('BOARD |'),open=[];let issue;
   if(Number.isSafeInteger(old.board?.issue))try{const x=await get(`${base}/issues/${old.board.issue}`);if(isBoard(x)){issue=x;hear(x.body)}}catch(e){if(e.message!=='missing')throw e}
   // Every open issue with the owner's mark counts, also one that never gets on the page, and also when the next hundred don't come.
   for(let page=1;repo.has_issues!==false;page++){if(page>100)throw Error('many');const x=await get(`${base}/issues?state=open&per_page=100&page=${page}`);issue??=x.find(isBoard);open.push(...x);note(x);for(const b of x)if(isBoard(b))hear(b.body);if(x.length<100)break}
   listed=true;
-  delete now.todo;
-  if(!issue){if(old.board)throw Error('board');now.todo=open.filter(x=>!x.pull_request&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>({title:changeName(x.title),issue:x.number,...of(x.title,x.number),busy:!!x.assignees?.length||(x.labels||[]).some(l=>/progress|doing|building/i.test(l.name||l))}));throw Error('missing')}
-  return {...parseBoard(issue.body||''),issue:issue.number,updated:issue.updated_at}
+  if(!issue){now.todo=open.filter(x=>!x.pull_request&&!/^(BOARD|DIRECTIONS|PCS) \|/.test(x.title)).map(x=>({title:changeName(x.title),issue:x.number,...of(x.title,x.number),busy:!!x.assignees?.length||(x.labels||[]).some(l=>/progress|doing|building/i.test(l.name||l))}));return}
+  const board=parseBoard(issue.body||'');delete now.todo;
+  return {...board,game:/^\s*\**One page that says where this game is right now\./i.test(issue.body),issue:issue.number,updated:issue.updated_at}
  }));
  // Jobs whose own issue was closed as completed. The board keeps only its last few finished rows. Closing one saves nothing to Git, so look every
  // time, at everything since the last look. All the older ones come once, the oldest first, ten pages at a time: "back" is the page to go on with, 0 when
@@ -386,13 +386,11 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
   const named=async re=>(await files()).filter(f=>re.test(f.path)&&!AWAY.test(f.path)&&f.size<4e5).sort((a,b)=>a.path.length-b.path.length)[0]?.path;
   const readme=maybe(get(`${base}/readme`,'text')).then(x=>x===undefined?undefined:parseReadme(x));readme.catch(()=>{});
   jobs.push(part('about',async()=>{const x=await readme;return {intro:x?.intro||'',points:x?.points||[],...(x?.of&&{of:x.of}),head:x?.head||''}}));
-  // How the owner set the team in this game, for the Team settings page.
-  jobs.push(part('setup',async()=>{
-   const about=await maybe(text('.team/manifest.json'));let version='';try{version=JSON.parse(about).version}catch{}if(!/^\d+\.\d+\.\d+$/.test(version||''))return undefined;
-   const page=await maybe(text('.team/my-team.md')),app=/"app_files"/.test(about);if(app)return undefined;
-   return {version,...(page===undefined?{old:true}:{team:Object.fromEntries(rows(page).filter(r=>r[1]&&r.length>2).map(r=>[r[0],r[1].replace(/[*`]/g,'').slice(0,200)]))})}
+  // The app team also has a manifest. Only the game team's counts here.
+  jobs.push(part('gameTeam',async()=>{
+   const raw=await maybe(text('.team/manifest.json'));if(!raw)return false;
+   const team=JSON.parse(raw);return !!team?.version&&!Object.hasOwn(team,'app_files')
   }));
-  // The plan: the team's own page, else GitHub's milestones, else the ticked list of a roadmap.
   jobs.push(part('milestones',async()=>{
    const own=await maybe(text('docs/milestones.md'));if(own!==undefined){now.plan='own';return parseMilestones(own)}
    const road=!lean&&await named(/^(docs\/)?roadmap\.md$/i);now.road=road?parseRoadmap(await text(road)):[];
@@ -494,14 +492,14 @@ export async function readProject(p,old={},get,{zone,owner,savePicture,hasPictur
  }
  // How long a question waits: the day this page first saw it.
  const was=new Map((old.board?.asks||[]).map(a=>[a.title,a.since]));now.board?.asks.forEach(a=>{a.since??=was.get(a.title)||new Date().toISOString()});
- now.complete=now.whole&&!Object.keys(now.problems).some(x=>x!=='board');
+ now.complete=now.whole&&!Object.keys(now.problems).length;
  now.people=Object.fromEntries(Object.entries(people).map(([k,v])=>[k,[...v].filter(x=>x>=from).sort()]).filter(([,v])=>v.length));
 
  return now
 }
 // Does this key open the owner's GitHub? With projects on the page it has to see one of them, without any it only has to be a real key.
 export async function works(token,projects,data,request=fetch){
- if(projects.some(p=>p.repo))return Object.values(data.projects).some(x=>x.ok);
+ if(projects.some(p=>p.repo))return projects.some(p=>data.projects[p.id]?.ok);
  return reader(token,request)('/user').then(x=>!!x.login,()=>false)
 }
 // Pictures from one place for many projects, like the folder of the owner's website: "kit-list-home.webp" belongs to the project kit-list.
@@ -529,15 +527,33 @@ export async function readAll(projects,feed,token,options,request=fetch){
  const get=reader(token,request,options.known||known),out={};let owner=options.owner||feed.owner;
  if(!owner)try{owner=(await get('/user')).login}catch{}
  options={...options,owner,request};
+ let others=feed.others||[],found=[],inventory;
+ try{
+  const all=[];let next='/user/repos?affiliation=owner&sort=pushed&per_page=100';
+  for(let page=0;next;page++){
+   if(page>=100)throw Error('many');
+   const part=await get(next,'page');all.push(...part.list);next=part.next
+  }
+  const active=all.filter(x=>!x.archived&&!x.fork);
+  found=active.map(x=>({...(x.id&&{id:x.id}),repo:x.name,line:cut(plain(x.description||''),140),saved:x.pushed_at||x.created_at,game:/^(GDScript|ShaderLab|HLSL)$/.test(x.language||'')||(x.topics||[]).some(t=>/game/.test(t))}));
+  others=active.map(x=>x.name);
+  inventory=new Set(all.flatMap(x=>[x.id,x.name.toLowerCase()]).filter(Boolean))
+ }catch{}
+ // Read a new project's board on the same pass, before it gets a place on the page.
+ if(options.discover)projects=projects.concat(options.discover({...feed,owner,found}));
  // What was private in a project that is taken off the page is kept, for when it comes back and for the others that name its work.
  const full=numbering(feed,projects,owner),at=p=>full.first(nameOf(p,owner)),here=new Set(projects.filter(p=>p.repo).map(at)),away={...feed.away};
  for(const [id,d] of Object.entries(feed.projects||{}))if(d.named&&!projects.some(p=>p.id===id)){const k=full.first(d.named);if(!here.has(k))away[k]={quiet:d.quiet||[],links:d.links||[],names:d.names||[]}}
  await Promise.all(projects.map(async p=>{out[p.id]=await readProject(p,feed.projects?.[p.id]||(p.repo&&away[at(p)])||undefined,get,{...options,called:feed.called})}));
  for(const k of here)delete away[k];
  const pcs=await readPcs(projects,feed.pcs,get,owner);
- let others=feed.others||[],found=[];
- try{const all=(await get('/user/repos?affiliation=owner&sort=pushed&per_page=100')).filter(x=>!x.archived&&!x.fork);others=all.map(x=>x.name);
-  found=all.map(x=>({...(x.id&&{id:x.id}),repo:x.name,line:cut(plain(x.description||''),140),saved:x.pushed_at,game:/^(GDScript|ShaderLab|HLSL)$/.test(x.language||'')||(x.topics||[]).some(t=>/game/.test(t))}))}catch{}
+ // A 404 can mean lost access. Hide only previously read repos missing twice from both places.
+ // Keep checking them so restored access brings back the same settings.
+ for(const p of projects){
+  const d=out[p.id],name=nameOf(p,owner);
+  if(d.ok||inventory?.has(d.gid)||inventory?.has(name.split('/')[1]))delete d.absent;
+  else if(inventory&&d.named&&owner&&name.startsWith(owner.toLowerCase()+'/')&&d.problems.repo==='missing')d.absent=Math.min(2,(d.absent||0)+1)
+ }
  const {marked,near,called,ids}=across(projects,out,{...feed,away},others,found,owner);
  await readGallery(options.gallery,projects,others,out,feed,get,options);
  return {checked:new Date().toISOString(),owner,projects:out,others,found,pcs,marked,near,called,ids,away}

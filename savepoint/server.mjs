@@ -16,6 +16,7 @@ const REPO=/^(?:[A-Za-z0-9-]{1,40}\/)?[A-Za-z0-9._-]{1,100}$/;
 export const link=x=>typeof x==='string'&&x.length<=600&&(/^https:\/\/[^\s"<>]+$/.test(x)||/^(?:drift|obsidian):\/\/(?:open|search)\?[^\s"<>]+$/.test(x));
 const PICTURE=/^(?:\/art\/)?[a-z0-9-]+\.(?:webp|jpg|png)$/;
 const text=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
+const projectId=repo=>'p'+key(repo.toLowerCase());
 
 export function openStore(file,folder=''){
  const db=new DatabaseSync(file);
@@ -80,7 +81,7 @@ export function openStore(file,folder=''){
    if(!Array.isArray(x?.words)||x.words.length>200||!x.words.every(w=>text(w,80)))return 400;
    const s=store.settings();s.words=[...new Set(x.words.map(w=>w.trim()))];store.saveSettings(s);return 200
   },
-  project(x){
+  project(x,automatic=false){
    const s=store.settings(),known=store.projects().find(p=>p.id===x?.id);
    if(x?.id===undefined){
     if(!text(x?.name,60)||!KINDS.includes(x.kind)||!REPO.test(x.repo||'')||/(^|\/)\.+$/.test(x.repo))return 400;
@@ -90,14 +91,14 @@ export function openStore(file,folder=''){
     const back=shipped.projects.find(p=>p.repo?.toLowerCase()===x.repo.toLowerCase());
     // A new project stays off the stream until the owner turns it on.
     s.skip=(s.skip||[]).filter(n=>n!==x.repo.toLowerCase());
-    s.projects[back?.id||'p'+key(x.repo.toLowerCase())]={name:x.name.trim(),kind:x.kind,repo:x.repo,line:text(x.line,140)?x.line.trim():'',typed:true,stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
+    s.projects[back?.id||projectId(x.repo)]={name:x.name.trim(),kind:x.kind,automatic,repo:x.repo,line:text(x.line,140)?x.line.trim():'',typed:true,stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
    }else{
     if(!known)return 400;
     const change={};
     if(typeof x.stream==='boolean')change.stream=x.stream;
     if(x.removed===true){change.removed=true;if(known.repo)s.skip=[...new Set([...(s.skip||[]),known.repo.toLowerCase()])]}
     if(x.name!==undefined){if(!text(x.name,60))return 400;change.name=x.name.trim()}
-    if(x.kind!==undefined){if(!KINDS.includes(x.kind))return 400;change.kind=x.kind}
+    if(x.kind!==undefined){if(!KINDS.includes(x.kind))return 400;change.kind=x.kind;change.automatic=false}
     if(x.line!==undefined){if(typeof x.line!=='string'||x.line.length>140)return 400;change.line=x.line.trim();change.typed=true}
     // Pictures: find them by itself or not, which one comes first, and which ones stay off the page.
     if(typeof x.find==='boolean')change.find=x.find;
@@ -123,13 +124,25 @@ export function openStore(file,folder=''){
   },
   // Puts a new GitHub project on the page by itself: only when the owner wants that, only fresh ones, and never one they took off.
   auto(x){if(typeof x?.on!=='boolean')return 400;const s=store.settings();s.auto=x.on;store.saveSettings(s);if(x.on)store.addNew();return 200},
-  addNew(){
-   const s=store.settings();if(!(s.auto??shipped.auto))return;
-   const have=new Set([...(s.skip||[]),...(shipped.skip||[]).map(x=>x.toLowerCase()),...[...shipped.projects,...store.projects()].map(p=>p.repo?.toLowerCase())]),feed=store.feed(),owner=shipped.owner||feed.owner||'';
+  discover(feed){
+   const s=store.settings();if(!(s.auto??shipped.auto))return [];
+   const owner=shipped.owner||feed.owner||'',short=x=>x?.toLowerCase().startsWith(owner.toLowerCase()+'/')?x.slice(owner.length+1).toLowerCase():x?.toLowerCase();
+   const have=new Set([...(s.skip||[]),...(shipped.skip||[]),...[...shipped.projects,...store.projects()].map(p=>p.repo)].filter(Boolean).map(short));
    // One that only got another name on GitHub isn't a new one.
    const mine=x=>x.slice(owner.length+1);for(const g of feed.called||[]){const l=g.filter(x=>x.startsWith(owner.toLowerCase()+'/')).map(mine);if(l.some(x=>have.has(x)))for(const x of l)have.add(x)}
-   for(const f of feed.found||[])if(!have.has(f.repo.toLowerCase())&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
-    store.project({name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo})
+   return (feed.found||[]).filter(f=>!have.has(short(f.repo))&&!have.has(short(feed.ids?.[f.id]))&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
+    .map(f=>({id:projectId(f.repo),name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo}))
+  },
+  addNew(){
+   const feed=store.feed();
+   for(const {id,...p} of store.discover(feed))store.project(p,true);
+   // A game may get its board or its team after its first save. A kind chosen by hand always wins.
+   const s=store.settings();let changed=false;
+   for(const [id,p] of Object.entries(s.projects))if(p.automatic&&p.kind==='Apps'){
+    const d=feed.projects[id];
+    if(d?.board?.game||d?.gameTeam||feed.found?.some(f=>f.game&&f.repo===p.repo)){p.kind='Games';changed=true}
+   }
+   if(changed)store.saveSettings(s)
   },
   close:()=>db.close()
  };
@@ -225,7 +238,7 @@ export function carry(set,projects,was,now){
  return hidden.size>set.hidden.length||Object.keys(where).length>Object.keys(set.where||{}).length||JSON.stringify(by)!==JSON.stringify(set.by||{})?kept({...set,where,by},hidden):set
 }
 const idOf=(p,title)=>key(p.id,title);
-const questions=db=>{const f=db.feed();return db.projects().flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};
+const questions=db=>{const f=db.feed();return db.projects().filter(p=>f.projects[p.id]?.absent!==2).flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};
 
 // An older Save Point kept GitHub's description as the owner's line, and nobody can tell anymore who wrote it. So a line from then is only shown to the
 // owner, on "Edit this page", until they say it's theirs.
@@ -258,7 +271,7 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const pairs=list=>(list||[]).filter(x=>clear(x[0],x[1])).map(x=>stream?x.slice(0,2):x);
  // News, points, steps and milestones that name something hidden go with it. The numbers themselves never leave.
  const free=(p,n)=>!stream||!mine(p,0,n),told=(p,l)=>pairs((l||[]).filter(x=>free(p,x[2])).map(x=>x.slice(0,2))),plan=(p,l)=>(l||[]).filter(x=>free(p,x.of)&&clear(x.title,x.can)).map(({of,...x})=>x);
- const projects=db.projects().filter(p=>!stream||p.stream!==false&&clear(p.name)).map(p=>{
+ const projects=everyone.filter(p=>feed.projects[p.id]?.absent!==2&&(!stream||p.stream!==false&&clear(p.name))).map(p=>{
   const d=seen(p),b=d.board,asks=items(p,b?.asks);
   // The owner's own pictures, then what was found. The last word is the owner's: which one is first, and which ones aren't shown.
   const all=[...new Set([...(p.mine||[]),...(p.find===false?[]:d.pictures||[])].filter(pictures).map(x=>'/pictures/'+x).concat((p.pics||[]).map(x=>`/art/${x}.webp`),p.find===false?[]:(d.gallery||[]).filter(pictures).map(x=>'/pictures/'+x)))],nameOf=x=>x.replace('/pictures/','');
@@ -270,7 +283,7 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
    changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]||!same(p,x[0]))&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:told(p,d.news),milestones:plan(p,d.milestones),
    board:b&&{focus:clear(b.focus)&&free(p,b.of)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:plan(p,b.steps),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!gone(p,x[2])&&(x[2]||!same(p,x[0]))&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
-   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{},home:d.home||'',...(d.setup&&{setup:d.setup}),ownLine:unsaid(p)?'':p.line||'',...(unsaid(p)&&{oldLine:p.line}),find:p.find!==false,gallery:all.map(x=>({src:x,name:nameOf(x),mine:(p.mine||[]).includes(nameOf(x)),off:(p.off||[]).includes(nameOf(x))}))})}
+   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{},home:d.home||'',ownLine:unsaid(p)?'':p.line||'',...(unsaid(p)&&{oldLine:p.line}),find:p.find!==false,gallery:all.map(x=>({src:x,name:nameOf(x),mine:(p.mine||[]).includes(nameOf(x)),off:(p.off||[]).includes(nameOf(x))}))})}
  });
  // What is still hidden, but isn't on the page with an eye of its own anymore. Settings has a way back for each.
  const eyes=stream?null:new Set(projects.flatMap(p=>[...(p.board?.jobs||[]),...(p.board?.asks||[]),...(p.bench?.jobs||[]),...p.pulls].map(x=>x.id))),left=stream?[]:together(set).filter(l=>!l.some(id=>eyes.has(id))).map(l=>({id:l[0],title:l.map(id=>set.label?.[id]).find(Boolean)||'',from:projects.find(p=>l.some(id=>set.where?.[id]===p.id))?.name||''}));
@@ -297,7 +310,7 @@ export function accessCheck({team,aud},request=fetch){
   }catch{}
  }
 }
-const CODE=['server.mjs','boards.mjs','pages.mjs','app.js','present.js','template.html','team-settings.html','cheat-sheet.html'];
+const CODE=['server.mjs','boards.mjs','pages.mjs','app.js','present.js','template.html','cheat-sheet.html'];
 // Changes when the page itself is a newer one, so an open page loads again by itself.
 export const build=()=>createHash('sha256').update(CODE.map(x=>fs.existsSync(path.join(root,x))?read(x):'').join('\n')).digest('hex').slice(0,12);
 // local: only this PC, no sign-in. access: signed in with Cloudflare Access, else with Tailscale. viewers: other sign-ins that get the stream page and can't change anything.
@@ -308,7 +321,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
  const page=read('template.html'),app=read('app.js'),show=read('present.js'),icons=Object.fromEntries(['icon-192.png','icon-512.png'].map(x=>['/'+x,read(x)]));
  const manifest={name:'Save Point',short_name:'Save Point',id:'/',start_url:'/',display:'standalone',background_color:'#101116',theme_color:'#14151b',icons:[192,512].map(n=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose:'any maskable'}))};
  // Pages that also work by a double-click, so their script is inside them.
- const whole=Object.fromEntries(['cheat-sheet','team-settings'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
+ const whole=Object.fromEntries(['cheat-sheet'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
  // A browser counts Windows line ends as normal ones before it checks a script.
  const hash=x=>[...x.toString().replace(/\r\n?/g,'\n').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
  const art=new Set(fs.existsSync(path.join(own,'art'))?fs.readdirSync(path.join(own,'art')):[]),folder=path.join(dir,'pictures');
@@ -373,7 +386,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  const notes=process.env.SAVEPOINT_NOTES||path.join(dir,'notes');
  const db=openStore(path.join(dir,'savepoint.db'),path.join(dir,'pictures')),file=path.join(dir,'github.token');
  const savePicture=(name,data)=>fs.writeFileSync(path.join(dir,'pictures',name),data);
- const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,gallery:shipped.gallery,savePicture,hasPicture:name=>fs.existsSync(path.join(dir,'pictures',name))});
+ const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,discover:db.discover,gallery:shipped.gallery,savePicture,hasPicture:name=>fs.existsSync(path.join(dir,'pictures',name))});
  let generation=0,busy=false,timer;
  async function connect(token){
   if(busy)return 409;busy=true;

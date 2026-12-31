@@ -152,7 +152,6 @@ function settings(){
  const gh='https://github.com/settings/personal-access-tokens/new';
  return `<div class="pad" style="max-width:940px">
  ${pcs()}
- <section><h2>How your AI team works</h2><p class="dim">How it talks to you, what it may decide alone, whether your games look alike, and what it may clean up. Tap what you want, and paste the message to your AI.</p><p style="margin-top:14px"><a class="btn" href="/team-settings#change" target="_blank" rel="noopener">Team settings</a></p></section>
  ${thinOnes()}
  <section><h2>What viewers see</h2><p class="dim">“Go on stream” hides everything you switch off here, plus notes, settings and answers you typed.</p>
  ${S.projects.map(p=>`<div class="set"><div><b>${e(p.name)}</b><br><span class="dim small">${p.repo?(p.ok||S.preview?'Saved '+e(low(p.saved)):e(why(p.problems.repo))):'No GitHub project linked'}</span></div><button class="btn" data-air="${p.id}" data-on="${p.stream?0:1}" aria-pressed="${p.stream}">${p.stream?'On stream':'Hidden on stream'}</button><button class="quiet" data-edit="${p.id}">Edit page</button><button class="quiet" data-drop="${p.id}">${open['drop'+p.id]?'Sure? Take it off the page':'Remove'}</button></div>`).join('')}</section>
@@ -166,7 +165,7 @@ function draw(top){
  if(!S)return;
  if(!['today','setup'].includes(at)&&!by(at)||S.stream&&at==='setup')at='today';
  $('#air').className='btn'+(S.stream?' air':'');$('#air').textContent=sure?'Sure? Show everything':S.stream?'On stream':'Go on stream';$('#air').setAttribute('aria-pressed',S.stream);
- $('#setup').hidden=$('#team').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;
+ $('#setup').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;
  notice();slots();
  const y=scrollY,was=$('#main').contains(document.activeElement)&&typing()?document.activeElement:null,spot=was&&(()=>{try{return [was.selectionStart,was.selectionEnd]}catch{}})();
  $('#main').innerHTML=at==='today'?today():at==='setup'?settings():project(by(at));

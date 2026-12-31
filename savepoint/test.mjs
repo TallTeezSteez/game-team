@@ -144,9 +144,37 @@ assert.deepEqual((await readAll([shipped.projects.find(p=>p.id==='one')],one,'t'
 }
 // The first key goes in before the first project.
 const hub=ok=>async u=>u.endsWith('/user')&&ok?Response.json({login:'Somebody'}):new Response('{}',{status:401}),nobody={projects:{}};
-assert.equal(await works('t',[],nobody,hub(true)),true);assert.equal(await works('t',[],nobody,hub(false)),false);assert.equal(await works('t',[{repo:'x'}],{projects:{x:{ok:false}}},hub(true)),false);assert.equal(await works('t',[{repo:'x'}],{projects:{x:{ok:true}}},hub(false)),true);
+assert.equal(await works('t',[],nobody,hub(true)),true);assert.equal(await works('t',[],nobody,hub(false)),false);assert.equal(await works('t',[{id:'x',repo:'x'}],{projects:{x:{ok:false},new:{ok:true}}},hub(true)),false);assert.equal(await works('t',[{id:'x',repo:'x'}],{projects:{x:{ok:true}}},hub(false)),true);
 const none=await readAll(shipped.projects,one,'',opts,remote);assert.equal(none.projects.one.problems.repo,'setup');assert.equal(none.projects.one.board.issue,7);
 console.log('Passed: read only, limited key, saved copies');
+
+// A board can be the first thing in an empty repo. Follow it through closure, replacement and a lost repo.
+{
+ const db=openStore(':memory:'),name='sea',repo={id:88,name,created_at:new Date().toISOString()},page2='/user/repos?page=2';
+ const slot=(air=false)=>view(db,air).projects.find(p=>p.name==='Sea');
+ let number=4,kind='game',gone=false,listed=true,incomplete=false,fail=0;
+ const github=async(url,o)=>{
+  if(url.endsWith(page2))return incomplete?new Response('',{status:500}):Response.json(listed?[repo]:[]);
+  if(url.includes('/user/repos'))return Response.json([],{headers:{link:'<https://api.github.com'+page2+'>; rel="next"'}});
+  if(!url.includes('/Somebody/sea'))return remote(url,o);
+  const issue={number,state:'open',title:'BOARD | Start here',body:'**One page that says where this '+kind+' is right now.**\n'+board};
+  if(url.endsWith('/sea'))return gone?new Response('',{status:404}):Response.json(repo);
+  if(/\/issues\/\d+$/.test(url))return url.endsWith('/'+number)?Response.json(issue):new Response('',{status:410});
+  if(url.includes('/issues?state=open'))return fail?new Response('',{status:fail}):Response.json(number?[issue]:[{number:6,title:'Build a boat'}]);
+  return remote(url.replace('/sea/','/one/'),o)
+ };
+ const read=async()=>{db.saveFeed(await readAll(db.projects(),db.feed(),'t',{...opts,discover:db.discover},github));db.addNew()};
+ db.auto({on:true});await read();assert.equal(slot().kind,'Games');assert.equal(slot().issue,4);assert(!slot(true));
+ const id=slot().id;db.project({id,stream:true,kind:'Apps'});number=0;
+ for(fail of [404,500]){await read();assert.equal(slot().issue,4,'keep board on failed issue list')}
+ fail=0;await read();assert(!slot().board);assert.equal(slot().bench.jobs.at(-1).title,'Build a boat');
+ number=9;await read();assert.equal(slot().issue,9);assert.equal(slot().kind,'Apps','owner choice wins');
+ gone=true;await read();await read();assert(slot(),'still on the second page');
+ listed=false;incomplete=true;await read();await read();assert(slot(),'incomplete list');
+ incomplete=false;await read();assert(slot());await read();assert(!slot()&&!slot(true));
+ gone=false;listed=true;await read();assert.equal(slot(true).id,id);assert.equal(slot().kind,'Apps');
+ db.close()
+}
 
 // A project without a board: what GitHub knows about it fills the same page.
 {
@@ -389,10 +417,9 @@ console.log('Passed: read only, limited key, saved copies');
   const now=(await readAll([p],await readAll([p],{projects:{}},'t',o,name('Twin (private)','Ending (private)')),'t',o,name('Brother','Last page'))).projects.kit;
   assert.deepEqual([now.todo[0].title,now.drafts[0].title,now.pulls[0].title],['Brother (private)','Last page (private)','Work (private)']);
  }
- // The team's settings in a game, for the Team settings page.
- const team=page=>async(url,o)=>url.endsWith('/.team/manifest.json')?new Response('{"version":"1.12.0"}'):url.endsWith('/.team/my-team.md')?new Response(page||'',{status:page?200:404}):gh(url,o);
- const set=async page=>(await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody'},team(page))).projects.kit.setup;
- assert.deepEqual(await set(),{version:'1.12.0',old:true});assert.equal((await set('| Setting | Yours | Or |\n|---|---|---|\n| Answers | **teach me** | short |')).team.Answers,'teach me');
+ // Distinguish game and app manifests even before there is a board.
+ const team=async extra=>(await readAll([p],{projects:{}},'t',{zone:'UTC',owner:'Somebody'},(url,o)=>url.endsWith('/.team/manifest.json')?Response.json({version:'1.12.0',...extra}):gh(url,o))).projects.kit.gameTeam;
+ assert(await team({}));assert(!await team({app_files:[]}));
  // On the page, and on stream without the private lines.
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-kit-')),db=openStore(path.join(dir,'a.db'),dir);
  db.saveFeed(got);assert.equal(db.auto({on:'x'}),400);assert.equal(db.auto({on:true}),200);let all=view(db,false).projects;const fresh=all.find(x=>x.repo==='Somebody/fresh-idea');assert(fresh&&!fresh.stream,'a new project comes by itself, hidden on stream');
@@ -484,10 +511,10 @@ try{
  const base='http://127.0.0.1:'+server.address().port,h={'Tailscale-User-Login':owner,Origin:url,'Content-Type':'application/json'};
  const get=(p='/api/state',headers=h)=>fetch(base+p,{headers}),post=async(to,x,more={})=>(await fetch(base+'/api/'+to,{method:'POST',headers:{...h,'X-Savepoint':to,...more},body:JSON.stringify(x)})).status,state=async(s='')=>(await get('/api/state'+s)).json();
  assert.equal((await get('/',{})).status,403);assert.equal((await get('/api/state',{'Tailscale-User-Login':'visitor@example.com'})).status,403);
- for(const p of ['/','/app.js','/present.js','/cheat-sheet','/team-settings','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
+ for(const p of ['/','/app.js','/present.js','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
  // A browser counts Windows line ends as normal ones, so the permission for the script has to as well.
- for(const p of ['/cheat-sheet','/team-settings']){const r=await get(p),code=(await r.text()).replace(/\r\n?/g,'\n').match(/<script>([\s\S]*?)<\/script>/)[1];assert(r.headers.get('content-security-policy').includes(createHash('sha256').update(code).digest('base64')),p)}
- for(const p of ['/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
+ for(const p of ['/cheat-sheet']){const r=await get(p),code=(await r.text()).replace(/\r\n?/g,'\n').match(/<script>([\s\S]*?)<\/script>/)[1];assert(r.headers.get('content-security-policy').includes(createHash('sha256').update(code).digest('base64')),p)}
+ for(const p of ['/team-settings','/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
  assert(!(await (await get('/')).text()).includes('Hidden Valley'),'the page itself holds no data');
  let s=await state();const asks=s.projects.find(p=>p.id==='one').board.asks;
  assert.equal(await post('answer',{id:asks[0].id,answer:'Keep it'}),200);assert.equal(await post('answer',{id:asks[2].id,answer:'my own words'}),200);

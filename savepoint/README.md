@@ -6,7 +6,7 @@ One page over all your games, apps and websites. It looks like a game's load scr
 - **Two ways in, on every question, job and pull request:** T3 Code opens the chat that is on it, GitHub opens its page.
 - **Every game, app and website gets the same full page:** milestones or versions, what's new, what it does, pictures, and the workbench: being built, to check, on the list, and everything done so far. With a team board it comes from there, without one from the README, changelog, releases, issues and pull requests on GitHub.
 - **It fills itself:** pictures come from the project (README, `docs/showcase`, screenshots), then from its website. New GitHub projects can show up by themselves. "Edit this page" lets you pick, add or hide pictures, and a page with gaps has a message for its own AI that fills them.
-- **Team settings:** tap how your AI team works in each game, and see how it's set now.
+- **Automatic updates** follow new or closed team boards. With automatic discovery on, a game board, game team manifest, game topic or game language can put a project in Games. Your own choice under Edit this page wins. A previously read repo missing twice from both GitHub and the full list drops out of view. If access returns, so do its settings.
 - **Presenting view:** your storyboard, scene list or any other page from your notes, one slide at a time or as a whole. It's off on stream.
 - **Finished in the last 7 days**, and **days built**, by project or by person.
 - **Go on stream:** the same page, safe to show. Hidden projects, lines and words never reach that browser, and neither do your notes, links and typed answers.
