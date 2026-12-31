@@ -58,6 +58,11 @@ sealed partial class Launcher
             part.HorizontalAlignment = HorizontalAlignment.Left;
             first = false;
         }
+        if (first)
+        {
+            Say(list, "No story has been added for this game yet.", 17, true, 14);
+            Word(list, "About this game", About);
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ what's new
@@ -75,6 +80,12 @@ sealed partial class Launcher
     internal void News()
     {
         StackPanel list = Open("What's new", 760);
+        if (now.Entry.notes.Count == 0)
+        {
+            Say(list, now.Entry.name + (now.Tests ? "  /  Test" : "  /  Official"), 20);
+            Say(list, "No release notes for this edition yet.", 16, true, 10);
+            return;
+        }
         string read;
         Mine.read.TryGetValue(now.Entry.Place, out read);
         List<Library.Note> notes = now.Entry.notes, fresh = Fresh(notes, read);
@@ -284,14 +295,13 @@ sealed partial class Launcher
         StackPanel list = Open("Multiplayer", 824);
         Say(list, shelf.Entry.name + (shelf.Tests ? "  /  Test" : "  /  Official"), 16, true).Margin = new Thickness(0, 0, 0, 16);
         ServerBrowser(list, shelf);
+        if (owner != null && !Available(shelf))
+        {
+            Say(list, "Multiplayer needs an available build of this game.", 15, true, 8);
+            return;
+        }
         if (Out(shelf))
         {
-            if (TestAvailable(shelf))
-            {
-                Say(list, "This game is available in Test only.", 15, true, 8);
-                Big(list, "Switch to Test", () => { Shut(); if (now == shelf && TestAvailable(shelf)) { Switch(true); Private(); } });
-                return;
-            }
             Say(list, Brand.Locked ? "Unlock this version first. A friend's multiplayer code doesn't unlock the game." : "This game isn't open for you just now. Ask whoever invited you.", 15, true, 8);
             Big(list, "Game access", Unlock);
             return;
@@ -402,6 +412,12 @@ sealed partial class Launcher
     internal void Feedback()
     {
         StackPanel list = Open("Send feedback");
+        if (Site == "" || (!now.Ready && !now.Offered))
+        {
+            Say(list, Site == "" ? "Feedback is not set up for this launcher yet." :
+                "You can send feedback once this edition has a build.", 16, true);
+            return;
+        }
         Say(list, "What is it?", 15, true);
         Pick(list, "Report a bug", "Something broke, got stuck or looks wrong.", () => Letter("bug"));
         Pick(list, "An idea", "Something you'd like to see, or do in another way.", () => Letter("idea"));

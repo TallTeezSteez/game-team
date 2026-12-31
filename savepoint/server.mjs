@@ -140,15 +140,28 @@ export function openStore(file,folder=''){
   discover(feed){
    const s=store.settings();if(!(s.auto??shipped.auto))return [];
    const owner=shipped.owner||feed.owner||'',short=x=>x?.toLowerCase().startsWith(owner.toLowerCase()+'/')?x.slice(owner.length+1).toLowerCase():x?.toLowerCase();
-   const have=new Set([...(s.skip||[]),...(shipped.skip||[]),...[...shipped.projects,...store.projects()].map(p=>p.repo)].filter(Boolean).map(short));
+   const projects=store.projects(),have=new Set([...(s.skip||[]),...(shipped.skip||[]),...[...shipped.projects,...projects].map(p=>p.repo)].filter(Boolean).map(short));
    // One that only got another name on GitHub isn't a new one.
    const mine=x=>x.slice(owner.length+1);for(const g of feed.called||[]){const l=g.filter(x=>x.startsWith(owner.toLowerCase()+'/')).map(mine);if(l.some(x=>have.has(x)))for(const x of l)have.add(x)}
-   return (feed.found||[]).filter(f=>!have.has(short(f.repo))&&!have.has(short(feed.ids?.[f.id]))&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
-    .map(f=>({id:projectId(f.repo),name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo}))
+   // A private game can be here before its repo. Only join them when both its title and ID agree, with no other match on either side.
+   const found=feed.found||[],compact=x=>x?.toLowerCase().replace(/[\s._-]+/g,''),local=new Map();
+   for(const p of projects)if(!p.repo&&!p.automatic&&p.kind==='Games'&&p.stream===false){
+    const n=compact(p.name);
+    if(!n||n!==compact(p.id)||projects.some(q=>q!==p&&[q.name,q.id,short(q.repo)].some(x=>compact(x)===n)))continue;
+    if(found.filter(f=>compact(f.repo)===n).length===1)local.set(n,p)
+   }
+   return found.filter(f=>!have.has(short(f.repo))&&!have.has(short(feed.ids?.[f.id]))&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
+    .map(f=>{
+     const p=local.get(compact(f.repo));if(p)return {...p,repo:f.repo,attach:true};
+     return {id:projectId(f.repo),name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo}
+    })
   },
   addNew(){
    const feed=store.feed();
-   for(const {id,...p} of store.discover(feed))store.project(p,true);
+   for(const {id,attach,...p} of store.discover(feed)){
+    if(!attach){store.project(p,true);continue}
+    const s=store.settings();s.projects[id]={...s.projects[id],repo:p.repo};store.saveSettings(s)
+   }
    // A game may get its board or its team after its first save. A kind chosen by hand always wins.
    const s=store.settings();let changed=false;
    for(const [id,p] of Object.entries(s.projects))if(p.automatic&&p.kind==='Apps'){

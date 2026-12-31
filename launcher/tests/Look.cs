@@ -37,6 +37,7 @@ static class Look
         Library invited = GameAccess.Merge(bare, new GameAccess.Reply { games = new List<Library.Entry>(), tests = new List<Library.Entry> { new Library.Entry { id = "not-out-yet", name = "Not Out Yet", line = "Only for those who help to test it.", accent = "#A77BE0", build = "20260321-090000-0123abc", files = "private/x", exe = "x/x.exe", size = 900000000, download = 700000000 } } });
         shell.Take(bare, invited); Draw(shell, to, "0-only-a-test");
         if (shell.shelves.Count != 1 || !shell.shelves[0].Tests || !shell.shelves[0].Entry.Granted) throw new Exception("A game with only a Test version doesn't show");
+        Must(shell.Find<UIElement>("Kinds").Visibility == Visibility.Collapsed, "An invitation exposed a missing edition");
         shell.Take(bare, null);
 
         Library made = Library.Read(File.ReadAllText(words[1]));
@@ -70,7 +71,29 @@ static class Look
         tests.games.Add(new Library.Entry { id = "third-game", name = "Third Game", line = "Built an hour ago, and already here.", accent = "#A77BE0", build = "20260321-090000-0123abc", files = "{home}/x", exe = "Third/Third.exe", Tests = true, size = 900000000, download = 700000000 });
         foreach (Library.Entry one in tests.games) if (one.id != "third-game") one.picture = "x/" + one.id + ".jpg";
         tests.look = look;
-        shell.Take(made, tests); shell.Pick(shell.shelves[2]); Draw(shell, to, "9-new-game"); shell.Pick(shell.shelves[0]); Draw(shell, to, "9-test");
+        shell.Take(made, null);
+        Must(shell.Find<UIElement>("Kinds").Visibility == Visibility.Visible && shell.Find<RadioButton>("Official").IsEnabled &&
+            !shell.Find<RadioButton>("Test").IsEnabled, "Missing Official-only controls");
+        Settings.Now.tests["river-town"] = true;
+        var waiting = new Library.Entry { id = "river-town", name = "River Town", Tests = true };
+        shell.Take(made, new Library { games = new List<Library.Entry> { waiting } });
+        Must(!shell.shelves[0].Tests && shell.Find<RadioButton>("Official").IsChecked == true &&
+            !shell.Find<RadioButton>("Test").IsEnabled, "An empty Test build blocked Official");
+        shell.Take(made, tests); shell.Pick(shell.shelves[2]); Draw(shell, to, "9-new-game");
+        Must(shell.Find<UIElement>("Kinds").Visibility == Visibility.Visible && !shell.Find<RadioButton>("Official").IsEnabled &&
+            shell.Find<RadioButton>("Test").IsEnabled, "Missing Test-only controls");
+        var panel = shell.Find<StackPanel>("PageList");
+        foreach (var name in new[] { "News", "Story", "Feedback", "Together" })
+        {
+            var action = shell.Find<Button>(name);
+            Must(action.Visibility == Visibility.Visible && action.IsEnabled, "Missing action on Test: " + name);
+            Click(action);
+            Must(Controls<TextBlock>(panel).Any(t => !string.IsNullOrWhiteSpace(t.Text)), "Empty action: " + name);
+            if (name == "News") Must(Controls<TextBlock>(panel).Any(t => t.Text.Contains("No release notes")), "Missing release notes state");
+            if (name == "Story") Must(Controls<TextBlock>(panel).Any(t => t.Text.Contains("No story")), "Missing story state");
+            shell.Shut();
+        }
+        shell.Pick(shell.shelves[0]); Draw(shell, to, "9-test");
         shell.people = Person.Read(File.ReadAllText(words[2])); shell.rules = Rules.Read(File.ReadAllText(words[2]));
         shell.Manage("", DateTime.UtcNow); Draw(shell, to, "a-everybody"); shell.Manage("river-town", DateTime.UtcNow); Draw(shell, to, "a-game");
         shell.Given("Player Three", "maple-river-otter-candle-fern-4821", false); Draw(shell, to, "a-code");
@@ -253,11 +276,14 @@ static class Look
         var play = shell.Find<Button>("Play");
         for (int i = 1; i < 3; i++)
         {
-            home.games[i].build = "20260328-181500-4567abc"; shell.Pick(shell.shelves[i]); shell.Switch(false);
-            Must(Equals(play.Content, "Switch to Test") && play.IsEnabled, "Missing owner shortcut: " + play.Content);
+            home.games[i].build = "20260328-181500-4567abc";
+            Settings.Now.tests[home.games[i].id] = false;
+            shell.Take(Games(index), home); shell.Pick(shell.shelves[i]); shell.Switch(false);
+            Must(!shell.Find<RadioButton>("Official").IsEnabled && shell.Find<RadioButton>("Test").IsEnabled &&
+                shell.Find<RadioButton>("Test").IsChecked == true && play.IsEnabled, "No way to play the Test build");
             if (i == 1) Draw(shell, to, "x-test-only");
-            Click(play);
-            Must(shell.shelves[i].Tests && Equals(play.Content, "Install") && !shell.shelves[i].Other.Entry.Granted, "Test shortcut changed Official or did not switch");
+            Must(shell.shelves[i].Tests && Equals(play.Content, "Install") && !shell.shelves[i].Other.Entry.Granted,
+                "Automatic fallback changed Official access or failed to select Test");
         }
         shell.Pick(shell.shelves[0]); shell.Switch(true); Draw(shell, to, "x-owner");
         var test = shell.shelves[0]; var official = test.Other;

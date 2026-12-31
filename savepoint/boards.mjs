@@ -557,8 +557,8 @@ export async function readAll(projects,feed,token,options,request=fetch){
   others=active.map(x=>x.name);
   inventory=new Set(all.flatMap(x=>[x.id,x.name.toLowerCase()]).filter(Boolean))
  }catch{}
- // Read a new project's board on the same pass, before it gets a place on the page.
- if(options.discover)projects=projects.concat(options.discover({...feed,owner,found}));
+ // A newly discovered repo may belong to an existing game. Read each ID just once, with its repo.
+ if(options.discover)projects=[...new Map([...projects,...options.discover({...feed,owner,found})].map(p=>[p.id,p])).values()];
  // What was private in a project that is taken off the page is kept, for when it comes back and for the others that name its work.
  const full=numbering(feed,projects,owner),at=p=>full.first(nameOf(p,owner)),here=new Set(projects.filter(p=>p.repo).map(at)),away={...feed.away};
  for(const [id,d] of Object.entries(feed.projects||{}))if(d.named&&!projects.some(p=>p.id===id)){const k=full.first(d.named);if(!here.has(k))away[k]={quiet:d.quiet||[],links:d.links||[],names:d.names||[]}}

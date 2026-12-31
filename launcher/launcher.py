@@ -401,13 +401,18 @@ def copied(file, to):
 # ---------------------------------------------------------------------------------------------- a game
 
 def guess(folder):
-    """What can be told from a game's own folder. The owner or an AI fills in the rest later: line, story, picture."""
+    """Use only material designated for players. This file can travel with an Official release."""
     name = re.sub(r"[^a-z0-9]+", "-", folder.name.lower()).strip("-")[:40].strip("-") or "game"
     project = next(iter(sorted(folder.glob("*.uproject"))), None)
     spoken = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", project.stem) if project else re.sub(r"[-_]+", " ", folder.name).strip().title()
     made = {"format": 1, "id": name, "name": spoken[:60], "line": "", "accent": COLOURS[int(hashlib.sha256(name.encode()).hexdigest(), 16) % len(COLOURS)], "engine": "unreal" if project else "other"}
     if project:
         made["module"] = project.stem
+    if (HERE.parent / "team/game_profile.py").is_file():
+        details = beside("game_profile").profile(folder, public=True)
+        for key in ("line", "about", "story", "picture"):
+            if details[key]:
+                made[key] = details[key]
     return made
 
 
@@ -433,7 +438,7 @@ def fetched(mine, folder, build=None, check=False):
         open_ = free(games)
         together["letter"] = old or next((one for one in found.get("name", "").upper() if one in open_), open_[:1])
     for key, place in PLACES.items():  # a file in its usual place is enough
-        if not found.get(key) and (folder / place).is_file():
+        if not found.get(key) and (folder / place).is_file() and (not fresh or (folder / place).resolve() == folder.resolve() / place):
             found[key] = place
     game = Game(found, mine.brand)
     game.fits(games)
@@ -926,7 +931,8 @@ def setup(options):
     write(folder / BRAND_FILE, brand.found)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_bytes(b"Saved/\n")
-    write(NOTE, {"folder": str(folder), "tool": str(HERE / "launcher.py"), "python": sys.executable})
+    write(NOTE, {"folder": str(folder), "tool": str(HERE / "launcher.py"), "python": sys.executable,
+                 "autoAdd": old.get("autoAdd", True), "needsDefinition": True})
     if not known:
         shared.mkdir(parents=True, exist_ok=True)
         BUILDS.write_text(str(shared) + "\n", encoding="utf-8")

@@ -1,6 +1,8 @@
 import io
 import json
 import os
+import runpy
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -62,6 +64,7 @@ class FakeGitHub:
             return ""
         if action == "pin":
             self.pinned.append(int(args[2]))
+            self.issues[int(args[2])]["isPinned"] = True
             return ""
         raise AssertionError(args)
 
@@ -218,6 +221,65 @@ class Board(WithHub):
     def test_new_again_pins_a_board_that_was_never_pinned(self):
         self.assertIn("already", self.stopped(board.new, self.game))
         self.assertEqual(self.hub.pinned, [5])
+
+    def test_ensure_targets_origin_and_reuses_the_board_without_repinning(self):
+        (self.game / ".git").mkdir()
+        self.use(FakeGitHub())
+        with mock.patch.object(board, "git") as git, mock.patch.object(board, "gh", wraps=self.hub) as gh:
+            for origin in ("https://github.com/org/game.git", "git@github.com:org/game.git",
+                           "ssh://git@github.com/org/game"):
+                git.return_value = origin
+                board.ensure(self.game)
+            git.assert_called_with(self.game, "remote", "get-url", "origin")
+            for call in gh.call_args_list:
+                self.assertEqual(call.args[call.args.index("--repo") + 1], "github.com/org/game")
+        self.assertEqual(self.hub.pinned, [9])
+        self.assertEqual(len(self.hub.issues), 1)
+
+    def test_ensure_waits_for_github_and_never_guesses_between_boards(self):
+        (self.game / ".git").mkdir()
+        with mock.patch.object(board, "git") as git, mock.patch.object(board, "gh", wraps=self.hub) as gh:
+            for origin in ("", "https://github.com.example.org/org/game", "../game", "git@other.org:org/game"):
+                git.return_value = origin
+                self.assertIn("origin", self.stopped(board.ensure, self.game))
+            gh.assert_not_called()
+            git.return_value = "https://github.com/org/game"
+            self.hub.issues[5]["isPinned"] = False
+            board.ensure(self.game)
+            self.assertEqual(self.hub.pinned, [5])
+            self.hub.issues[6] = dict(self.hub.issues[5], number=6)
+            self.assertIn("more than one", self.stopped(board.ensure, self.game))
+            self.assertEqual(set(self.hub.issues), {3, 5, 6})
+
+    def test_ensure_refuses_a_nested_game_with_only_a_parent_repo(self):
+        with mock.patch.object(board, "gh") as gh, mock.patch.object(Path, "cwd", return_value=self.game / "nested"):
+            self.assertIn("Git root", self.stopped(self.run_main, "--ensure"))
+            self.assertIn("Git root", self.stopped(board.ensure, self.game))
+            gh.assert_not_called()
+
+    def test_first_successful_test_retries_missing_origin_once(self):
+        (self.game / ".git").mkdir()
+        note = self.base / "note"
+        note.write_text(json.dumps({"tool": str(ROOT / "launcher/launcher.py")}), encoding="utf-8")
+        main = runpy.run_path(str(ROOT / "team/launcher.py"))["main"]
+        self.use(FakeGitHub())
+        with mock.patch.object(board, "git", return_value="") as git, mock.patch("subprocess.run") as run, \
+                mock.patch.dict(main.__globals__, GAME=self.game, NOTE=note), mock.patch.object(sys, "path", sys.path[:]), \
+                mock.patch.dict(sys.modules, worklog=mock.Mock(), tidy=mock.Mock()):
+            self.assertIn("origin", self.stopped(board.ensure, self.game))
+            self.assertTrue(board.pending_board(self.game).is_file())
+            git.return_value = "git@github.com:org/game.git"
+            run.return_value.returncode = 1
+            self.assertEqual(main(["test"]), 1)
+            run.return_value.returncode = 0
+            self.assertEqual(main(["official"]), 0)
+            self.assertFalse(self.hub.issues)
+            self.assertEqual(main(["test"]), 0)
+            self.assertEqual(self.hub.pinned, [9])
+            self.assertFalse(board.pending_board(self.game).exists())
+            git.reset_mock()
+            self.assertEqual(main(["test"]), 0)
+            git.assert_not_called()
 
     def test_an_answer_cut_short_still_names_the_rival(self):
         for cut in "", "{}", "[]", "null", '{"number": 5}':

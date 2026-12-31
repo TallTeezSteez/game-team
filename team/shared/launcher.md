@@ -4,7 +4,7 @@ The owner has one launcher that holds all their games. A new game goes into it. 
 
 ## Find it first
 1. The game's `AGENTS.md`, the line "Launcher" under PCs.
-2. `.team/run.cmd launcher.py list`. It answers with the games? Then the owner has **the team's launcher**, and the commands below are all you need.
+2. `.team/run.cmd launcher.py list`. If it answers, use that connection. Check `.team/run.cmd launcher.py --help` for the commands it supports. An existing launcher's own instructions still apply.
 3. No answer? Look for a folder ending in `-launcher` beside the game, then for such a repo in the same GitHub account: `gh repo list <account> --limit 200 --json name,visibility`. A launcher **of its own** from before: write its repo name on that line, clone it beside the game, read its `AGENTS.md` and `README.md`. **Those pages win over this one**, and don't set up a second launcher beside it.
 4. None at all? Offer the team's launcher in one sentence. After a yes, on the owner's Windows PC, in the game-team repo:
    `python launcher/launcher.py setup --name "<their name for it>"`. It asks for nothing else and builds the program. `launcher/README.md` there explains the rest: more PCs, friends, buying.

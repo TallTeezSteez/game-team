@@ -3,7 +3,7 @@
 
     python install.py <game folder>            install or update
     python install.py <game folder> --check    show what would change, change nothing
-    python install.py <game folder> --new      also add the starter files a brand-new game needs
+    python install.py <game folder> --new      add starter files, a GitHub board and optional private launcher entry
 
 Needs Python 3.9 or newer and nothing else. It never overwrites a file it didn't make,
 or one of its own files that was edited inside the game. It lists those instead.
@@ -11,8 +11,10 @@ or one of its own files that was edited inside the game. It lists those instead.
 import argparse
 import hashlib
 import json
+import os
 import re
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -256,11 +258,48 @@ def install(game, check=False, fresh=False):
     return result
 
 
+def connect_game(game, kept):
+    """Run only after --new has finished writing the local files. Either setup can wait."""
+    def run(name, action):
+        retry = f"Run python .team/{name} {action} in the game to retry."
+        if f".team/{name}" in kept or (name == "board.py" and any(
+                path.startswith(".team/") and path.endswith((".py", "/board.md")) for path in kept)):
+            print(f"Skipped {name} because the game has its own team files. {retry}")
+            return
+        try:
+            subprocess.run([sys.executable, "-B", f".team/{name}", action], cwd=game, check=True, timeout=120,
+                           stdin=subprocess.DEVNULL, env=dict(os.environ, GH_PROMPT_DISABLED="1"))
+        except (OSError, subprocess.SubprocessError):
+            print(f"Left {name} for later. {retry}")
+
+    run("board.py", "--ensure")
+    note = Path(os.environ.get("LAUNCHER_NOTE") or Path.home() / ".game-launcher")
+    if not note.is_file():
+        return
+    try:
+        config = json.loads(note.read_text(encoding="utf-8-sig"))
+        if not isinstance(config, dict) or config.get("autoAdd") is not True:
+            return
+        # The bundled launcher prepares its game files together in 'new'. An early
+        # partial launcher.json would block that step. Other tools can list a bare game.
+        if config.get("needsDefinition") and not (game / "launcher.json").is_file():
+            print("The launcher will add this game during launcher.py new or its first Test build.")
+            return
+        tool = config.get("tool")
+        if not isinstance(tool, str) or not Path(tool).is_absolute() or not Path(tool).is_file():
+            print("The launcher tool is missing. Run launcher setup and try --new again.")
+            return
+    except (OSError, ValueError):
+        print("Could not read the launcher settings. Run launcher setup and try --new again.")
+        return
+    run("launcher.py", "add")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Put the game team into a game, or update it.")
     parser.add_argument("game", type=Path, help="the game's folder")
     parser.add_argument("--check", action="store_true", help="only show what would change")
-    parser.add_argument("--new", action="store_true", help="also add the starter files for a brand-new game")
+    parser.add_argument("--new", action="store_true", help="add starter files, GitHub board and optional private launcher entry")
     args = parser.parse_args()
     game = args.game.resolve()
     if not game.is_dir():
@@ -281,6 +320,8 @@ def main():
                 print(f"  {rel}")
     if not any(result.values()):
         print("Already up to date.")
+    if args.new and not args.check:
+        connect_game(game, result["kept"])
 
 
 if __name__ == "__main__":

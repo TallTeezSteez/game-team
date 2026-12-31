@@ -185,6 +185,31 @@ console.log('Passed: read only, limited key, saved copies');
  db.close()
 }
 
+// A game started here first. Its new board goes on the original private page, including on the first refresh.
+{
+ const db=openStore(':memory:'),id='bluebay',game={name:'Blue Bay',kind:'Games',stream:false,line:'Keep this line',typed:true,first:'bay.png'};
+ db.saveSettings({...db.settings(),projects:{[id]:game}});
+ assert.equal(db.note({game:id,kind:'Idea',body:'A lighthouse',archived:false}),201);
+ const note=db.notes()[0],repo={name:'blue-bay',created_at:new Date().toISOString()};
+ const github=(url,o)=>url.includes('/user/repos')?Response.json([repo]):remote(url.replace('/blue-bay','/one'),o);
+ db.auto({on:true});
+ for(let i=0;i<2;i++){
+  db.saveFeed(await readAll(db.projects(),db.feed(),'t',{...opts,discover:db.discover},github));db.addNew();
+  assert.deepEqual(db.projects().filter(p=>p.repo===repo.name||p.id===id),[{...game,id,added:true,repo:repo.name}]);
+  assert.equal(view(db,false).projects.find(p=>p.id===id).issue,7);
+  assert(!view(db,true).projects.some(p=>p.id===id));assert.deepEqual(db.notes(),[note])
+ }
+ db.close();
+ // Different spellings on GitHub, another page with the same title, or a public page must never capture a repo.
+ for(const [projects,repos] of [[{[id]:game},['blue-bay','bluebay']],[{[id]:game,other:game},['blue-bay']],[{[id]:{...game,stream:true}},['blue-bay']],[{other:game},['blue-bay']]]){
+  const db=openStore(':memory:');db.saveSettings({...db.settings(),projects});
+  db.saveFeed({projects:{},found:repos.map(repo=>({repo,saved:new Date().toISOString()}))});db.auto({on:true});
+  assert.deepEqual(db.projects().filter(p=>repos.includes(p.repo)&&p.automatic&&!p.stream).map(p=>p.repo),repos);
+  for(const p of Object.keys(projects))assert(!db.projects().find(q=>q.id===p).repo);
+  db.close()
+ }
+}
+
 // A project without a board: what GitHub knows about it fills the same page.
 {
  const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(20)]),readme='# Kit\n\n![shot](docs/home.png)\n\nLists for a trip. Works offline.\n\n## Features\n- **Lists:** tick what is packed\n- Works without the internet\n- Share it with a friend\n- `src/app.ts` starts it\n\n## Known issues\n- It breaks\n\nWhat is known to be wrong:\n- The map is late\n';

@@ -63,7 +63,9 @@ It puts the game in your launcher and makes what the game needs, only what fits 
 | `Source/<Module>/LauncherGate.h`, `.cpp` | The start check, for a locked game (Unreal) |
 | Ports and the code letter | The next free ones, so no two games get in each other's way |
 
-Put the pictures in `launcher/background.jpg` and `launcher/logo.png`, they are found by themselves. `launcher.py new --check` only shows what it would make. `launcher.py check` says at any time what is done and what is still open. The first Test version makes the game show up:
+Put the pictures in `launcher/background.jpg` and `launcher/logo.png`, they are found by themselves. When adding a game without a `launcher.json`, the launcher also looks for `launcher/line.txt`, `launcher/about.md` and `launcher/story.md`. **Only put words meant for players in these files.** They go into the new `launcher.json`, where you can edit them before release.
+
+`launcher.py new --check` only shows what it would make. `launcher.py check` says at any time what is done and what is still open. The first Test version makes the game show up:
 ```
 .team/run.cmd launcher.py test <folder with the finished build>
 ```
