@@ -11,6 +11,7 @@ One page over all your games, apps and websites. It looks like a game's load scr
 - **Finished in the last 7 days**, and **days built**, by project or by person.
 - **Go on stream:** the same page, safe to show. Hidden projects, lines and words never reach that browser, and neither do your notes, links and typed answers.
 - **Game Factory** opens on Home for all games or from a game's cover for just that game. One studio shows up to ten desks. Choose any job in Assignments to bring it into view. Pick a desk to read its update or filter by Building, To check or On hold.
+- **Building** counts active jobs in **Doing now**. Several helpers working on one job share a desk. A note about a previous delivery leaves the job active until it moves to **Waiting for test**.
 - **Tour jobs** visits a desk every ten seconds. If more than ten jobs are waiting, the last desk features a different one each round. Picking a job stops the tour. **Pause animation** stops the pixel art. Both start paused if you prefer reduced motion. The desks illustrate board jobs. They don't measure activity. On stream, the studio shows only visible jobs and leaves out thread names, work notes and chat links.
 - **Cheat sheet:** game words with moving examples, GitHub in plain language, and what to say to the team.
 
