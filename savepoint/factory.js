@@ -23,6 +23,19 @@ const Factory=(()=>{
   if(selected&&!team.includes(selected))team[capacity-1]=selected;
   return team
  }
+ // Revisit the whole room each round. A long backlog should never strand the tour at desk ten.
+ function nextDesk(list,selected,state){
+  const index=list.indexOf(selected);
+  if(index>=capacity-1){
+   state.queued=list[index+1]?.key;
+   return list[0]
+  }
+  if(index===capacity-2&&list.length>capacity){
+   const queued=list.findIndex(w=>w.key===state.queued);
+   if(queued>=capacity-1)return list[queued]
+  }
+  return list[index+1]||list[0]
+ }
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
  function studio(jobs,state){
   const tabs=Object.entries({all:'All',...labels}).map(([kind,label])=>{
@@ -122,7 +135,7 @@ const Factory=(()=>{
     if(!state.paused)state.time+=dt;
     if(state.auto&&list.length>1&&!rows.matches(':focus-within')&&!card.matches(':focus-within')&&!targets.matches(':focus-within')){
      state.age+=dt;
-     if(state.age>=10){state.age=0;select(list[(list.indexOf(selected)+1)%list.length])}
+     if(state.age>=10){state.age=0;select(nextDesk(list,selected,state))}
     }
     if(!state.paused)paint(team,seat(selected),state.time)
    }
@@ -134,7 +147,7 @@ const Factory=(()=>{
   }
   action=d=>{
    if(d.factory==='filter'){
-    state.filter=d.kind;state.age=0;state.scroll=0;draw()
+    state.filter=d.kind;state.age=0;state.scroll=0;state.queued=null;state.selected=null;draw()
    }else if(d.factory==='motion'){
     state.paused=!state.paused;$('#studio-motion').textContent=state.paused?'Play animation':'Pause animation';
     animate()
@@ -327,5 +340,5 @@ const Factory=(()=>{
   }
  }
 
- return {icon,page,home,assignments,desks,detail,mount,stop,click:d=>action?.(d)}
+ return {icon,page,home,assignments,desks,nextDesk,detail,mount,stop,click:d=>action?.(d)}
 })();

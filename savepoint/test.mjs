@@ -563,6 +563,16 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
  assert.equal(team.length,10);
  assert.equal(team[9],queue[28],'select queued work without changing floors');
  assert.equal(team[0],queue[0]);
+ const longList=Array.from({length:171},(_,key)=>({key})),tour={};
+ let spotlight=longList[0];
+ for(let round=0;round<163;round++){
+  for(let seat=0;seat<10;seat++){
+   assert.equal(spotlight.key,seat===9?9+round%162:seat);
+   spotlight=factory.nextDesk(longList,spotlight,tour)
+  }
+ }
+ assert.equal(factory.nextDesk(team,team[9],{}),team[0]);
+ assert.equal(factory.nextDesk(team.slice(0,2),team[1],{}),team[0]);
  assert.equal(factory.assignments([]).length,0);
  for(const kind of ['Apps','Games']){
   const tile=ui.face({kind,titleArt:'/art/mark.png',c:'#ffccee'},true);
