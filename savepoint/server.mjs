@@ -106,7 +106,9 @@ export function openStore(file,folder=''){
     if(x.approve!==undefined){
      if(!/^[a-f0-9]{64}$/.test(x.approve)||typeof x.show!=='boolean')return 400;
      const shared=new Set(known.shared||[]);if(x.show)shared.add(x.approve);else shared.delete(x.approve);
-     change.shared=[...shared]
+     change.shared=[...shared];
+     const withheld=new Set(known.withheld||[]);if(x.show)withheld.delete(x.approve);else withheld.add(x.approve);
+     change.withheld=[...withheld]
     }
     if(typeof x.stream==='boolean')change.stream=x.stream;
     if(x.removed===true){change.removed=true;if(known.repo)s.skip=[...new Set([...(s.skip||[]),known.repo.toLowerCase()])]}
@@ -301,9 +303,10 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
   const d=seen(p),b=d.board,asks=items(p,b?.asks);
   // Keep the board's original wording and the linked issue excerpts off stream.
   if(!stream&&b?.context)asks.forEach((a,i)=>{a.context=b.context[i];a.waiting=b.waiting});
-  const approved=new Set(p.shared||[]);
+  const approved=new Set(p.shared||[]),models=files?.models?.(p.id,repoOf(p,owner)),withheld=new Set(p.withheld||[]);
+  for(const id of models?.keys()||[])if(!withheld.has(id))approved.add(id);
   const media=files?[...files.list(p.id).values()].filter(x=>!stream||x.ext!=='pdf'&&approved.has(x.id)&&clear(x.name))
-   .sort((a,b)=>b.time-a.time||a.name.localeCompare(b.name)).map(x=>({src:'/library/'+p.id+'/'+x.id,category:x.category,time:x.time,
+   .sort((a,b)=>b.time-a.time||a.name.localeCompare(b.name)).map(x=>({src:'/library/'+p.id+'/'+x.id,category:x.category,time:x.time,...(models?.has(x.id)&&{model:true}),
     ...(!stream&&{name:x.name,id:x.id,approved:approved.has(x.id),canShare:x.ext!=='pdf'&&!MARK.test(x.name)&&!words.some(w=>x.name.toLowerCase().includes(w)||word(w).length>2&&word(x.name).includes(word(w)))})})):[];
   const titleArt=media.find(x=>x.category==='title')?.src;
   // The owner's own pictures, then what was found. The last word is the owner's: which one is first, and which ones aren't shown.

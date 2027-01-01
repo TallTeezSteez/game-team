@@ -149,8 +149,38 @@ const fill=l=>`My progress page (Save Point) reads this project's GitHub by itse
 function versions(p){
  const l=[...p.releases].reverse().slice(-6);if(!l.length)return '';
  return `<div class="pad"><h2>Newest version: ${e(p.releases[0].name)}</h2><ol class="path" style="padding:0">${l.map(x=>`<li class="on">${e(x.tag||x.name)}<br><span class="dim small">${e(when(x.when))}</span></li>`).join('')}<li class="now">The next one</li></ol></div>`}
-const groups={all:'All images',reference:'References',screenshot:'Screenshots',title:'Title art',document:'PDFs',approved:'For stream'};
-const group=(items,k)=>items.filter(x=>k==='all'?x.category!=='document':k==='approved'?x.approved:x.category===k);
+const groups={all:'All images',model:'Model previews',reference:'References',screenshot:'Screenshots',title:'Title art',document:'PDFs',approved:'For stream'};
+const group=(items,k)=>items.filter(x=>k==='all'?x.category!=='document':k==='approved'?x.approved:k==='model'?x.model:!x.model&&x.category===k);
+// Use only the server's stream view, including when a new photo or a privacy change arrives.
+let frame=0,latest='';
+function updates(p){
+ const images=group(p.media||[],'all').slice(0,12);
+ const board=p.board||p.bench,work=board?.paused?[]:(board?.jobs||[]).filter(j=>j.state==='open').map(j=>['Being built',j.title]);
+ const lines=[...work,...(p.changes||[]).slice(0,5).map(([title])=>['Recent change',title]),
+  ...(p.history||[]).slice(0,3).map(([title])=>['Finished',title])];
+ if(!lines.length)lines.push([p.board?.paused?'On hold':'Project update',p.board?.focus||p.line||p.name]);
+ return {images,lines}
+}
+function playUpdates(advance=false){
+ const dialog=$('#updates'),p=by(at);
+ if(!S.stream||!p){dialog.close();dialog.replaceChildren();return}
+ const {images,lines}=updates(p);
+ if(!images.length){dialog.close();dialog.replaceChildren();return}
+ const first=images[0].src;
+ if(!dialog.open||first!==latest)frame=0;else if(advance)frame++;
+ latest=first;
+ const image=images[frame%images.length],[label,line]=lines[frame%lines.length];
+ if(!dialog.open){
+  dialog.innerHTML='<img alt=""><div><b></b><span></span><h2></h2></div><button class="btn" data-stop="1">Close</button>';
+  dialog.showModal()
+ }
+ const img=dialog.querySelector('img');
+ if(img.getAttribute('src')!==image.src)img.src=image.src;
+ dialog.querySelector('b').textContent=p.name+' · '+(image.model?'Model preview':groups[image.category]||'Gallery')+' · '+when(image.time);
+ dialog.querySelector('span').textContent=label;
+ dialog.querySelector('h2').textContent=line
+}
+setInterval(()=>{if($('#updates').open)playUpdates(true)},12000);
 function gallery(p){
  const items=p.media||[];
  if(!items.length&&(S.stream||p.kind!=='Games'))return '';
@@ -159,6 +189,7 @@ function gallery(p){
  const list=match(active),full=!!open.gallery,shown=full?list:list.slice(0,4);
  const toggle=list.length>4?`<button class="btn" data-expand="1" aria-expanded="${full}">${full?'Collapse gallery':'View all '+list.length}</button>`:'';
  return `<div class="pad library"><div class="head"><h2>Gallery</h2><div class="row">
+ ${S.stream&&match('all').length?'<button class="btn" data-play="1">Play updates</button>':''}
  ${!S.stream?'<button class="btn" data-import="1" aria-expanded="'+!!open.import+'">Add files</button>':''}
  ${toggle}</div></div>
  ${!S.stream&&open.import?`<div class="upload"><label>Import as <select id="category"><option value="reference">Reference</option><option value="screenshot">Screenshot</option><option value="title">Title art</option></select></label>
@@ -166,7 +197,7 @@ function gallery(p){
  <p class="dim small">PNG, JPG, WebP or PDF up to 32 MB each. PDFs stay private. New title art replaces the sidebar image.</p></div>`:''}
  ${!S.stream&&setup.gallery?`<p role="status">${e(setup.gallery)}</p>`:''}
  ${tabs.length?`<div class="filters">${tabs.map(k=>`<button data-filter="${k}" aria-pressed="${k===active}">${groups[k]} <span>${match(k).length}</span></button>`).join('')}</div>`:''}
- ${!S.stream&&items.length?`<p class="dim small">${!p.stream?'This game is hidden on stream. Enable it in Settings when ready. ':''}Only images you approve here can appear in the stream gallery.</p>`:''}
+ ${!S.stream&&items.length?`<p class="dim small">${!p.stream?'This game is hidden on stream. Enable it in Settings when ready. ':''}${match('model').length?'Model previews are approved automatically. Use Undo to hide one. Other images need approval.':'Only images you approve here can appear in the stream gallery.'}</p>`:''}
  ${!items.length?'<p class="dim">Add reference art, screenshots or a PDF to start this gallery.</p>':''}
  ${active==='document'?`<div class="documents">${shown.map(x=>`<a href="${e(x.src)}" target="_blank" rel="noopener"><b>PDF</b><span>${e(x.name)}<small>${e(when(x.time))}</small></span> ↗</a>`).join('')}</div>`:
  `<div class="plates">${shown.map((x,i)=>`<div><button class="plate" data-big="${e(x.src)}" aria-label="Open ${e(x.name||'image '+(i+1))}"><img alt="" loading="lazy" src="${e(x.src)}"></button>
@@ -206,6 +237,10 @@ function noteLink(x,i,p){
 }
 function project(p){
  if(p.kind==='Games'&&open.factory===p.id)return Factory.page(p);
+ if(S.stream&&p.kind==='Games'){
+  const recent=group(p.media||[],'all').slice(0,3).map(x=>x.src);
+  if(recent.length)p={...p,pics:[...recent,...p.pics]}
+ }
  // Give a new game a cover before it has a showcase. Only images visible in this view qualify.
  const cover=p.media?.find(x=>x.category==='screenshot')||p.media?.find(x=>x.category==='reference');
  const b=p.board||p.bench,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p),focus=p.board?.focus;
@@ -282,6 +317,7 @@ function settings(){
 }
 function draw(top){
  if(!S)return;
+ if($('#updates').open)playUpdates();
  if($('#big').open){
   const p=by(at),available=new Set([...(p?.pics||[]),...(p?.media||[]).map(x=>x.src)]);
   if(slides.some(src=>!available.has(src))){$('#big').close();$('#big').replaceChildren();slides=[]}
@@ -331,6 +367,7 @@ const saveAnswer=(id,answer,wait=0)=>{drafts[id]=answer;clearTimeout(sent.get(id
  if(s===200){S.answers[id]=answer;if(drafts[id]===answer)delete drafts[id]}else{online=s!==0&&online;$('#alert').innerHTML=`<p class="bar2">${s===409?'That question just changed on the board. Reload and answer the new one.':'Your answer isn’t saved yet. Keep this page open and try again.'}</p>`}},wait))};
 async function copy(b,t,ok){let good=true;try{await navigator.clipboard.writeText(t)}catch{const x=document.createElement('textarea');x.value=t;document.body.append(x);x.select();good=document.execCommand('copy');x.remove()}b.textContent=good?ok:'Couldn’t copy here';return good}
 document.addEventListener('click',async ev=>{
+ if(ev.target.closest('[data-stop]'))return $('#updates').close();
  if(ev.target.closest('#big')){
   const move=ev.target.closest('[data-move]')?.dataset.move;
   if(move)enlarge('',Number(move));else if(!ev.target.closest('.viewer')||ev.target.closest('[data-close]'))$('#big').close();
@@ -385,6 +422,7 @@ document.addEventListener('click',async ev=>{
  else if(d.back){if(await post('hide',{id:d.back,hidden:false,left:true})===200)poll(true)}
  else if(b.id==='pick'){open.hide=!open.hide;draw()}
  else if(d.more){open['jobs'+d.more]=!open['jobs'+d.more];draw()}
+ else if(d.play)playUpdates();
  else if(d.big)enlarge(d.big);
  else if(d.expand){
   open.gallery=!open.gallery;draw();
