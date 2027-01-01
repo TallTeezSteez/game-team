@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {collector} from './collect.mjs';
-import {MAX_FILE,saveFile,library} from './library.mjs';
+import {MAX_FILE,saveFile,library,galleryItems} from './library.mjs';
 import {modelKey,publicKey,previews} from './models.mjs';
 
 const home=await fs.mkdtemp(path.join(os.tmpdir(),'sp-collect-')),root=path.join(home,'game'),folder=path.join(home,'gallery');
@@ -69,6 +69,22 @@ try{
  assert.equal(await sync(),undefined);
  assert.equal((await sync(publicKey(key))).size,2,'a matching name does not grant approval');
  assert.equal(files.list('game').size,3);
+ const wheel='Model preview - Wheel',visible=()=>galleryItems(files.list('game'));
+ assert.equal(visible().length,2,'one current preview per model, archive keeps both renders');
+ assert.equal(visible().find(x=>x.name===wheel).time,now);
+ await saveFile(exports,wheel+'.jpg',Buffer.from('ffd8ffbbffd9','hex'),'screenshot',now-400000);
+ await sync(publicKey(key));
+ assert.equal(visible().length,2,'an older preview without a source ID is folded in');
+ const second=await put('SourceArt/cart/SM_Wheel.fbx','another wheel');
+ await fs.writeFile(mesh,'latest version');
+ await fs.utimes(second,new Date(now-30000),new Date(now-30000));
+ await fs.utimes(mesh,new Date(now-20000),new Date(now-20000));
+ now+=300000;
+ const paths=[],rotate=collector(root,exports,async()=>false,previews(async f=>{paths.push(f);return render(f)},key,()=>now));
+ await rotate();now+=300000;await rotate();
+ assert.deepEqual(paths,[second,mesh],'unseen models go before repeat exports');
+ await sync(publicKey(key));
+ assert.equal(visible().filter(x=>x.name===wheel).length,2,'different sources with the same label stay separate');
  assert.equal((await sync(publicKey(await modelKey(path.join(home,'other.pem'))))).size,0);
  assert.equal(files.models('game','studio/other'),undefined)
 }finally{await fs.rm(home,{recursive:true,force:true})}

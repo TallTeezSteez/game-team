@@ -47,7 +47,7 @@ export function collector(source,destination,save=saveFile,preview){
      if(!entry.isFile()||prefix&&!folder)continue;
      if(preview&&/^(localevidence|sourceart)\//.test(prefix)&&/\.fbx$/i.test(name)){
       const stat=await fs.lstat(file);
-      if(stat.isFile()&&stat.size&&stat.size<=160*1024*1024)models.push({file,time:stat.mtimeMs,stamp:stamp(stat),
+      if(stat.isFile()&&stat.size&&stat.size<=160*1024*1024)models.push({file,relative:path.relative(base,file).split(path.sep).join('/'),time:stat.mtimeMs,stamp:stamp(stat),
        current:async()=>!path.relative(file,await fs.realpath(file))&&stamp(await fs.lstat(file))===stamp(stat)});
       continue
      }

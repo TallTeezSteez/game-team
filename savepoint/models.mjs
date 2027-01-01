@@ -6,7 +6,7 @@ import {execFile} from 'node:child_process';
 import {createHash,generateKeyPairSync,createPrivateKey,createPublicKey,sign} from 'node:crypto';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
-import {saveFile} from './library.mjs';
+import {saveFile,entries} from './library.mjs';
 
 const script=fileURLToPath(new URL('./model-preview.py',import.meta.url));
 export function blender(executable){
@@ -45,12 +45,22 @@ export function previews(render,key,now=Date.now){
   if(!candidates.length)return;
   await fs.mkdir(target,{recursive:true,mode:0o700});
   // JPEG encoders can add a new timestamp even when the source is unchanged.
-  const history=new Set(await fs.readdir(target));
-  let model,marker;
+  const files=await fs.readdir(target,{withFileTypes:true}),history=new Set(files.map(f=>f.name));
+  // Give new models a turn before another edit of a recently shown one.
+  const last=new Map();
+  for(const x of entries(target,files).values()){
+   if(x.category!=='screenshot'||!x.name.startsWith('Model preview - '))continue;
+   const key=x.modelId||x.name.toLowerCase();
+   last.set(key,Math.max(last.get(key)||0,x.time))
+  }
+  let model,marker,title,modelId,oldest=Infinity;
   for(const m of candidates){
-   marker='.rendered-'+createHash('sha256').update(m.file+'\n'+m.stamp).digest('hex');
-   if(!history.has(marker)){model=m;break}
-   tried.set(m.file,{stamp:m.stamp,retry:Infinity})
+   const done='.rendered-'+createHash('sha256').update(m.file+'\n'+m.stamp).digest('hex');
+   if(history.has(done)){tried.set(m.file,{stamp:m.stamp,retry:Infinity});continue}
+   const id=createHash('sha256').update(m.relative||m.file).digest('hex').slice(0,16);
+   const name='Model preview - '+path.parse(m.file).name.replace(/^(?:SM|SK)_/i,'').replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2');
+   const shown=last.get(id)??last.get(name.toLowerCase())??0;
+   if(shown<oldest){model=m;marker=done;modelId=id;title=name;oldest=shown}
   }
   if(!model)return;
   const {file,stamp,current}=model;
@@ -61,8 +71,7 @@ export function previews(render,key,now=Date.now){
   if(!await current())return;
   const id=createHash('sha256').update(image).digest('hex');
   const duplicate=[...history].some(name=>name.startsWith(id+'-'));
-  const title=path.parse(file).name.replace(/^(?:SM|SK)_/i,'').replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2');
-  if(!await saveFile(target,'Model preview - '+title+'.jpg',image,'screenshot',time))throw Error('Invalid model preview');
+  if(!await saveFile(target,title+'.jpg',image,'screenshot',time,modelId))throw Error('Invalid model preview');
   if(key){
    const proof=sign(null,Buffer.from(id),key).toString('base64url');
    await fs.writeFile(path.join(target,'.model-'+id+'-'+proof),'',{flag:'wx'}).catch(e=>{if(e.code!=='EEXIST')throw e})

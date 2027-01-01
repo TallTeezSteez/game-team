@@ -6,7 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readAll,works,key,chat,kindOf,nameOf as repoOf,numbering,reach,bare,word,MARK,MADE,WORDS} from './boards.mjs';
 import {locate,readPage,readPicture,frameArt} from './pages.mjs';
-import {library,MAX_FILE} from './library.mjs';
+import {library,MAX_FILE,galleryItems} from './library.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
 const own=path.resolve(process.env.SAVEPOINT_OWN||root),read=name=>fs.readFileSync(path.join(root,name));
@@ -305,8 +305,9 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
   if(!stream&&b?.context)asks.forEach((a,i)=>{a.context=b.context[i];a.waiting=b.waiting});
   const approved=new Set(p.shared||[]),models=files?.models?.(p.id,repoOf(p,owner)),withheld=new Set(p.withheld||[]);
   for(const id of models?.keys()||[])if(!withheld.has(id))approved.add(id);
-  const media=files?[...files.list(p.id).values()].filter(x=>!stream||x.ext!=='pdf'&&approved.has(x.id)&&clear(x.name))
-   .sort((a,b)=>b.time-a.time||a.name.localeCompare(b.name)).map(x=>({src:'/library/'+p.id+'/'+x.id,category:x.category,time:x.time,...(models?.has(x.id)&&{model:true}),
+  // Hiding the latest preview must not bring an older version back on stream.
+  const media=files?galleryItems(files.list(p.id)).filter(x=>!stream||x.ext!=='pdf'&&approved.has(x.id)&&clear(x.name))
+   .map(x=>({src:'/library/'+p.id+'/'+x.id,category:x.category,time:x.time,...(models?.has(x.id)&&{model:true}),
     ...(!stream&&{name:x.name,id:x.id,approved:approved.has(x.id),canShare:x.ext!=='pdf'&&!MARK.test(x.name)&&!words.some(w=>x.name.toLowerCase().includes(w)||word(w).length>2&&word(x.name).includes(word(w)))})})):[];
   const titleArt=media.find(x=>x.category==='title')?.src;
   // The owner's own pictures, then what was found. The last word is the owner's: which one is first, and which ones aren't shown.

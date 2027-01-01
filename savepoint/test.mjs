@@ -712,6 +712,21 @@ try{
   const modelView=()=>view(db,true,{files:{list:files.list,models:()=>new Map([[title.id,true]])}}).projects.find(p=>p.id==='one').media;
   assert(modelView().some(x=>x.model&&!x.name));
   await allow(title,false);assert(!modelView().length,'Undo overrides a model approval');await allow(title);
+  const jpg=n=>Buffer.from([255,216,255,n,255,217]);
+  for(const i of [1,2]){
+   await files.save('one','Model preview - Boat.jpg',jpg(i),'screenshot',i);
+   await files.save('one','Photo.jpg',jpg(i+2),'screenshot',i)
+  }
+  const boats=[...files.list('one').values()].filter(x=>x.name.endsWith('Boat')).sort((a,b)=>a.time-b.time);
+  const [oldBoat,newBoat]=boats;
+  assert.equal((await gallery()).filter(x=>x.name==='Photo').length,2,'keep different photos with the same name');
+  assert.equal((await gallery()).filter(x=>x.name===oldBoat.name).length,1);
+  await allow(oldBoat);
+  const boatStatus=x=>seen('/library/one/'+x.id);
+  assert.equal(await boatStatus(oldBoat),404,'an approved old preview stays archived');
+  assert.equal(await boatStatus(newBoat),404,'no approval transfer');
+  await allow(newBoat);assert.equal(await boatStatus(newBoat),200);
+  await allow(newBoat,false);assert.equal(await boatStatus(oldBoat),404,'no fallback after Undo');
   await post('project',{id:'one',stream:false});assert.equal(await seen(title.src),404);
   await post('project',{id:'one',stream:true});fs.writeFileSync(files.list('one').get(title.id).file,img(192));
   assert.equal(await seen(title.src),404,'cannot swap an approved image');

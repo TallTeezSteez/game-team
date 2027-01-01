@@ -62,7 +62,9 @@ The collector checks every 12 seconds for root PDFs and title art, references in
 
 ### Live model previews
 
-With Blender 5.3 on the build PC, add `--blender "/full/path/to/blender"` after `--watch`. Every five minutes the collector can turn one recent FBX export from `LocalEvidence` or `SourceArt` into a studio view of its shape. It picks the newest unseen file from the past hour, up to 160 MB. It never starts the game. When exports stop, the gallery catches up and waits.
+With Blender 5.3 on the build PC, add `--blender "/full/path/to/blender"` after `--watch`. Every five minutes the collector can turn one FBX export from `LocalEvidence` or `SourceArt` into a studio view of its shape. It looks back one hour, up to 160 MB per file, and gives unseen models a turn before revisiting the least recently shown. It never starts the game. When exports stop, the gallery catches up and waits.
+
+The gallery and stream show one current preview per model. Earlier renders stay in private storage. Save Point uses the model's path within the game to tell same-named exports apart. Older previews only have their `Model preview -` title to go by. Hiding a preview keeps earlier versions off stream too.
 
 To share these previews automatically, use only a game whose unmarked models are safe to show. Give the collector a separate private key file per game, outside the game and share. It creates the key on first use.
 
