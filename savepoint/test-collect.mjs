@@ -82,7 +82,8 @@ try{
  now+=300000;
  const paths=[],rotate=collector(root,exports,async()=>false,previews(async f=>{paths.push(f);return render(f)},key,()=>now));
  await rotate();now+=300000;await rotate();
- assert.deepEqual(paths,[second,mesh],'unseen models go before repeat exports');
+ // The collector resolves the game root, including macOS's /var → /private/var.
+ assert.deepEqual(paths,[await fs.realpath(second),await fs.realpath(mesh)],'unseen models go before repeat exports');
  await sync(publicKey(key));
  assert.equal(visible().filter(x=>x.name===wheel).length,2,'different sources with the same label stay separate');
  assert.equal((await sync(publicKey(await modelKey(path.join(home,'other.pem'))))).size,0);
