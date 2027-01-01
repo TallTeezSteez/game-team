@@ -548,12 +548,33 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
  assert(factory.crew(tasks,false).every(x=>x.state==='hold'));
  assert.equal(factory.crew({},false).length,0);
  assert.equal(factory.crew({bench:{jobs:[{title:'Fix',state:'open',id:'a'}]}},false)[0].name,'Station 01');
+ const jobs=Array.from({length:14},(_,id)=>({id,title:'Build '+id,state:id<8?'open':id===13?'hold':'sent',
+  assignment:{worker:'Private lead'},chat:'https://example.org/private'}));
+ const game={...project('ash'),board:{jobs}};
+ const lineup=[game,{...project('pine'),bench:{jobs},board:null},{...game,kind:'Apps'},
+  {...game,board:{paused:true,jobs}},{...game,board:{jobs:[jobs[13]]}}];
+ const floors=factory.levels(lineup,false);
+ assert.equal(floors.length,4);
+ assert.equal(floors[1].people.length,2);
+ assert.equal(floors[1].people[1].key,'job:7');
+ assert.equal(floors[1].floor,1);assert.equal(floors[1].byJob,true);
+ assert.equal(floors[2].p.id,'pine');
+ const withReview=factory.levels(lineup,false,true);
+ assert.equal(withReview.length,6);assert.equal(withReview[2].people.length,1);
+ assert.equal(factory.levels([],true).length,0);
  for(const kind of ['Apps','Games']){
   const tile=ui.face({kind,titleArt:'/art/mark.png',c:'#ffccee'},true);
   assert.match(tile,kind==='Games'?/class="title-art"/:/class="icon"/);
  }
  const render=before=>vm.runInContext(before+';today()',ui);
  const all=render('S=state');
+ assert.match(all,/id="tower-toggle"[^>]*aria-expanded="false"/);
+ assert.doesNotMatch(all,/class="tower-stage"/);
+ state.projects.push(game);
+ const tower=render("open.tower.expanded=true;S.stream=true");
+ assert.match(tower,/1 game · 2 floors/);assert.match(tower,/station-1-1/);
+ assert.doesNotMatch(tower,/Private lead|example.org|Build 12/);
+ state.projects.pop();render('open={};S.stream=false');
  assert.match(all,/Choose oak/);assert.match(all,/Choose elm/);assert.doesNotMatch(all,/github.com/);
  const selected=render("open.group='elm';open.context='elm';drafts.elm='Yes'");
  assert.doesNotMatch(selected,/Choose oak/);assert.match(selected,/github.com\/team\/elm\/issues\/9#user-content-waiting-for-the-owner/);

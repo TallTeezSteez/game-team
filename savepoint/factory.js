@@ -26,7 +26,7 @@ const Factory=(()=>{
   const source=p.board?'Board':'GitHub';
   const counts=Object.keys(labels).map(k=>`<span><b style="color:${signals[k]}">${jobs.filter(j=>(paused?'hold':j.state)===k).length}</b>${labels[k]}</span>`).join('');
   return `<section class="factory">
-   <nav><button class="btn" id="factory-back" data-factory="back">‹ Back to game</button><button id="factory-motion" class="btn" data-factory="motion"></button></nav>
+   <nav><button class="btn" id="factory-back" data-factory="back">‹ Back to ${open.towerBack?'Home factory':'game'}</button><button id="factory-motion" class="btn" data-factory="motion"></button></nav>
    <div class="mill-top"><div><div class="mill-kicker">${icon} Game Factory</div><h1>${e(p.name)}</h1></div><div class="mill-counts" aria-label="Job counts">${counts}</div></div>
    <div class="mill-layout"><div class="mill-machine-wrap"><div class="mill-machine">
     <div class="mill-stage"><canvas id="factory-floor" width="512" height="294" aria-hidden="true"></canvas><div id="mill-workers"></div></div>
@@ -45,16 +45,115 @@ const Factory=(()=>{
    <h3>${e(j.title)}</h3>${info('Where it stands',assignment?.status)}${info('Next step',assignment?.next)}
    ${links?`<div class="mill-links">${links}</div>`:''}</div>`
  }
- let frame=0,action;
- const stop=()=>{cancelAnimationFrame(frame);action=null};
+ let frame=0,action,observer,startTower;
+ const stop=()=>{cancelAnimationFrame(frame);observer?.disconnect();observer=null;action=startTower=null};
+ // Keep the station numbers and grouping used when entering a game's factory.
+ function roster(p,stream,mode){
+  const threads=crew(p,stream),shared=threads.some(w=>w.jobs.length>1);
+  const byJob=shared&&(mode??threads.length===1);
+  return {threads,shared,byJob,all:byJob?crew(p,stream,true):threads}
+ }
+ function levels(projects,stream,review){
+  const rows=[];
+  for(const p of projects){
+   if(p.kind!=='Games'||p.board?.paused)continue;
+   const {all,byJob}=roster(p,stream);
+   for(let i=0;i<all.length;i+=6){
+    const people=all.slice(i,i+6).filter(w=>w.state==='open'||(review&&w.state==='sent'));
+    if(people.length)rows.push({p,byJob,people,floor:i/6})
+   }
+  }
+  return rows
+ }
+ function home(){
+  if(!S.projects.some(p=>p.kind==='Games'))return '';
+  const state=open.tower??={},expanded=!!state.expanded;
+  const rows=levels(S.projects,S.stream,state.review);
+  const games=new Set(rows.map(row=>row.p.id)).size;
+  const summary=games?count(games,'game')+' · '+count(rows.length,'floor'):'Off shift';
+  const level=({p,people,floor},i)=>{
+   const jobs=people.flatMap(w=>w.jobs),active=jobs.filter(j=>j.state==='open').length;
+   const reviews=state.review&&jobs.filter(j=>j.state==='sent').length;
+   const status=[active&&active+' building',reviews&&reviews+' to check'].filter(Boolean).join(' · ');
+   return `<div class="tower-level">
+    <button class="tower-sign" data-factory="visit" data-row="${i}" id="level-${i}"><small>Floor ${number(floor)} ↗</small><b>${e(p.name)}</b><span>${status}</span></button>
+    <div class="tower-stage"><canvas width="688" height="106" aria-hidden="true"></canvas>${people.map((w,j)=>{
+     const title=e(p.name+' · '+w.name+' · '+w.jobs[0].title);
+     return `<button class="mill-worker" id="station-${i}-${j}" data-factory="visit" data-row="${i}" data-station="${j}" title="${title}" aria-label="Inspect ${title}"></button>`
+    }).join('')}</div></div>`
+  };
+  if(expanded)startTower=()=>animateTower(rows,state);
+  if(expanded)action=d=>{
+   if(d.factory==='visit'){
+    const row=rows[d.row],person=row.people[d.station??0];
+    open.towerBack={y:scrollY,id:d.station==null?'level-'+d.row:`station-${d.row}-${d.station}`};
+    open.mill={game:row.p.id,selected:person.key,byJob:row.byJob,paused:state.paused};
+    open.factory=at=row.p.id;draw(true);$('#factory-back').focus({preventScroll:true})
+   }else if(d.factory==='review'){state.review=!state.review;draw()}
+   else if(d.factory==='motion'){state.paused=!state.paused;draw()}
+  };
+  state.paused??=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return `<section class="tower">
+   <button id="tower-toggle" data-factory="tower" aria-expanded="${expanded}" aria-controls="tower-building">${icon} Game Factory <span>${summary}</span><i aria-hidden="true"></i></button>
+   <div id="tower-building" ${expanded?'':'hidden'}>${expanded?`
+    <div class="tower-tools"><button class="btn" id="tower-review" data-factory="review" aria-pressed="${!!state.review}">Include jobs to check</button>
+    ${rows.length?`<button class="btn" id="tower-motion" data-factory="motion">${state.paused?'Play':'Pause'} animation</button>`:''}</div>
+    ${rows.length?`<canvas id="tower-roof" width="512" height="62" aria-hidden="true"></canvas>${rows.map(level).join('')}`:''}
+    <div class="tower-bottom"><span>${rows.length?'Pick a worker or floor to inspect assignments. Animation follows the board.':'No active game floors. New assignments appear here after sync.'}</span><button class="btn" data-factory="tower">Collapse ↑</button></div>`:''}</div></section>`
+ }
+ // One shared workshop and clock for the whole building. The lift travels
+ // through a continuous shaft, even when only a few floors are visible.
+ function animateTower(rows,state){
+  const roof=$('#tower-roof');
+  if(!roof)return;
+  const source=document.createElement('canvas');source.width=512;source.height=294;
+  const render=workshop(source,'Game Factory',true),visible=new Set();
+  render([],null,0,0);roof.getContext('2d').drawImage(source,0,0);
+  const stages=[...document.querySelectorAll('.tower-stage')];
+  function paint(i){
+   const stage=stages[i],c=stage.firstElementChild.getContext('2d'),t=state.time||0;
+   const places=render(rows[i].people,null,t+i*2.7,0);
+   for(let k=0;k<2;k++)c.drawImage(source,0,63+k*111,322,106,k*322,0,322,106);
+   places.forEach(([x,y],j)=>{
+    const b=stage.children[j+1],half=j<3?0:1;
+    b.style.left=(x+half*322)/688*100+'%';b.style.top=(y-63-half*111)/106*100+'%'
+   });
+   const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
+   rect(644,0,44,106,'#111429');
+   for(const x of [648,681]){
+    rect(x,0,3,106,'#55587c');rect(x+5,0,1,106,'#373954');
+    for(let y=0;y<106;y+=53)rect(x,y+7,3,5,'#91eed7')
+   }
+   const distance=rows.length*106-49;
+   const y=Math.round((.5-.5*Math.cos(t*48/distance))*distance)+6-i*106;
+   rect(664,0,3,Math.max(0,y),'#85708f');
+   rect(650,y,32,36,'#764452');rect(653,y+4,26,28,'#292544');
+   rect(650,y,32,3,'#ffbf70');rect(650,y+33,32,3,'#ffbf70');
+   crate(c,660,y+32,'#ffc686');crate(c,672,y+32,'#7ce7c3');crate(c,666,y+21,'#c9a2ff')
+  }
+  let last=performance.now();
+  function tick(now){
+   if(now-last>=1000/15){
+    state.time=(state.time||0)+Math.min(now-last,150)/1000;last=now;visible.forEach(paint)
+   }
+   frame=requestAnimationFrame(tick)
+  }
+  observer=new IntersectionObserver((entries,sourceObserver)=>{
+   if(sourceObserver!==observer)return;
+   for(const entry of entries){
+    const i=stages.indexOf(entry.target);
+    if(entry.isIntersecting){visible.add(i);paint(i)}else visible.delete(i)
+   }
+   cancelAnimationFrame(frame);
+   if(!state.paused&&visible.size)frame=requestAnimationFrame(tick)
+  },{rootMargin:'200px'});
+  stages.forEach(stage=>observer.observe(stage))
+ }
  function mount(p,focus){
-  const threads=crew(p,S.stream),floor=$('#factory-floor'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const floor=$('#factory-floor'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const state=open.mill??={};
   if(state.game!==p.id){state.game=p.id;state.selected=null;state.byJob=null}
-  const shared=threads.some(w=>w.jobs.length>1);
-  // A single lead can carry the whole board. Give each job a station without inventing extra people.
-  const byJob=shared&&(state.byJob??threads.length===1);
-  const all=byJob?crew(p,S.stream,true):threads;
+  const {threads,shared,byJob,all}=roster(p,S.stream,state.byJob);
   let selected=all.find(x=>x.key===state.selected)||all[0],start=0,elapsed=state.time||0,previous=0;
   const floors=Math.ceil(all.length/6),motion=$('#factory-motion');
   let team,targets,greetUntil=0;
@@ -166,7 +265,7 @@ const Factory=(()=>{
   c.fillStyle='#190d3555';c.fillRect(x-6,y-7,12,6);
   c.fillStyle='#fff9';c.fillRect(x-2,y-10,3,5);c.fillRect(x+2,y-4,3,2)
  }
- function workshop(canvas,title){
+ function workshop(canvas,title,compact=false){
   // Bake walls, the distant city, lights and furniture once. Only moving parts redraw.
   const backing=document.createElement('canvas');backing.width=512;backing.height=294;
   let c=backing.getContext('2d');
@@ -315,7 +414,7 @@ const Factory=(()=>{
     for(let x=15;x<315;x+=36)r(x+(running?Math.floor(t*23)%36:0),y+7,6,2,'#b2b1d6');
     for(let x=320;x<331;x+=5)r(x,y-1,3,4,running?mint:edge)
    }
-   island(t,running);
+   if(!compact)island(t,running);
    workers.forEach((w,index)=>{
     const x=40+index%3*94,y=index<3?145:256;
     const work=w.state==='open',review=w.state==='sent',light=signals[w.state];
@@ -353,5 +452,5 @@ const Factory=(()=>{
    return places
   }
  }
- return {icon,page,crew,mount,stop,click:d=>action?.(d)}
+ return {icon,page,crew,mount,stop,home,levels,mountHome:()=>startTower?.(),click:d=>action?.(d)}
 })();

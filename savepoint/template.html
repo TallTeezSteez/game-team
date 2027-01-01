@@ -191,6 +191,31 @@ summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;font-wei
 .factory .mill-note{font-size:13px;color:var(--dim);margin-top:14px}.mill-card:focus{outline:none}
 @container(max-width:900px){.mill-layout{grid-template-columns:1fr}.mill-card{max-height:none}.mill-roster{grid-template-columns:repeat(2,minmax(0,1fr))}.mill-machine-wrap{display:contents}.mill-card{grid-row:2}.mill-roster{margin-top:0}.mill-tools{padding:10px}}
 @container(max-width:480px){.mill-counts{gap:11px;font-size:13px}.mill-counts b{font-size:16px}.mill-roster button{padding:8px;gap:6px}.mill-card{padding:15px}.mill-top{margin:12px 0}.mill-worker{min-width:26px}}
+.tower{container-type:inline-size;margin-top:22px;border:1px solid #444359;border-radius:15px;overflow:hidden;background:#191b29}
+#tower-toggle,.tower-tools,.tower-bottom{display:flex;align-items:center;gap:12px;padding:16px 20px;width:100%}
+#tower-toggle{font-size:18px;font-weight:730;background:linear-gradient(100deg,#2a2746,#1b1d2c)}
+#tower-toggle svg,#tower-toggle:hover,.tower-sign:hover b{color:#91efd7}
+#tower-toggle span{margin-left:auto;font-weight:500;font-size:14px;color:#c5c3da}
+#tower-toggle i{width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-left:6px}
+#tower-toggle[aria-expanded=true] i{transform:translateY(3px) rotate(225deg)}
+.tower-tools,.tower-bottom{justify-content:space-between;flex-wrap:wrap;font-size:14px;color:var(--dim);padding:12px 18px}
+.tower .btn{font-size:14px;padding:7px 12px}
+#tower-review:before{content:'+';padding-right:7px}#tower-review[aria-pressed=true]{color:#ffd08c;border-color:#c79d63}#tower-review[aria-pressed=true]:before{content:'✓'}
+.tower canvas{display:block;width:100%;image-rendering:pixelated}
+.tower-level{display:grid;grid-template-columns:clamp(145px,18%,220px) minmax(0,1fr);background:#18182d}
+.tower-sign{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:5px;padding:12px 16px;overflow-wrap:anywhere;background:linear-gradient(120deg,#2b2b48,#1d1d35);border-bottom:4px solid #12142a}
+.tower-sign small{font:bold 12px monospace;text-transform:uppercase;letter-spacing:1px;color:#91efd7}
+.tower-sign b{font-size:clamp(16px,1.9cqw,22px);line-height:1.12;max-width:100%}
+.tower-sign span{font-size:13px;color:#c5c3da}
+.tower-stage{position:relative;align-self:center}
+.tower-stage .mill-worker{width:7%;height:49%}
+.tower button:focus-visible{outline:2px solid #91efd7;outline-offset:-3px}
+@container(max-width:740px){
+ .tower-level{grid-template-columns:1fr}.tower-sign{flex-direction:row;align-items:center;justify-content:start;flex-wrap:wrap;gap:5px 10px;padding:10px 12px;border:0}
+ .tower-sign span{margin-left:auto}.tower-sign small{font-size:11px}.tower-tools,.tower-bottom,#tower-toggle{padding:12px;gap:8px}
+ .tower .btn{font-size:13px;padding:6px 8px}#tower-toggle{font-size:16px}#tower-toggle span{font-size:12px}
+}
+@container(max-width:360px){#tower-toggle svg{display:none}.tower-stage .mill-worker{min-width:25px;min-height:29px}}
 </style></head><body>
 <header><div class="brand"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><path fill="#bda3ff" d="M9 3h18v3h4v4h3v18h-4v4h-6v-4h-3v-3h-6v3h-3v4H6v-4H2V10h3V6h4z"/><path fill="#171225" d="M9 12h4v-4h3v4h4v4h-4v4h-3v-4H9zm14 3h4v4h-4zm4-6h4v4h-4z" transform="translate(-2 1)"/></svg>Save Point</div>
 <button class="btn" id="air" aria-pressed="false">Go on stream</button><button class="btn main" id="get" hidden>Get the app</button><a class="btn" href="/cheat-sheet" target="_blank" rel="noopener">Cheat sheet</a><button class="btn" id="setup" data-go="setup">Settings</button></header>
