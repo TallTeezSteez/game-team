@@ -14,6 +14,7 @@ function when(t){if(!t)return 'No date yet';const d=ymd(t);return d===ymd(Date.n
 const low=t=>when(t).replace(/^[TY]/,c=>c.toLowerCase());
 const short=x=>/^\d{4}-\d\d-\d\d$/.test(x)?date(x+'T18:00:00Z',{month:'short',day:'numeric'}):x;
 const by=id=>S.projects.find(p=>p.id===id),count=(n,one,many=one+'s')=>`${n} ${n===1?one:many}`;
+const agents=p=>online&&Number.isInteger(p.agents)?count(p.agents,'active subagent'):'';
 const path=p=>p.milestones.length?p.milestones:(p.board?.steps||[]);
 const asks=only=>S.projects.filter(p=>!only||p.id===only).flatMap(p=>(p.board?.asks||[]).map(a=>({...a,p})));
 const mine=a=>(drafts[a.id]??S.answers[a.id]??'').trim(),left=()=>asks().filter(a=>!mine(a)).length;
@@ -133,14 +134,14 @@ function today(){
 function foot(){return `<footer>${S.preview?`This is a preview with real data from ${e(low(S.checked))}. It doesn’t update itself until it runs on your server.`:S.checked?`Read from GitHub ${e(low(S.checked))}. It checks again every two minutes.`:'Nothing read from GitHub yet.'}</footer>`}
 const pairs=(l,f=x=>x)=>`<ul class="list">${l.map(([a,b])=>`<li><b>${e(a)}</b><span class="dim">${e(f(b))}</span></li>`).join('')}</ul>`;
 // Without a board, GitHub itself fills the bench: drafts, finished pull requests, open issues, and everything merged.
-const PLAIN=[['open','Being built','Started, not finished yet.'],['sent','To check','Finished, and waiting for a look and a yes.'],['hold','On the list','Ideas and jobs for later, from its open issues on GitHub.'],['done','Done','Everything finished so far.']];
-const STATES=[['open','Being built','Somebody on the team is working on these now.'],['sent','To check','Built, but not fully tested yet.'],['hold','Parked','They wait until you say go on.'],['done','Done','Finished and checked off.']];
+const PLAIN=[['open','Active jobs','Started, not finished yet.'],['sent','To check','Finished, and waiting for a look and a yes.'],['hold','On the list','Ideas and jobs for later, from its open issues on GitHub.'],['done','Done','Everything finished so far.']];
+const STATES=[['open','Active jobs','Somebody on the team is working on these now.'],['sent','To check','Built, but not fully tested yet.'],['hold','Parked','They wait until you say go on.'],['done','Done','Finished and checked off.']];
 function bench(p,b){
  const own=!!p.board,NAMES=own?STATES:PLAIN,hold=own&&b.paused,of=k=>k==='done'?p.history.map(([title,date,issue,refs])=>({title,date,issue,refs})):b.jobs.filter(j=>(hold?'hold':j.state)===k),n=Object.fromEntries(NAMES.map(([k])=>[k,of(k).length]));
  const on=n[open['tab'+p.id]]!==undefined?open['tab'+p.id]:(own?['open','sent','hold','done']:['open','sent','done','hold']).find(k=>n[k])||'open',list=of(on),all=open['jobs'+p.id+on];
  const tip=S.stream&&on==='hold'?'These wait for later.':own&&on==='sent'&&n.sent>5&&!S.stream?`Built, but not fully tested yet. Say “check it” to the Lead for the full check. The team’s own limit is 5.`:NAMES.find(x=>x[0]===on)[2];
  let last='';
- return `<div><div class="head"><h2>On the workbench</h2>${b.jobs.length&&on!=='done'?picker():''}</div><div class="tabs" role="tablist" aria-label="Jobs">${NAMES.map(([k,t])=>`<button role="tab" class="${k}" data-tab="${k}" data-of="${p.id}" aria-selected="${k===on}"><b>${n[k]}</b>${t}</button>`).join('')}</div>
+ return `<div><div class="head"><h2>On the workbench</h2>${agents(p)?`<b class="state">${agents(p)}</b>`:''}${b.jobs.length&&on!=='done'?picker():''}</div><div class="tabs" role="tablist" aria-label="Jobs">${NAMES.map(([k,t])=>`<button role="tab" class="${k}" data-tab="${k}" data-of="${p.id}" aria-selected="${k===on}"><b>${n[k]}</b>${t}</button>`).join('')}</div>
  <p class="dim">${list.length?e(tip):on==='done'?'Nothing is checked off yet.':'Nothing here right now.'}</p><ul class="list jobs">${list.slice(0,all?400:7).map(j=>{const day=on==='done'&&j.date!==last?short(last=j.date):'';
   return `<li class="${j.hidden||j.secret?'isoff':''}"><div>${day?`<time>${e(day)}</time>`:''}<b>${e(j.title)}</b>${S.stream||on==='done'?'':eye(j)}</div>${S.stream?'':on==='done'?(j.issue?`<div class="tiny"><span></span>${out(`${GH}${encodeURI(p.repo)}/${j.refs?'pull':'issues'}/${j.issue}`,'GitHub','out')}</div>`:''):`<div class="tiny">${j.pull?out(`${T3}${encodeURI(p.repo)}/${j.pull}`,'T3 Code','out')+out(`${GH}${encodeURI(p.repo)}/pull/${j.pull}`,'GitHub','out'):doors(p,j.chat,j.issue,'out')}</div>`}</li>`}).join('')}</ul>${list.length>7?`<button class="quiet" data-more="${p.id+on}">${all?'Show fewer':`Show all ${list.length}`}</button>`:''}</div>`}
 // What a page still misses, and the words that let that project's own AI fill it in.
@@ -177,7 +178,7 @@ function playUpdates(advance=false){
  const img=dialog.querySelector('img');
  if(img.getAttribute('src')!==image.src)img.src=image.src;
  dialog.querySelector('b').textContent=p.name+' · '+(image.model?'Model preview':groups[image.category]||'Gallery')+' · '+when(image.time);
- dialog.querySelector('span').textContent=label;
+ dialog.querySelector('span').textContent=[agents(p),label].filter(Boolean).join(' · ');
  dialog.querySelector('h2').textContent=line
 }
 setInterval(()=>{if($('#updates').open)playUpdates(true)},12000);
@@ -246,7 +247,7 @@ function project(p){
  const b=p.board||p.bench,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p),focus=p.board?.focus;
  const bad=!S.stream&&(p.problems.repo||p.problems.board||p.problems.changes||p.problems.milestones);
  const factory=p.kind==='Games'?`<button class="btn factory-enter" data-factory="enter">${Factory.icon} Game Factory <span aria-hidden="true">›</span></button>`:'';
- let h=pics(!p.pics.length&&cover?{...p,pics:[cover.src]}:p,p.kind!=='Games')+`<p class="state ${off?'off':''}">${e(state)}</p><h1>${e(p.name)}</h1><p>${e(p.line||focus)}</p>${p.board?.session?`<p>${e(p.board.session)}</p>`:''}${factory}</div></div>`;
+ let h=pics(!p.pics.length&&cover?{...p,pics:[cover.src]}:p,p.kind!=='Games')+`<p class="state ${off?'off':''}">${e([state,agents(p)].filter(Boolean).join(' · '))}</p><h1>${e(p.name)}</h1><p>${e(p.line||focus)}</p>${p.board?.session?`<p>${e(p.board.session)}</p>`:''}${factory}</div></div>`;
  if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
  if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.home?[['Open it',p.home]]:[]),...(p.releases.length&&p.repo?[['Download',`${GH}${encodeURI(p.repo)}/releases/latest`]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
   h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>noteLink(x,i,p)).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button></div>${open.edit===p.id?edit(p):''}</div>`}
@@ -350,7 +351,10 @@ async function poll(force){
   if(n!==turn||mode!==air)return;
   const was=online;online=true;
   if(force||t!==seen||!was){const x=JSON.parse(t);if(!typing()&&!Object.keys(typed).length&&S?.build&&x.build!==S.build)return location.reload();if(force||!typing()){seen=t;S=x;draw()}else notice()}
- }catch{if(n!==turn)return;if(mode!==(S?.stream??mode)){S=null;seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}else if(S){online=false;force?draw():notice()}else $('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}
+ }catch{if(n!==turn)return;if(mode!==(S?.stream??mode)){S=null;seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}else if(S){
+  const liveCount=S.projects.some(p=>agents(p));online=false;
+  force||liveCount?draw():notice()
+ }else $('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}
 }
 // Sends a form. What was typed stays until it's saved, and what was typed meanwhile stays after that too.
 async function sends(f,to,body){
@@ -463,4 +467,4 @@ document.addEventListener('paste',ev=>{const l=[...ev.clipboardData?.files||[]];
 addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();ask=ev;$('#get').hidden=false});addEventListener('appinstalled',()=>{ask=null;$('#get').hidden=true});
 document.addEventListener('input',ev=>{keep(ev.target);const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const x=$('#send');if(x)x.outerHTML=sendBar(x.dataset.only);const total=$('#total-questions');if(total)total.textContent=left();slots()});
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>{const l=document.querySelectorAll('.hero>img');if(l.length>1){shot++;l.forEach((x,i)=>x.classList.toggle('on',i===shot%l.length))}},9000);
-setInterval(()=>poll(),20000);poll(true);
+setInterval(()=>poll(),10000);poll(true);

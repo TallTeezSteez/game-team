@@ -58,6 +58,13 @@ async function read(x){
  const data=await io.readFile(x.file);
  if(valid(data,x.ext)&&digest(data)===x.id)return {data,type:types[x.ext]}
 }
+async function readAgents(source,key){
+ const file=path.join(source,'.agents'),stat=await io.lstat(file);
+ if(!stat.isFile()||stat.size>128)return;
+ const match=/^(agents:(\d{13}):(\d{1,6})):([\w-]{86})$/.exec(await io.readFile(file,'utf8'));
+ if(match&&verify(null,Buffer.from(match[1]),key,Buffer.from(match[4],'base64url')))
+  return {time:+match[2],count:+match[3]}
+}
 export function library(dir){
  const folder=id=>path.join(dir,'library',id);
  const models=new Map();
@@ -93,7 +100,8 @@ export function library(dir){
        const [,id,proof]=m;
        if(prior?.get(id)===proof||verify(null,Buffer.from(id),key,Buffer.from(proof,'base64url')))verified.set(id,proof)
       }
-      models.set(p.id,{key:setting.modelKey,repo,verified})
+      const agents=names.some(f=>f.name==='.agents')?await readAgents(source,key).catch(()=>undefined):undefined;
+      models.set(p.id,{key:setting.modelKey,repo,verified,agents})
      }
     }catch(e){console.warn('Gallery will retry a shared folder:',e.code)}
    }
@@ -101,6 +109,10 @@ export function library(dir){
   finally{running=false}
  }
  return {sync,list,models:(id,repo)=>models.get(id)?.repo===repo?models.get(id)?.verified:undefined,
+  agents(id,repo){
+   const reading=models.get(id),a=reading?.agents;
+   if(a&&reading.repo===repo&&Math.abs(Date.now()-a.time)<45000)return a.count
+  },
   save:(id,...args)=>saveFile(folder(id),...args),
   async get(id,hash){const item=list(id).get(hash);if(item)try{return await read(item)}catch{return}}
  }

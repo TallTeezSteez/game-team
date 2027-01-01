@@ -37,13 +37,13 @@ const Factory=(()=>{
   return list[index+1]||list[0]
  }
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
- function studio(jobs,state){
-  const tabs=Object.entries({all:'All',...labels}).map(([kind,label])=>{
+ function studio(jobs,state,game){
+  const tabs=Object.entries({all:'All',...labels,open:'Active jobs'}).map(([kind,label])=>{
    const n=kind==='all'?jobs.length:jobs.filter(w=>w.state===kind).length;
    return `<button id="status-${kind}" data-factory="filter" data-kind="${kind}" aria-pressed="${kind===state.filter}" style="--signal:${signals[kind]||'#fff'}">${label} <b>${n}</b></button>`
   }).join('');
   return `<div class="studio">
-   <div class="studio-bar"><div class="studio-tabs" role="group" aria-label="Filter jobs">${tabs}</div>
+   <div class="studio-bar">${game&&agents(game)?`<b class="state">${agents(game)}</b>`:''}<div class="studio-tabs" role="group" aria-label="Filter jobs">${tabs}</div>
     <button id="studio-motion" class="btn" data-factory="motion">${state.paused?'Play':'Pause'} animation</button></div>
    <div class="studio-grid">
     <div class="studio-view"><div class="studio-room"><canvas id="studio-scene" width="480" height="286" aria-hidden="true"></canvas><div id="studio-desks"></div></div>
@@ -63,15 +63,17 @@ const Factory=(()=>{
   if(!games.length)return '';
   const jobs=assignments(games),state=stateFor('home'),expanded=!!state.expanded;
   const active=jobs.filter(w=>w.state==='open').length,review=jobs.filter(w=>w.state==='sent').length;
+  const reports=games.filter(p=>agents(p)),total=reports.reduce((n,p)=>n+p.agents,0);
+  const crew=reports.length?`<b class="state">${count(total,'active subagent')}</b> · `:'';
   return `<section class="studio-home">
-   <button id="studio-toggle" data-factory="toggle" aria-expanded="${expanded}" aria-controls="studio-body">${icon} Game Factory <span>${active} building · ${review} to check</span><i aria-hidden="true"></i></button>
+   <button id="studio-toggle" data-factory="toggle" aria-expanded="${expanded}" aria-controls="studio-body">${icon} Game Factory <span>${crew}${count(active,'active job')} · ${review} to check</span><i aria-hidden="true"></i></button>
    <div id="studio-body" ${expanded?'':'hidden'}>${expanded?studio(jobs,state):''}</div></section>`
  }
  function page(p){
   return `<section class="studio-game"><div class="studio-title">
    <button class="btn" id="factory-back" data-factory="back">‹ Back to game</button><h1>${e(p.name)}</h1><span>${icon} Game Factory</span></div>
    ${p.problems?.board||p.problems?.repo?'<p class="dim">Showing the last available update.</p>':''}
-   ${studio(assignments([p]),stateFor('game:'+p.id))}</section>`
+   ${studio(assignments([p]),stateFor('game:'+p.id),p)}</section>`
  }
  function detail(w){
   const {p,job:j,state}=w;

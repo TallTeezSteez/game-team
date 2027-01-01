@@ -550,7 +550,8 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
  const play=()=>vm.runInContext("playUpdates(true)",ui);
  vm.runInContext("S={stream:true,projects:[feed],zone:'UTC'};at=feed.id",ui);
  play();assert.equal(dialog.img.src,'one');assert.equal(dialog.h2.textContent,'Carve');
- play();assert.equal(dialog.img.src,'two');
+ ui.feed.agents=7;play();assert.equal(dialog.img.src,'two');assert.match(dialog.span.textContent,/7 active subagents/);
+ delete ui.feed.agents;play();assert.doesNotMatch(dialog.span.textContent,/subagent/);
  ui.feed.media.unshift({src:'new',time:3});play();assert.equal(dialog.img.src,'new');
  ui.feed.media=[];play();assert(!dialog.open);
  delete ui.document.querySelector;
@@ -593,11 +594,17 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
  assert.match(factory.detail(queue[0]),/Private lead/);
  const room=render("open.studios.home.expanded=true;S.stream=true");
  assert.equal(room.match(/<canvas id="studio-scene"/g).length,1);
- assert.match(room,/8 building · 5 to check/);
+ assert.match(room,/8 active jobs · 5 to check/);
+ assert.doesNotMatch(room,/subagent/);
+ game.agents=7;game.board.jobs=jobs.slice(7);
+ assert.match(render(''),/7 active subagents.*1 active job · 5 to check/);
+ assert.match(factory.page(game),/7 active subagents/);
+ assert.match(ui.bench(game,game.board),/7 active subagents/);
+ game.agents=0;assert.match(render(''),/0 active subagents/);
  assert.doesNotMatch(room+factory.detail(queue[0]),/Private lead|example.org|Floor /);
  assert.match(factory.page(game),/id="studio-list"/);
  game.board.jobs=jobs.slice(8);
- assert.match(render(''),/0 building · 5 to check/);
+ assert.match(render(''),/0 active jobs · 5 to check/);
  assert.equal(factory.assignments([game])[0].state,'sent');
  state.projects.pop();render('open={};S.stream=false');
  assert.match(all,/Choose oak/);assert.match(all,/Choose elm/);assert.doesNotMatch(all,/github.com/);
@@ -717,6 +724,11 @@ try{
   await allow(title);assert.equal((await state()).projects.find(p=>p.id==='one').titleArt,title.src);
   await allow(pic,false);assert.equal(await seen(pic.src),404);
   const modelView=()=>view(db,true,{files:{list:files.list,models:()=>new Map([[title.id,true]])}}).projects.find(p=>p.id==='one').media;
+  for(const stream of [true,false]){
+   const shown=view(db,stream,{files:{list:files.list,agents:(_id,repo)=>repo==='somebody/one'?7:undefined}}).projects;
+   assert.equal(shown.find(p=>p.id==='one').agents,7);
+   assert(!shown.some(p=>p.id!=='one'&&'agents' in p))
+  }
   assert(modelView().some(x=>x.model&&!x.name));
   await allow(title,false);assert(!modelView().length,'Undo overrides a model approval');await allow(title);
   const jpg=n=>Buffer.from([255,216,255,n,255,217]);
