@@ -586,6 +586,13 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
   const tile=ui.face({kind,titleArt:'/art/mark.png',c:'#ffccee'},true);
   assert.match(tile,kind==='Games'?/class="title-art"/:/class="icon"/);
  }
+ assert.equal(ui.tagline({name:'Ash',line:'Ash | The long road'}),'The long road');
+ assert.equal(ui.tagline({name:'Ash',line:'Ash turns a PC into a console'}),'Ash turns a PC into a console');
+ // The picture wall has no hole in it: a big one with four beside it, then pairs.
+ for(let n=5;n<13;n++){
+  const shown=ui.wall({name:'Ash',pics:Array.from({length:n},(_,i)=>'/p'+i)}).match(/data-big/g).length;
+  assert(shown>=n-1&&(shown-5)%2===0,n+' pictures')
+ }
  const render=before=>vm.runInContext(before+';today()',ui);
  const all=render('S=state');
  assert.match(all,/id="studio-toggle"[^>]*aria-expanded="false"/);
@@ -636,7 +643,7 @@ try{
  const base='http://127.0.0.1:'+server.address().port,h={'Tailscale-User-Login':owner,Origin:url,'Content-Type':'application/json'};
  const get=(p='/api/state',headers=h)=>fetch(base+p,{headers}),post=async(to,x,more={})=>(await fetch(base+'/api/'+to,{method:'POST',headers:{...h,'X-Savepoint':to,...more},body:JSON.stringify(x)})).status,state=async(s='')=>(await get('/api/state'+s)).json();
  assert.equal((await get('/',{})).status,403);assert.equal((await get('/api/state',{'Tailscale-User-Login':'visitor@example.com'})).status,403);
- for(const p of ['/','/app.js','/factory.js','/present.js','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
+ for(const p of ['/','/app.js','/factory.js','/present.js','/fonts/figtree.woff2','/fonts/pixelify-sans.woff2','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
  // A browser counts Windows line ends as normal ones, so the permission for the script has to as well.
  for(const p of ['/cheat-sheet']){const r=await get(p),code=(await r.text()).replace(/\r\n?/g,'\n').match(/<script>([\s\S]*?)<\/script>/)[1];assert(r.headers.get('content-security-policy').includes(createHash('sha256').update(code).digest('base64')),p)}
  for(const p of ['/team-settings','/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
