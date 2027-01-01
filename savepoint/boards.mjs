@@ -92,6 +92,13 @@ export function parseBoard(raw,issues=[]){
  const chats=[...(raw.match(/^Chats: (.+)$/m)?.[1]||'').matchAll(/\[([^\]]+)\]\((https:[^)\s]+)\)/g)].map(m=>[m[1],chat(m[2])]).filter(x=>x[1]),chatOf=name=>chats.find(x=>word(x[0])===word(name))?.[1];
  const lead=chat(raw.match(/^Lead chat:\s*<?(https:\/\/\S+?)>?\s*$/im)?.[1])||chats.findLast(x=>/\blead\b/i.test(x[0]))?.[1];
  const tested=rows(s['waiting for test']||''),table=[...rows(s['doing now']),...tested].filter(r=>!none(plain(r[0]))),where=n=>chatOf(table.find(r=>n&&numbers(r[0]+' '+(r[1]||'')).includes(n))?.[4]);
+ // A current job can mention the last build sent. Only older boards without
+ // a test queue need delivery wording to distinguish the two states.
+ function jobState(row){
+  if(/\b(paused|parked|on hold)\b/i.test(row[1]))return 'hold';
+  if(Object.hasOwn(s,'waiting for test'))return tested.includes(row)?'sent':'open';
+  return /\b(sent|delivered)\b/i.test(row[1])?'sent':'open'
+ }
  const link=(issue,url)=>({...(issue&&{issue}),...(url&&{chat:url})});
  // Match by line, before the display text loses links, numbers and extra paragraphs.
  const context=[],asks=[];
@@ -115,7 +122,7 @@ export function parseBoard(raw,issues=[]){
   asks,context,waiting:lines[waiting]?.slice(3),
   jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),
    assignment:{worker:plain(r[4]||'').slice(0,90),status:plain(r[1]||''),next:plain(r[2]||'')},
-   state:/\b(paused|parked|on hold)\b/i.test(r[1])?'hold':tested.includes(r)||/\b(sent|delivered)\b/i.test(r[1]||'')?'sent':'open',secret:marked(r),...of(r.join(' '),number(r[0])||number(r[1]))})),
+   state:jobState(r),secret:marked(r),...of(r.join(' '),number(r[0])||number(r[1]))})),
   next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
   done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[withMark(jobName(r[1]),marked(r)),plain(r[0]),...(n=>n.length>1?[n[0],n]:n)(numbers([...r.slice(1),r[0]].join(' ')))])}
 }

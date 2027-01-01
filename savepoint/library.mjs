@@ -14,17 +14,30 @@ function valid(b,ext){
  if(ext==='webp')return head.toString().startsWith('RIFF')&&head.toString('ascii',8)==='WEBP';
  return (ext==='jpg'||ext==='jpeg')&&head.toString('hex').startsWith('ffd8ff')
 }
-const pattern=/^([a-f0-9]{64})-(reference|screenshot|document|title)-(\d{1,15})-(.{1,80})\.(png|jpe?g|webp|pdf)$/;
-function entries(dir,files){
+const pattern=/^([a-f0-9]{64})-(reference|screenshot|document|title)-(\d{1,15})-(?:([a-f0-9]{16})~(?=Model preview - ))?(.{1,80})\.(png|jpe?g|webp|pdf)$/;
+export function entries(dir,files){
  const items=new Map();
  for(const f of files){
   const match=f.isFile()&&pattern.exec(f.name);if(!match)continue;
-  const [,id,category,time,name,ext]=match;if((category==='document')!==(ext==='pdf'))continue;
-  items.set(id,{id,category,time:+time,name,ext,file:path.join(dir,f.name)})
+  const [,id,category,time,modelId,name,ext]=match;if((category==='document')!==(ext==='pdf'))continue;
+  items.set(id,{id,category,time:+time,modelId,name,ext,file:path.join(dir,f.name)})
  }
  return items
 }
-export async function saveFile(dir,name,bytes,category,time=Date.now()){
+// Keep the archive intact. Older collectors only recorded a display name, so
+// retire their previews as soon as a newer render for that name is available.
+export function galleryItems(files){
+ const seen=new Set(),names=new Set();
+ return [...files.values()].sort((a,b)=>b.time-a.time||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)).filter(x=>{
+  if(x.category!=='screenshot'||x.ext!=='jpg'||!x.name.startsWith('Model preview - '))return true;
+  const name=x.name.toLowerCase();
+  if(x.modelId?seen.has(x.modelId):names.has(name))return false;
+  names.add(name);
+  if(x.modelId)seen.add(x.modelId);
+  return true
+ })
+}
+export async function saveFile(dir,name,bytes,category,time=Date.now(),modelId){
  const ext=path.extname(name).slice(1).toLowerCase();
  if(!valid(bytes,ext)||!['reference','screenshot','title','document'].includes(category)||!Number.isFinite(time))return false;
  if(ext==='pdf')category='document';else if(category==='document')return false;
@@ -32,7 +45,8 @@ export async function saveFile(dir,name,bytes,category,time=Date.now()){
  const id=digest(bytes);
  await io.mkdir(dir,{recursive:true,mode:0o700});
  if(entries(dir,await io.readdir(dir,{withFileTypes:true})).has(id))return true;
- const file=path.join(dir,[id,category,Math.max(0,Math.floor(time)),title].join('-')+'.'+ext);
+ const tag=modelId&&/^[a-f0-9]{16}$/.test(modelId)?modelId+'~':'';
+ const file=path.join(dir,[id,category,Math.max(0,Math.floor(time)),tag+title].join('-')+'.'+ext);
  const tmp=path.join(dir,randomUUID()+'.part');
  await io.writeFile(tmp,bytes,{flag:'wx',mode:0o600});
  try{await io.rename(tmp,file)}finally{await io.unlink(tmp).catch(()=>{})}
@@ -67,7 +81,7 @@ export function library(dir){
     try{
      const local=list(p.id),names=await io.readdir(source,{withFileTypes:true}),files=entries(source,names);
      for(const x of files.values())if(!local.has(x.id)){
-      const got=await read(x);if(got)await saveFile(folder(p.id),x.name+'.'+x.ext,got.data,x.category,x.time)
+      const got=await read(x);if(got)await saveFile(folder(p.id),x.name+'.'+x.ext,got.data,x.category,x.time,x.modelId)
      }
      if(setting.modelKey){
       const key=createPublicKey({key:Buffer.from(setting.modelKey,'base64'),type:'spki',format:'der'});

@@ -51,6 +51,13 @@ assert.equal(b.focus,'Try a second computer');assert.deepEqual(b.steps.map(x=>x.
 assert(b.asks[0].all.startsWith('Keep the barn'));assert.deepEqual({...b.asks[0],all:undefined},{all:undefined,title:'Keep the barn?',detail:'It came first.',options:['Keep it','Change it','You pick'],secret:false,issue:4,chat:'https://app.t3.codes/threads/env-1/abc-2'});
 assert.equal(b.asks.length,3);assert.equal(b.lead,'https://app.t3.codes/threads/env-1/abc-2');for(const x of ['https://evil.com/threads/a/b','https://app.t3.codes/new?prompt=x','javascript:1'])assert.equal(chat(x),undefined);assert.equal(b.asks[1].secret,true);assert(!b.asks[1].title.includes('spoiler'));assert.deepEqual(b.asks[2].options,['You pick']);
 assert.deepEqual(b.jobs.map(x=>[x.title,x.state]),[['Goat pen','sent'],['Sound','hold'],['Map','open']]);
+{
+ const active=board.replace('## Next','## Waiting for test\n\n## Next');
+ for(const note of ['22fbaaf0 sent','Last build delivered, adding a gate']){
+  const jobs=parseBoard(active.replace('Sent 22fbaaf0.',note)).jobs;
+  assert.deepEqual(jobs.map(x=>x.state),['open','hold','open'],'Doing now still counts after a delivery')
+ }
+}
 {const w=parseBoard(board.replace('## Next','## Waiting for test\n| Job | Where it stands | Next step | Branch | Thread |\n|---|---|---|---|---|\n| Fog (#6) | In play at 22fbaaf0 | Night | b | c |\n## Next'));assert.deepEqual(w.jobs.map(x=>[x.title,x.state,x.issue]).at(-1),['Fog','sent',6]);assert.equal(w.jobs.length,4)}
 assert(!/secret\/branch|22fbaaf0|Unreal/.test(JSON.stringify(b)));assert.throws(()=>parseBoard('nope'));
 assert.deepEqual(b.jobs[0].assignment,{worker:'Game: Lead (9)',status:'Sent.',next:'Test'});
@@ -712,6 +719,21 @@ try{
   const modelView=()=>view(db,true,{files:{list:files.list,models:()=>new Map([[title.id,true]])}}).projects.find(p=>p.id==='one').media;
   assert(modelView().some(x=>x.model&&!x.name));
   await allow(title,false);assert(!modelView().length,'Undo overrides a model approval');await allow(title);
+  const jpg=n=>Buffer.from([255,216,255,n,255,217]);
+  for(const i of [1,2]){
+   await files.save('one','Model preview - Boat.jpg',jpg(i),'screenshot',i);
+   await files.save('one','Photo.jpg',jpg(i+2),'screenshot',i)
+  }
+  const boats=[...files.list('one').values()].filter(x=>x.name.endsWith('Boat')).sort((a,b)=>a.time-b.time);
+  const [oldBoat,newBoat]=boats;
+  assert.equal((await gallery()).filter(x=>x.name==='Photo').length,2,'keep different photos with the same name');
+  assert.equal((await gallery()).filter(x=>x.name===oldBoat.name).length,1);
+  await allow(oldBoat);
+  const boatStatus=x=>seen('/library/one/'+x.id);
+  assert.equal(await boatStatus(oldBoat),404,'an approved old preview stays archived');
+  assert.equal(await boatStatus(newBoat),404,'no approval transfer');
+  await allow(newBoat);assert.equal(await boatStatus(newBoat),200);
+  await allow(newBoat,false);assert.equal(await boatStatus(oldBoat),404,'no fallback after Undo');
   await post('project',{id:'one',stream:false});assert.equal(await seen(title.src),404);
   await post('project',{id:'one',stream:true});fs.writeFileSync(files.list('one').get(title.id).file,img(192));
   assert.equal(await seen(title.src),404,'cannot swap an approved image');
