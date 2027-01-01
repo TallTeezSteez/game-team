@@ -236,7 +236,10 @@ sealed partial class Launcher
             if (shelves.Any(each => each.Entry.id == one.Entry.id)) continue;
             bool wish;
             if (!Mine.tests.TryGetValue(one.Entry.id, out wish)) wish = one.Other != null && (owner != null || !one.Entry.Granted);
-            shelves.Add(one.Other != null && one.Other.Tests == wish && one.Tests != wish ? one.Other : one);
+            Shelf selected = one.Other != null && one.Other.Tests == wish && one.Tests != wish ? one.Other : one;
+            Shelf alternate = selected == one ? one.Other : one;
+            if (owner != null && !Available(selected) && Available(alternate)) selected = alternate;
+            shelves.Add(selected);
         }
         foreach (Library.Entry entry in shelves.Select(one => one.Entry))
         {
@@ -285,7 +288,7 @@ sealed partial class Launcher
     /// Test or official. Both can be on this PC side by side, and switching takes nothing away.
     internal void Switch(bool test)
     {
-        if (now == null || now.Tests == test || now.Other == null) return;
+        if (now == null || now.Tests == test || now.Other == null || (owner != null && !Available(now.Other))) return;
         Mine.tests[now.Entry.id] = test;
         Save();
         Take(library, tests);
@@ -297,6 +300,21 @@ sealed partial class Launcher
         if (at >= 0) ((RadioButton)Find<StackPanel>("Games").Children[at]).IsChecked = true;
     }
 
+    bool Available(Shelf shelf)
+    {
+        return shelf != null && !shelf.Entry.Shared && !Out(shelf) && (shelf.Offered || shelf.Ready);
+    }
+
+    void Edition(string name, Shelf shelf)
+    {
+        var button = Find<RadioButton>(name);
+        button.IsEnabled = owner == null || Available(shelf);
+        button.Opacity = button.IsEnabled ? 1 : .55;
+        ToolTipService.SetShowOnDisabled(button, true);
+        button.ToolTip = !button.IsEnabled ? name + " is unavailable for this game." :
+            name == "Official" ? "The released version. Your Test saves stay separate." : "Try the latest approved build with separate saves.";
+    }
+
     void Choose(Shelf shelf)
     {
         bool other = now != null && now.Entry.id != shelf.Entry.id;
@@ -304,7 +322,9 @@ sealed partial class Launcher
         var picture = Find<Image>("Picture");
         var behind = Find<Image>("Behind");
         BitmapImage fresh = Wall(shelf.Entry);
-        Find<UIElement>("Kinds").Visibility = shelf.Other != null && (owner != null || (shelf.Tests ? shelf : shelf.Other).Entry.Granted) ? Visibility.Visible : Visibility.Collapsed;
+        Find<UIElement>("Kinds").Visibility = owner != null || (shelf.Other != null && (shelf.Tests ? shelf : shelf.Other).Entry.Granted) ? Visibility.Visible : Visibility.Collapsed;
+        Edition("Official", shelf.Tests ? shelf.Other : shelf);
+        Edition("Test", shelf.Tests ? shelf : shelf.Other);
         Find<RadioButton>(shelf.Tests ? "Test" : "Official").IsChecked = true;
         if (picture.Source != fresh)
         {
@@ -339,12 +359,6 @@ sealed partial class Launcher
         if (prices.TryGetValue(game, out cost) && cost != null) return cost;
         Library.Entry sold = library == null ? null : library.games.FirstOrDefault(one => one.id == game);
         return sold == null ? null : sold.price;
-    }
-
-    bool TestAvailable(Shelf one)
-    {
-        return owner != null && !one.Tests && Out(one) && one.Other != null && one.Other.Tests &&
-            one.Other.Offered && !Out(one.Other);
     }
 
     /// The code that opens this game's server for this player. The owner has one that no switch locks out.
@@ -395,11 +409,13 @@ sealed partial class Launcher
         string main = now.Running != null ? "Playing" : now.CheckingUpdate ? "Checking…" : now.Starting ? "Starting" : now.Leaving ? "Uninstalling" : now.Working && now.Checked >= 0 ? "Checking" : now.Working ? "Pause" : Out(now) ? (forSale.Contains(now.Entry.id) || itch.buy.Contains(now.Entry.id) ? "Buy or redeem" : "Game access") : now.Waits ? "Waiting" : !now.Ready ? (now.Offered ? "Install" : "Coming soon") : "Play";
         var play = Find<Button>("Play");
         if (Out(now) && !now.Busy && !now.Leaving && !now.Working)
-            main = TestAvailable(now) ? "Switch to Test" : owner != null ? "Manage access" :
+            main = owner != null ? "Unavailable" :
                 forSale.Contains(now.Entry.id) ? "Buy Official  ·  " + Cost(now.Entry) : OnItch(now.Entry) && itch.buy.Contains(now.Entry.id) ? "Buy or sign in" : "Game access";
+        if (owner != null && now.Entry.Shared && !now.Busy && !now.Working) main = "Unavailable";
         if (main == "Play" && (now.Entry.accessMask & 1) == 0) main = "Choose multiplayer";
         if (!main.Equals(play.Content)) play.Content = main;
-        play.IsEnabled = !now.Busy && !now.Leaving && !now.Waits && now.Checked < 0 && (now.Ready || now.Offered || Out(now));
+        play.IsEnabled = !now.Busy && !now.Leaving && !now.Waits && now.Checked < 0 &&
+            (owner == null ? now.Ready || now.Offered || Out(now) : now.Working || Available(now));
 
         bool any = now.Ready && !Out(now) && now.Entry.open != "" && now.Saved.Count > 0;
         Find<UIElement>("Into").Visibility = any ? Visibility.Visible : Visibility.Collapsed;
@@ -417,17 +433,15 @@ sealed partial class Launcher
         Mine.read.TryGetValue(now.Entry.Place, out read);
         Find<UIElement>("Manage").Visibility = owner != null && Site != "" ? Visibility.Visible : Visibility.Collapsed;
         Find<UIElement>("Coffee").Visibility = library.Thanks ? Visibility.Visible : Visibility.Collapsed;
-        Find<UIElement>("Feedback").Visibility = Site != "" && (now.Ready || now.Offered) ? Visibility.Visible : Visibility.Collapsed;
-        Find<UIElement>("Story").Visibility = Told(now).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Find<UIElement>("News").Visibility = now.Entry.notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Find<UIElement>("Unread").Visibility = now.Entry.notes.Count > 0 && now.Ready && now.Newest && read != now.Entry.build ? Visibility.Visible : Visibility.Collapsed;
 
         string status, speed = "";
         double share = -1;
         if (now.CheckingUpdate) status = "Checking for updates…";
         else if (now.Leaving) status = "";
+        else if (owner != null && now.Entry.Shared) status = "This Test build needs a separate save folder. Publish a new Test build before playing.";
         else if (Out(now) && now.Running == null && !now.Working) status = owner != null ?
-            (TestAvailable(now) ? "No Official release yet. Your private Test build is available." : "No build available. Check the home connection in Manage.") :
+            "No build available. Check the home connection." :
             !Brand.Locked ? "This game isn't open for you just now. Your saves stay here." :
             unavailable ? "Game downloads, purchases and code redemption are currently unavailable." :
             OnItch(now.Entry) ? ItchSays(now.Entry) :
@@ -628,7 +642,7 @@ sealed partial class Launcher
         Shelf selected = now;
         if (selected == null || selected.Busy || selected.Waits || selected.Leaving) return;
         if (selected.Working) { selected.Install.Stop = true; return; }
-        if (TestAvailable(selected)) { Switch(true); return; }
+        if (owner != null && !Available(selected)) return;
         if (Out(selected)) { Unlock(); return; }
         if (!selected.Ready) { selected.Trouble = ""; Get(selected); return; }
         if ((selected.Entry.accessMask & 1) == 0) { Private(); return; }

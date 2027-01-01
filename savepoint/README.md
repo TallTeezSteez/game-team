@@ -3,13 +3,15 @@
 One page over all your games, apps and websites. It looks like a game's load screen: each project is a save slot with its picture and last save. It reads GitHub by itself every two minutes and can never change anything there.
 
 - **Waiting on you:** every open question from every board, with answers to tap. One button copies them and opens that Lead's chat.
-- **Two ways in, on every question, job and pull request:** T3 Code opens the chat that is on it, GitHub opens its page.
+- **Read question & context** shows the original request, the project's current goal and related issues. GitHub opens the issue or board. T3 Code opens a linked chat or the Lead. Without one, use **Copy question** to ask for an explanation in a chat you choose.
 - **Every game, app and website gets the same full page:** milestones or versions, what's new, what it does, pictures, and the workbench: being built, to check, on the list, and everything done so far. With a team board it comes from there, without one from the README, changelog, releases, issues and pull requests on GitHub.
 - **It fills itself:** pictures come from the project (README, `docs/showcase`, screenshots), then from its website. New GitHub projects can show up by themselves. "Edit this page" lets you pick, add or hide pictures, and a page with gaps has a message for its own AI that fills them.
-- **Team settings:** tap how your AI team works in each game, and see how it's set now.
+- **Automatic updates** follow new or closed team boards. With automatic discovery on, a game board, game team manifest, game topic or game language can put a project in Games. Your own choice under Edit this page wins. A previously read repo missing twice from both GitHub and the full list drops out of view. If access returns, so do its settings.
 - **Presenting view:** your storyboard, scene list or any other page from your notes, one slide at a time or as a whole. It's off on stream.
 - **Finished in the last 7 days**, and **days built**, by project or by person.
 - **Go on stream:** the same page, safe to show. Hidden projects, lines and words never reach that browser, and neither do your notes, links and typed answers.
+- Expand **Game Factory** on Home to see all active game floors in one building. **Include jobs to check** shows work awaiting review and defaults to on when the active floors are quiet. Pick a floor or worker to open that game's factory and return to the same spot.
+- **Game Factory** opens from a game's cover. Click a person or their numbered station to read their jobs, board updates and next steps. A thread with several jobs can spread them across separate stations. The animations illustrate the workbench, which refreshes with the board. They don't track keystrokes or measure progress. On stream, stations use only visible jobs and omit thread names, work notes and chat links.
 - **Cheat sheet:** game words with moving examples, GitHub in plain language, and what to say to the team.
 
 ## On your PC, like any other program
@@ -38,13 +40,33 @@ Save Point checks Cloudflare's signature on every request itself, so a mistake i
 
 **Somebody you build with:** put their sign-in in `viewers` (and in the Access application) and restart. They see the stream page with days built by person, and can't change anything.
 
+## Game galleries
+
+Open a game and choose **Add files**. Add PNG, JPEG, WebP or PDF files up to 32 MB each. Choose **Title art** for a logo in the sidebar. Without one, the game uses its icon or initials. Use **View all** to see the whole gallery, then open a picture and use the arrow keys.
+
+Gallery imports are private. To share a picture, use **Approve for stream** and switch the project on in Settings. Viewers get the approved picture without its file name. Check the picture itself first. PDFs stay private. A changed image is a new entry that needs its own approval. Identical files appear once. The existing project cover and website pictures still use **Edit this page**.
+
+For ongoing collection, choose a private folder outside the game that both computers can reach. On the computer making the pictures, run this at sign-in with a separate destination per game.
+
+```
+node savepoint/collect.mjs "/path/to/game" "/private/share/my-game" --watch
+```
+
+On the computer running Save Point, put the matching full GitHub name in lowercase and the folder as seen from that computer in `data/library.json`.
+
+```json
+{"owner/my-game":"/private/share/my-game"}
+```
+
+The collector checks every 12 seconds for root PDFs and title art, references in `Reference`, `References`, `ArtSource/ConceptArt` and `SourceArt`, and pictures in `Screenshots`, `Saved/Screenshots`, `Game/Saved/Screenshots`, `docs/showcase`, `LocalEvidence` and `Production/Evidence`. It skips hidden, private and spoiler-marked paths. Save Point checks the share every 15 seconds. Open pages refresh every 20 seconds. Imports are copies. Removing a source file leaves its gallery history in the private folder and in `data/library`.
+
 ## Show your storyboard and notes
 Works with a folder of Markdown pages and Excalidraw boards, like Drift or Obsidian keep.
 
 1. Tell it where the folder is: put `SAVEPOINT_NOTES=/path/to/notes` before the start command (on Windows, `set SAVEPOINT_NOTES=C:\path\to\notes` on a line of its own first), or `SP_NOTES=/path/to/notes` with Docker. It only reads there, and only the pages you link.
 2. Open the project, press Edit this page and add the page under Links: `Storyboard | drift://open?page=Notes/My%20Game/Storyboard.md`. In Drift, right-click the page and pick Copy link. In Obsidian, use Copy Obsidian URL.
 
-A frame on a board is one slide. A page is cut at `---` lines, or else at its headings. Without the folder the same button opens the notes app.
+The page name opens that note in its app. When Save Point can read the file, the play button next to the name presents it here. A frame on a board is one slide. A page is cut at `---` lines, or else at its headings.
 
 ## Your computers
 Settings starts with every PC on your list: working, ready, yours or offline, what it's doing and what it can do. The list comes from the team (`team/shared/pcs.md`): say "add this PC to my list" in a chat on each one. The buttons copy the right words and open the right chat, because this page can only read. Viewers never see it.

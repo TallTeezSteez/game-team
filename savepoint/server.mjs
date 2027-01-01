@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readAll,works,key,chat,kindOf,nameOf as repoOf,numbering,reach,bare,word,MARK,MADE,WORDS} from './boards.mjs';
 import {locate,readPage,readPicture,frameArt} from './pages.mjs';
+import {library,MAX_FILE} from './library.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
 const own=path.resolve(process.env.SAVEPOINT_OWN||root),read=name=>fs.readFileSync(path.join(root,name));
@@ -16,6 +17,7 @@ const REPO=/^(?:[A-Za-z0-9-]{1,40}\/)?[A-Za-z0-9._-]{1,100}$/;
 export const link=x=>typeof x==='string'&&x.length<=600&&(/^https:\/\/[^\s"<>]+$/.test(x)||/^(?:drift|obsidian):\/\/(?:open|search)\?[^\s"<>]+$/.test(x));
 const PICTURE=/^(?:\/art\/)?[a-z0-9-]+\.(?:webp|jpg|png)$/;
 const text=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
+const projectId=repo=>'p'+key(repo.toLowerCase());
 
 export function openStore(file,folder=''){
  const db=new DatabaseSync(file);
@@ -29,7 +31,14 @@ export function openStore(file,folder=''){
  const put=(table,id,data)=>db.prepare(`INSERT INTO ${table} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`).run(id,JSON.stringify(data));
  const store={
   feed:()=>row('feed',2,shipped.feed),
-  saveFeed(x){const s=store.settings(),kept=carry(s,store.projects(),store.feed(),x);if(kept!==s)store.saveSettings(kept);put('feed',2,x);store.remember()},
+  saveFeed(x){
+   const s=store.settings(),before=store.feed(),kept=carry(s,store.projects(),before,x);let changed=kept!==s;
+   for(const [id,d] of Object.entries(x.projects)){
+    const old=before.projects[id]?.gid;
+    if(old&&d.gid&&d.gid!==old){kept.projects[id]={...kept.projects[id],stream:false,shared:[]};changed=true}
+   }
+   if(changed)store.saveSettings(kept);put('feed',2,x);store.remember()
+  },
   // Writes down which work on GitHub each hidden thing is about, with the full name of its project. So it stays hidden under any name, in every
   // project, and also when its own project is taken off the page.
   remember(){
@@ -80,7 +89,7 @@ export function openStore(file,folder=''){
    if(!Array.isArray(x?.words)||x.words.length>200||!x.words.every(w=>text(w,80)))return 400;
    const s=store.settings();s.words=[...new Set(x.words.map(w=>w.trim()))];store.saveSettings(s);return 200
   },
-  project(x){
+  project(x,automatic=false){
    const s=store.settings(),known=store.projects().find(p=>p.id===x?.id);
    if(x?.id===undefined){
     if(!text(x?.name,60)||!KINDS.includes(x.kind)||!REPO.test(x.repo||'')||/(^|\/)\.+$/.test(x.repo))return 400;
@@ -90,14 +99,19 @@ export function openStore(file,folder=''){
     const back=shipped.projects.find(p=>p.repo?.toLowerCase()===x.repo.toLowerCase());
     // A new project stays off the stream until the owner turns it on.
     s.skip=(s.skip||[]).filter(n=>n!==x.repo.toLowerCase());
-    s.projects[back?.id||'p'+key(x.repo.toLowerCase())]={name:x.name.trim(),kind:x.kind,repo:x.repo,line:text(x.line,140)?x.line.trim():'',typed:true,stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
+    s.projects[back?.id||projectId(x.repo)]={name:x.name.trim(),kind:x.kind,automatic,repo:x.repo,line:text(x.line,140)?x.line.trim():'',typed:true,stream:false,...(back?{}:{c:COLOURS[store.projects().length%COLOURS.length]})};
    }else{
     if(!known)return 400;
     const change={};
+    if(x.approve!==undefined){
+     if(!/^[a-f0-9]{64}$/.test(x.approve)||typeof x.show!=='boolean')return 400;
+     const shared=new Set(known.shared||[]);if(x.show)shared.add(x.approve);else shared.delete(x.approve);
+     change.shared=[...shared]
+    }
     if(typeof x.stream==='boolean')change.stream=x.stream;
     if(x.removed===true){change.removed=true;if(known.repo)s.skip=[...new Set([...(s.skip||[]),known.repo.toLowerCase()])]}
     if(x.name!==undefined){if(!text(x.name,60))return 400;change.name=x.name.trim()}
-    if(x.kind!==undefined){if(!KINDS.includes(x.kind))return 400;change.kind=x.kind}
+    if(x.kind!==undefined){if(!KINDS.includes(x.kind))return 400;change.kind=x.kind;change.automatic=false}
     if(x.line!==undefined){if(typeof x.line!=='string'||x.line.length>140)return 400;change.line=x.line.trim();change.typed=true}
     // Pictures: find them by itself or not, which one comes first, and which ones stay off the page.
     if(typeof x.find==='boolean')change.find=x.find;
@@ -123,13 +137,38 @@ export function openStore(file,folder=''){
   },
   // Puts a new GitHub project on the page by itself: only when the owner wants that, only fresh ones, and never one they took off.
   auto(x){if(typeof x?.on!=='boolean')return 400;const s=store.settings();s.auto=x.on;store.saveSettings(s);if(x.on)store.addNew();return 200},
-  addNew(){
-   const s=store.settings();if(!(s.auto??shipped.auto))return;
-   const have=new Set([...(s.skip||[]),...(shipped.skip||[]).map(x=>x.toLowerCase()),...[...shipped.projects,...store.projects()].map(p=>p.repo?.toLowerCase())]),feed=store.feed(),owner=shipped.owner||feed.owner||'';
+  discover(feed){
+   const s=store.settings();if(!(s.auto??shipped.auto))return [];
+   const owner=shipped.owner||feed.owner||'',short=x=>x?.toLowerCase().startsWith(owner.toLowerCase()+'/')?x.slice(owner.length+1).toLowerCase():x?.toLowerCase();
+   const projects=store.projects(),have=new Set([...(s.skip||[]),...(shipped.skip||[]),...[...shipped.projects,...projects].map(p=>p.repo)].filter(Boolean).map(short));
    // One that only got another name on GitHub isn't a new one.
    const mine=x=>x.slice(owner.length+1);for(const g of feed.called||[]){const l=g.filter(x=>x.startsWith(owner.toLowerCase()+'/')).map(mine);if(l.some(x=>have.has(x)))for(const x of l)have.add(x)}
-   for(const f of feed.found||[])if(!have.has(f.repo.toLowerCase())&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
-    store.project({name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo})
+   // A private game can be here before its repo. Only join them when both its title and ID agree, with no other match on either side.
+   const found=feed.found||[],compact=x=>x?.toLowerCase().replace(/[\s._-]+/g,''),local=new Map();
+   for(const p of projects)if(!p.repo&&!p.automatic&&p.kind==='Games'&&p.stream===false){
+    const n=compact(p.name);
+    if(!n||n!==compact(p.id)||projects.some(q=>q!==p&&[q.name,q.id,short(q.repo)].some(x=>compact(x)===n)))continue;
+    if(found.filter(f=>compact(f.repo)===n).length===1)local.set(n,p)
+   }
+   return found.filter(f=>!have.has(short(f.repo))&&!have.has(short(feed.ids?.[f.id]))&&Date.now()-Date.parse(f.saved)<60*864e5&&REPO.test(f.repo))
+    .map(f=>{
+     const p=local.get(compact(f.repo));if(p)return {...p,repo:f.repo,attach:true};
+     return {id:projectId(f.repo),name:f.repo.replace(/[-_.]+/g,' ').trim().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,60)||f.repo,kind:f.game?'Games':'Apps',repo:f.repo}
+    })
+  },
+  addNew(){
+   const feed=store.feed();
+   for(const {id,attach,...p} of store.discover(feed)){
+    if(!attach){store.project(p,true);continue}
+    const s=store.settings();s.projects[id]={...s.projects[id],repo:p.repo};store.saveSettings(s)
+   }
+   // A game may get its board or its team after its first save. A kind chosen by hand always wins.
+   const s=store.settings();let changed=false;
+   for(const [id,p] of Object.entries(s.projects))if(p.automatic&&p.kind==='Apps'){
+    const d=feed.projects[id];
+    if(d?.board?.game||d?.gameTeam||feed.found?.some(f=>f.game&&f.repo===p.repo)){p.kind='Games';changed=true}
+   }
+   if(changed)store.saveSettings(s)
   },
   close:()=>db.close()
  };
@@ -225,14 +264,14 @@ export function carry(set,projects,was,now){
  return hidden.size>set.hidden.length||Object.keys(where).length>Object.keys(set.where||{}).length||JSON.stringify(by)!==JSON.stringify(set.by||{})?kept({...set,where,by},hidden):set
 }
 const idOf=(p,title)=>key(p.id,title);
-const questions=db=>{const f=db.feed();return db.projects().flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};
+const questions=db=>{const f=db.feed();return db.projects().filter(p=>f.projects[p.id]?.absent!==2).flatMap(p=>(f.projects[p.id]?.board?.asks||[]).map(a=>({...a,id:idOf(p,a.title),project:p.id})))};
 
 // An older Save Point kept GitHub's description as the owner's line, and nobody can tell anymore who wrote it. So a line from then is only shown to the
 // owner, on "Edit this page", until they say it's theirs.
 const unsaid=p=>!!(p.added&&p.line&&!p.typed);
 
 // Everything the page shows. On stream, hidden things are left out here, so they never reach the browser.
-export function view(db,stream,{preview=false,guest=false,local=false,build='',pictures=()=>true,page=()=>null}={}){
+export function view(db,stream,{preview=false,guest=false,local=false,build='',pictures=()=>true,page=()=>null,files}={}){
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
  // The parts of one line are looked at together, and signs don't matter: "Mr. Black" is found where a sentence was cut after "Mr".
  const flat=words.map(word),clear=(...x)=>{if(!stream)return true;const t=x.filter(Boolean).join(' ');return !MARK.test(t)&&!words.some((w,i)=>t.toLowerCase().includes(w)||flat[i].length>2&&word(t).includes(flat[i]))};
@@ -254,23 +293,30 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const mine=(p,n,all)=>n?gone(p,n):(all||[]).some(x=>gone(p,x));
  // While GitHub answers only in part, viewers get the words of the last full reading.
  const seen=p=>{const d=feed.projects[p.id]||{};return stream&&d.whole===false?{...Object.fromEntries(Object.entries(d).filter(([k])=>!WORDS.includes(k))),...d.safe}:d};
- const items=(p,list,jobs)=>(list||[]).map(({issue,chat,of,all,...x})=>({...x,...(stream?{}:{issue,chat}),open:clear(all),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||(jobs&&issue?gone(p,issue):net.has(net.node(p,{issue,...x},!jobs)))})).filter(x=>!stream||!x.hidden&&!x.secret&&x.open&&clear(x.title,x.detail)&&(x.options||[]).every(o=>clear(o))).map(({open,...x})=>x);
+ const items=(p,list,jobs)=>(list||[]).map(({issue,chat,assignment,of,all,...x})=>({...x,...(stream?{}:{issue,chat,assignment}),open:clear(all),id:idOf(p,x.title),hidden:hidden.has(idOf(p,x.title))||(jobs&&issue?gone(p,issue):net.has(net.node(p,{issue,...x},!jobs)))})).filter(x=>!stream||!x.hidden&&!x.secret&&x.open&&clear(x.title,x.detail)&&(x.options||[]).every(o=>clear(o))).map(({open,...x})=>x);
  const pairs=list=>(list||[]).filter(x=>clear(x[0],x[1])).map(x=>stream?x.slice(0,2):x);
  // News, points, steps and milestones that name something hidden go with it. The numbers themselves never leave.
  const free=(p,n)=>!stream||!mine(p,0,n),told=(p,l)=>pairs((l||[]).filter(x=>free(p,x[2])).map(x=>x.slice(0,2))),plan=(p,l)=>(l||[]).filter(x=>free(p,x.of)&&clear(x.title,x.can)).map(({of,...x})=>x);
- const projects=db.projects().filter(p=>!stream||p.stream!==false&&clear(p.name)).map(p=>{
+ const projects=everyone.filter(p=>feed.projects[p.id]?.absent!==2&&(!stream||p.stream!==false&&clear(p.name))).map(p=>{
   const d=seen(p),b=d.board,asks=items(p,b?.asks);
+  // Keep the board's original wording and the linked issue excerpts off stream.
+  if(!stream&&b?.context)asks.forEach((a,i)=>{a.context=b.context[i];a.waiting=b.waiting});
+  const approved=new Set(p.shared||[]);
+  const media=files?[...files.list(p.id).values()].filter(x=>!stream||x.ext!=='pdf'&&approved.has(x.id)&&clear(x.name))
+   .sort((a,b)=>b.time-a.time||a.name.localeCompare(b.name)).map(x=>({src:'/library/'+p.id+'/'+x.id,category:x.category,time:x.time,
+    ...(!stream&&{name:x.name,id:x.id,approved:approved.has(x.id),canShare:x.ext!=='pdf'&&!MARK.test(x.name)&&!words.some(w=>x.name.toLowerCase().includes(w)||word(w).length>2&&word(x.name).includes(word(w)))})})):[];
+  const titleArt=media.find(x=>x.category==='title')?.src;
   // The owner's own pictures, then what was found. The last word is the owner's: which one is first, and which ones aren't shown.
   const all=[...new Set([...(p.mine||[]),...(p.find===false?[]:d.pictures||[])].filter(pictures).map(x=>'/pictures/'+x).concat((p.pics||[]).map(x=>`/art/${x}.webp`),p.find===false?[]:(d.gallery||[]).filter(pictures).map(x=>'/pictures/'+x)))],nameOf=x=>x.replace('/pictures/','');
   const pics=all.filter(x=>!(p.off||[]).includes(nameOf(x))).sort((a,b)=>(nameOf(b)===p.first)-(nameOf(a)===p.first)).slice(0,8),icon=d.icon&&pictures(d.icon)?'/pictures/'+d.icon:'';
   // Without a board the same bench is filled from GitHub: open work, finished work that waits for a look, and the open list.
   const asPull=x=>({id:key(p.id,'pull',String(x.number)),title:x.title,hidden:mine(p,x.number,x.refs),secret:MARK.test(x.title),...(stream?{}:{pull:x.number})}),todo=!b&&items(p,(d.todo||[]).map(({busy,...x})=>({...x,state:busy?'open':'hold',secret:MARK.test(x.title)})),true);
   const bench=!b&&(d.ok||[d.drafts,d.pulls,d.todo,d.history].some(x=>x?.length))&&{jobs:[...(d.drafts||[]).map(x=>({...asPull(x),state:'open'})),...(d.pulls||[]).map(x=>({...asPull(x),state:'sent'})),...todo].filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title))};
-  return {id:p.id,name:p.name,kind:p.kind,c:p.c,line:[!unsaid(p)&&p.line,free(p,d.about?.lineOf)&&d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)&&free(p,x.of)).map(({of,...x})=>x),about:d.about&&{intro:clear(d.about.intro)&&free(p,d.about.of)?d.about.intro:'',points:told(p,d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
+  return {id:p.id,name:p.name,kind:p.kind,c:p.c,media,titleArt,line:[!unsaid(p)&&p.line,free(p,d.about?.lineOf)&&d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)&&free(p,x.of)).map(({of,...x})=>x),about:d.about&&{intro:clear(d.about.intro)&&free(p,d.about.of)?d.about.intro:'',points:told(p,d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
    changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]||!same(p,x[0]))&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:told(p,d.news),milestones:plan(p,d.milestones),
    board:b&&{focus:clear(b.focus)&&free(p,b.of)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:plan(p,b.steps),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!gone(p,x[2])&&(x[2]||!same(p,x[0]))&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
-   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{},home:d.home||'',...(d.setup&&{setup:d.setup}),ownLine:unsaid(p)?'':p.line||'',...(unsaid(p)&&{oldLine:p.line}),find:p.find!==false,gallery:all.map(x=>({src:x,name:nameOf(x),mine:(p.mine||[]).includes(nameOf(x)),off:(p.off||[]).includes(nameOf(x))}))})}
+   ...(stream?{}:{stream:p.stream!==false,repo:p.repo&&(p.repo.includes('/')?p.repo:owner+'/'+p.repo),issue:b?.issue,lead:p.lead||b?.lead||'',ownLead:p.lead||'',links:(p.links||[]).map(l=>({...l,...(page(l.url)&&{page:true})})),ok:!!d.ok,problems:d.problems||{},home:d.home||'',ownLine:unsaid(p)?'':p.line||'',...(unsaid(p)&&{oldLine:p.line}),find:p.find!==false,gallery:all.map(x=>({src:x,name:nameOf(x),mine:(p.mine||[]).includes(nameOf(x)),off:(p.off||[]).includes(nameOf(x))}))})}
  });
  // What is still hidden, but isn't on the page with an eye of its own anymore. Settings has a way back for each.
  const eyes=stream?null:new Set(projects.flatMap(p=>[...(p.board?.jobs||[]),...(p.board?.asks||[]),...(p.bench?.jobs||[]),...p.pulls].map(x=>x.id))),left=stream?[]:together(set).filter(l=>!l.some(id=>eyes.has(id))).map(l=>({id:l[0],title:l.map(id=>set.label?.[id]).find(Boolean)||'',from:projects.find(p=>l.some(id=>set.where?.[id]===p.id))?.name||''}));
@@ -297,18 +343,18 @@ export function accessCheck({team,aud},request=fetch){
   }catch{}
  }
 }
-const CODE=['server.mjs','boards.mjs','pages.mjs','app.js','present.js','template.html','team-settings.html','cheat-sheet.html'];
+const CODE=['server.mjs','boards.mjs','pages.mjs','library.mjs','app.js','factory.js','present.js','template.html','cheat-sheet.html'];
 // Changes when the page itself is a newer one, so an open page loads again by itself.
 export const build=()=>createHash('sha256').update(CODE.map(x=>fs.existsSync(path.join(root,x))?read(x):'').join('\n')).digest('hex').slice(0,12);
 // local: only this PC, no sign-in. access: signed in with Cloudflare Access, else with Tailscale. viewers: other sign-ins that get the stream page and can't change anything.
-export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,access,connect,notes=''}){
+export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,access,connect,notes='',files=library(dir)}){
  const open=preview||local,signed=!open&&access&&/^[a-z0-9-]+$/.test(access.team||'')&&/^[0-9a-f]{64}$/.test(access.aud||'');
  if(!open&&(!owner||!(signed?/^https:\/\/[a-z0-9.-]+$/:/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/).test(url||'')))throw Error('Configure the private URL and owner first.');
  const mail=signed&&(typeof access.check==='function'?access.check:accessCheck(access)),version=build();
- const page=read('template.html'),app=read('app.js'),show=read('present.js'),icons=Object.fromEntries(['icon-192.png','icon-512.png'].map(x=>['/'+x,read(x)]));
+ const page=read('template.html'),app=read('app.js'),factory=read('factory.js'),show=read('present.js'),icons=Object.fromEntries(['icon-192.png','icon-512.png'].map(x=>['/'+x,read(x)]));
  const manifest={name:'Save Point',short_name:'Save Point',id:'/',start_url:'/',display:'standalone',background_color:'#101116',theme_color:'#14151b',icons:[192,512].map(n=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose:'any maskable'}))};
  // Pages that also work by a double-click, so their script is inside them.
- const whole=Object.fromEntries(['cheat-sheet','team-settings'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
+ const whole=Object.fromEntries(['cheat-sheet'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
  // A browser counts Windows line ends as normal ones before it checks a script.
  const hash=x=>[...x.toString().replace(/\r\n?/g,'\n').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
  const art=new Set(fs.existsSync(path.join(own,'art'))?fs.readdirSync(path.join(own,'art')):[]),folder=path.join(dir,'pictures');
@@ -332,9 +378,20 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
     if(at==='/app.webmanifest')return reply(200,manifest,'application/manifest+json');
     if(Object.hasOwn(icons,at))return reply(200,icons[at],'image/png',undefined,'private, max-age=86400');
     if(at==='/app.js')return reply(200,app,'text/javascript; charset=utf-8');
+    if(at==='/factory.js')return reply(200,factory,'text/javascript; charset=utf-8');
     if(at==='/present.js')return reply(200,show,'text/javascript; charset=utf-8');
     if(Object.hasOwn(whole,at))return reply(200,whole[at],'text/html; charset=utf-8',hash(whole[at]));
-    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,local,build:version,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
+    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,local,files,build:version,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
+    const asset=at.match(/^\/library\/([\w-]+)\/([a-f0-9]{64})$/);
+    if(asset){
+     const [,project,hash]=asset;
+     const allowed=()=>guest?view(db,true,{guest,files}).projects.some(p=>p.id===project&&p.media.some(x=>x.src===at)):db.projects().some(p=>p.id===project);
+     if(!allowed())return reply(404);
+     const got=await files.get(project,hash);
+     if(!got||guest&&!allowed())return reply(404);
+     if(got.type==='application/pdf')res.setHeader('Content-Disposition','inline; filename="reference.pdf"');
+     return reply(200,got.data,got.type)
+    }
     // A page from the owner's notes: /api/page/<project>/<which link>, and its pictures below that. Never for a viewer.
     const [,id,n,picture]=at.match(/^\/api\/page\/([\w-]+)\/(\d{1,2})(?:\/([\w-]{1,80}))?$/)||[];
     if(id&&!guest){
@@ -351,6 +408,15 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
     return reply(404)
    }
    const action=at.slice(5);if(guest)return reply(403);
+   if(req.method==='POST'&&at==='/api/import'){
+    if(req.headers.origin!==url||req.headers['x-savepoint']!=='import')return reply(403);
+    const id=req.headers['x-project'],category=req.headers['x-category'];
+    if(!db.projects().some(p=>p.id===id))return reply(400);
+    let name;try{name=decodeURIComponent(req.headers['x-name']||'')}catch{return reply(400)}
+    const chunks=[];let size=0;
+    for await(const chunk of req){size+=chunk.length;if(size>MAX_FILE)return reply(413);chunks.push(chunk)}
+    return reply(await files.save(id,name,Buffer.concat(chunks),category)?201:400)
+   }
    if(req.method!=='POST'||!at.startsWith('/api/')||!(Object.hasOwn(writes,action)||action==='connect'))return reply(405);
    if(req.headers.origin!==url||req.headers['content-type']!=='application/json'||req.headers['x-savepoint']!==action)return reply(403);
    let body='';req.setEncoding('utf8');
@@ -373,7 +439,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  const notes=process.env.SAVEPOINT_NOTES||path.join(dir,'notes');
  const db=openStore(path.join(dir,'savepoint.db'),path.join(dir,'pictures')),file=path.join(dir,'github.token');
  const savePicture=(name,data)=>fs.writeFileSync(path.join(dir,'pictures',name),data);
- const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,gallery:shipped.gallery,savePicture,hasPicture:name=>fs.existsSync(path.join(dir,'pictures',name))});
+ const fresh=(token,feed)=>readAll(db.projects(),feed,token,{zone:shipped.zone,owner:shipped.owner,discover:db.discover,gallery:shipped.gallery,savePicture,hasPicture:name=>fs.existsSync(path.join(dir,'pictures',name))});
  let generation=0,busy=false,timer;
  async function connect(token){
   if(busy)return 409;busy=true;
@@ -394,7 +460,9 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
   }catch(e){console.error('Refresh failed, keeping the saved data:',e.message)}
   timer=setTimeout(refresh,EVERY);timer.unref()
  }
- const server=createServer({requestTimeout:15000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,access:config.access,dir,preview,local,connect,notes}));
+ const files=library(dir),sync=()=>files.sync(db.projects(),shipped.owner||db.feed().owner);
+ if(!preview){sync();setInterval(sync,15000).unref()}
+ const server=createServer({requestTimeout:60000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,access:config.access,dir,preview,local,connect,notes,files}));
  server.listen(PORT,'127.0.0.1',()=>{console.log('Savepoint is listening on loopback. Open '+config.url);refresh()});
  // Newer files in this folder: stop, and whoever started this starts the new one.
  if(process.env.SAVEPOINT_RESTART){let first='',was='';const look=()=>[...CODE,'snapshot.json'].map(x=>{try{return fs.statSync(path.join(root,x)).mtimeMs}catch{return 0}}).join();first=was=look();setInterval(()=>{const now=look();if(now!==first&&now===was){console.log('Newer files, starting again');db.close();process.exit(75)}was=now},6000).unref()}

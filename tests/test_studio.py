@@ -10,6 +10,38 @@ import card
 
 
 class Upgrade(GameCase):
+    def test_new_connects_only_after_install_and_retries_even_without_file_changes(self):
+        note = self.put("launcher-note", json.dumps({"autoAdd": True, "tool": str(ROOT / "launcher/launcher.py")}))
+
+        def run(command, **kwargs):
+            self.assertTrue((self.game / install.MANIFEST).is_file())
+            self.assertTrue((self.game / command[-2]).is_file())
+            self.assertEqual(kwargs["cwd"], self.game)
+            if command[-1] == "--ensure":
+                raise subprocess.CalledProcessError(1, command)  # no origin yet
+
+        args = ["install.py", str(self.game)]
+        with mock.patch.dict(os.environ, LAUNCHER_NOTE=str(note)), mock.patch("builtins.print"), \
+                mock.patch.object(subprocess, "run", side_effect=run) as called:
+            for flags in (["--new", "--check"], [], ["--new"], ["--new"]):
+                with mock.patch("sys.argv", args + flags):
+                    install.main()
+            self.assertEqual([call.args[0][-2:] for call in called.call_args_list],
+                             [[".team/board.py", "--ensure"], [".team/launcher.py", "add"]] * 2)
+
+    def test_launcher_requires_explicit_opt_in_and_a_working_tool(self):
+        note = self.game / "launcher-note"
+        tool = str(ROOT / "launcher/launcher.py")
+        with mock.patch.dict(os.environ, LAUNCHER_NOTE=str(note)), mock.patch("builtins.print"), \
+                mock.patch.object(subprocess, "run") as called:
+            for config in ({"tool": tool}, {"tool": tool, "autoAdd": "true"}, {"autoAdd": True},
+                           {"tool": str(self.game / "missing"), "autoAdd": True}, None):
+                note.write_text(json.dumps(config) if config else "{", encoding="utf-8")
+                install.connect_game(self.game, [])
+                called.assert_called_once()
+                self.assertEqual(called.call_args.args[0][-1], "--ensure")
+                called.reset_mock()
+
     def test_invalid_manifests_report_fix(self):
         for content in ("{", "{}", '{"version":"1","files":{"../other":"abc"}}'):
             self.put(install.MANIFEST, content)

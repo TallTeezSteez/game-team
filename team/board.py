@@ -2,6 +2,7 @@
 """Read and update the game's board: one pinned GitHub issue that says where the game is right now.
 
     .team/run.cmd board.py                  show it, with a list of anything that looks out of date
+    .team/run.cmd board.py --ensure         create or reuse the board on this game's GitHub origin
 
 One line each, safe while other threads update too. NAME is your thread's name:
     --take JOB --by NAME                   start a job. It also needs --branch, --stands and --next
@@ -97,20 +98,23 @@ def tidy(text):
     return text.lstrip("\ufeff").replace("\r\n", "\n").strip() + "\n"
 
 
-def numbers(root):
+def numbers(root, repo=()):
     """The open issues that are boards. It should be one."""
-    listed = ask_gh(root, "issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title")
+    listed = ask_gh(root, "issue", "list", "--state", "open", "--limit", "1000", *repo, "--json", "number,title")
+    if repo and len(listed) >= 1000:
+        sys.exit("Too many open issues to rule out a second board. Check the boards on GitHub.")
     return sorted(issue["number"] for issue in listed if issue["title"].startswith(PAGE.title))
 
 
-def find(root):
+def find(root, *repo):
     """The open board issue as {number, title, url, body}, or None."""
-    boards = numbers(root)
+    boards = numbers(root, repo)
     if len(boards) > 1:
         sys.exit(f"There is more than one board: {', '.join(f'#{n}' for n in boards)}. Keep one and close the rest.")
     if not boards:
         return None
-    board = ask_gh(root, "issue", "view", str(boards[0]), "--json", "number,title,url,body")
+    fields = "number,title,url,body" + (",isPinned" if repo else "")
+    board = ask_gh(root, "issue", "view", str(boards[0]), *repo, "--json", fields)
     board["body"] = tidy(board["body"])
     return board
 
@@ -774,19 +778,52 @@ def template():
     return re.search(r"^```markdown\n(.*?)^```", GUIDE.with_name(PAGE.script.replace(".py", ".md")).read_text(encoding="utf-8"), re.M | re.S).group(1)
 
 
-def new(root):
-    board = find(root)
+def pending_board(root):
+    """Keep the reminder inside Git so a checkout or a build never ships it."""
+    folder = root / ".git"
+    if folder.is_file():  # a linked worktree
+        common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+        if common:
+            folder = Path(common)
+    if not folder.is_dir():
+        sys.exit("Run board.py --ensure from the game's Git root.")
+    return folder / "game-team-board.pending"
+
+
+def ensure(root):
+    """Only the game's own GitHub origin, even with another default repository in gh."""
+    pending = pending_board(root)
+    remote = git(root, "remote", "get-url", "origin").strip().rstrip("/").removesuffix(".git")
+    # Keep the retry even if the first GitHub request fails or the installer times out.
+    pending.touch(exist_ok=True)
+    match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                         r"([\w-]+/[\w.-]+)", remote, re.I | re.ASCII)
+    if not match:
+        sys.exit("Set this game's GitHub origin first.")
+    new(root, ("--repo", "github.com/" + match[1]))
+    pending.unlink(missing_ok=True)
+
+
+def new(root, repo=()):
+    board = find(root, *repo)
     if board:
-        gh(root, "issue", "pin", str(board["number"]))  # in case it was made but never pinned
+        if not board.get("isPinned"):
+            gh(root, "issue", "pin", str(board["number"]), *repo)
+        if repo:
+            print(f"Using {board['url']}")
+            return
         sys.exit(f"This game already has one: {board['url']}")
     url = gh(root, "issue", "create", "--title", f"{PAGE.title} {PAGE.opening}",
-             "--body-file", "-", text=template()).strip()
-    mine, first = int(url.rsplit("/", 1)[-1]), min(numbers(root), default=0)
+             "--body-file", "-", *repo, text=template()).strip()
+    mine, first = int(url.rsplit("/", 1)[-1]), min(numbers(root, repo), default=0)
     if first and first < mine:  # another thread made one at the same moment, so ours goes
-        gh(root, "issue", "close", str(mine))
+        gh(root, "issue", "close", str(mine), *repo)
+        if repo:
+            print(f"Another thread made #{first}. The extra one is closed.")
+            return
         sys.exit(f"Another thread just made one, #{first}. Use that one. The extra one is closed.")
     print(f"Made {url}")
-    gh(root, "issue", "pin", str(mine))
+    gh(root, "issue", "pin", str(mine), *repo)
     print(f"Pinned it. Now fill it in with {PAGE.fill}.")
 
 
@@ -854,6 +891,7 @@ def main():
     what.add_argument("--edit", type=Path, metavar="FILE")
     what.add_argument("--save", type=Path, metavar="FILE")
     what.add_argument("--new", action="store_true")
+    what.add_argument("--ensure", action="store_true")
     parser.add_argument("--by", metavar="NAME", help="your thread's name")
     parser.add_argument("--from", dest="giver", metavar="NAME", help="with --take: the thread you pick the job up from")
     parser.add_argument("--stands", metavar="TEXT", help="where the job stands now")
@@ -926,6 +964,10 @@ def main():
         edit(root, args.edit)
     elif args.new:
         new(root)
+    elif args.ensure:
+        if root.resolve() != Path.cwd().resolve():
+            sys.exit("Run board.py --ensure from the game's Git root.")
+        ensure(root)
     else:
         show(root)
 

@@ -167,6 +167,28 @@ class Command(unittest.TestCase):
         self.assertTrue(json.loads((self.home / "owner.json").read_text())["key"])
         self.assertNotIn(json.loads((self.home / "owner.json").read_text())["key"], self.run_("list"))
 
+    def test_only_launcher_material_goes_into_a_new_games_public_description(self):
+        self.setup_()
+        game = self.game("River Town")
+        (game / "README.md").write_text("# About\nUnpublished notes.")
+        (game / "STORY.md").write_text("Working draft.")
+        art = game / "launcher"
+        art.mkdir()
+        (art / "story.md").write_text("A ferry drifts past.")
+        (art / "background.png").write_bytes(b"png")
+        (art / "title-screen.jpg").write_bytes(b"\xff\xd8\xff")
+        self.run_("official", "done", "--number", "1.0", game=game)
+        file = game / "launcher.json"
+        fields = json.loads(file.read_text())
+        self.assertEqual("launcher/title-screen.jpg", fields["picture"])
+        self.assertEqual(["A ferry drifts past."], fields["story"])
+        self.assertEqual("A ferry drifts past.", self.listed("official")[0]["about"])
+        self.assertNotIn("Working draft", file.read_text())
+        fields["story"], fields["line"] = [], ""
+        file.write_text(json.dumps(fields))
+        self.run_("add", game=game)
+        self.assertEqual(fields, json.loads(file.read_text()))
+
     def test_test_never_becomes_official_by_itself(self):
         self.setup_()
         folder = self.game("River Town")
@@ -241,6 +263,17 @@ class Command(unittest.TestCase):
         (folder / f"{name.replace(' ', '')}.uproject").write_text("{}")
         (self.root / "answers.json").write_text(json.dumps(answers))
         return folder
+
+    def test_new_keeps_the_story_and_respects_explicit_answers(self):
+        self.setup_()
+        folder = self.prepared(line="Pick a cloud.")
+        (folder / "launcher").mkdir()
+        (folder / "launcher/story.md").write_text("An island drifts into view.")
+        self.run_("new", "--from", self.root / "answers.json", game=folder)
+        fields = json.loads((folder / "launcher.json").read_text())
+        self.assertEqual(["An island drifts into view."], fields["story"])
+        self.assertEqual("Pick a cloud.", fields["line"])
+        self.assertEqual("An island drifts into view.", fields["about"])
 
     def test_a_new_game_is_prepared_out_of_a_few_answers(self):
         self.setup_("--service", "https://games.example.com", "--access", "locked")

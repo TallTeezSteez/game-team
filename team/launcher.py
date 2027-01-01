@@ -19,6 +19,16 @@ NOTE = Path(os.environ.get("LAUNCHER_NOTE") or Path.home() / ".game-launcher")
 GAME = Path(__file__).resolve().parent.parent
 
 
+def retry_board():
+    """The first Test can be the first time a new game has its GitHub origin."""
+    try:
+        import board
+        if (GAME / ".git").exists() and board.pending_board(GAME).is_file():
+            board.ensure(GAME)
+    except (ImportError, AttributeError, OSError, SystemExit, ValueError, subprocess.SubprocessError) as problem:
+        print(f"Test sent. The board can wait. {problem} Retry with .team/run.cmd board.py --ensure.")
+
+
 def main(words):
     if not words or words[0] in ("-h", "--help") and not NOTE.is_file():
         sys.exit(__doc__)
@@ -38,6 +48,8 @@ def main(words):
         sent = next((Path(one) for one in words[1:] if Path(one).is_dir()), None)
         if sent and not done.returncode:
             tidy.after_send(sent)
+        if words[0] == "test" and not done.returncode and "--game" not in words:
+            retry_board()
     return done.returncode
 
 

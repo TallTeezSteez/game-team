@@ -30,8 +30,8 @@ def questions(guess, games, usual="free", currency="usd"):
     return [
         ("name", "What is the game called?", lambda _: guess["name"]),
         ("id", "Its short name for folders. Small letters and dashes. It never changes afterwards", lambda so_far: re.sub(r"[^a-z0-9]+", "-", so_far["name"].lower()).strip("-")[:40].strip("-") or guess["id"]),
-        ("line", "One line under its name", lambda _: ""),
-        ("about", "What does one do in it? Two sentences, no spoilers", lambda _: ""),
+        ("line", "One line under its name", lambda _: guess.get("line", "")),
+        ("about", "What does one do in it? Two sentences, no spoilers", lambda _: guess.get("about", "")),
         *([("module", "The folder in Source with the game's code", lambda _: guess["module"])] if guess["engine"] == "unreal" else [("exe", "The program that starts it, like MyGame.exe", lambda so_far: re.sub(r"[^A-Za-z0-9]", "", so_far["name"]) + ".exe")]),
         ("play", "How is it played? solo, friends (one hosts, others join), or server (that, and a server that is always on)", lambda _: "solo"),
         ("most", "How many can play together at most?", lambda so_far: "8" if together(so_far) else None),
@@ -80,6 +80,7 @@ def ports(games, count):
 def definition(answers, guess, games, brand):
     found = {"format": 1, "id": answers["id"], "name": answers["name"], "line": answers["line"], "about": answers["about"], "accent": answers.get("accent") or guess["accent"], "engine": guess["engine"]}
     found.update({key: answers[key] for key in ("module", "exe") if key in answers})
+    found.update({key: guess[key] for key in ("story", "picture") if key in guess})
     if yes(answers["saves"]):
         found["open"] = SAVE
     modes = PLAY[answers["play"]]
