@@ -10,7 +10,7 @@ const folders=new Map([
  ['docs/showcase','screenshot'],['screenshots','screenshot'],['game/saved/screenshots','screenshot'],
  ['saved/screenshots','screenshot'],['localevidence','screenshot'],['production/evidence','screenshot']
 ]);
-const skip=/^\.|(?:^|[^a-z0-9])(?:private|spoilers?)(?:$|[^a-z0-9])|^(?:caches?|__pycache__|node_modules|intermediate|deriveddatacache|binaries|temp|tmp|thumbnails)$/i;
+const skip=/^\.|(?:^|[^a-z0-9])(?:private|spoilers?)(?:$|[^a-z0-9])|^(?:caches?|__pycache__|node_modules|site-packages|intermediate|deriveddatacache|binaries|temp|tmp|thumbnails)$/i;
 function category(name,folder){
  if(/\.pdf$/i.test(name))return 'document';
  if(!/\.(?:png|webp|jpe?g)$/i.test(name))return;
@@ -26,12 +26,12 @@ function finished(data,name){
  return data.subarray(-2).toString('hex')==='ffd9'
 }
 const stamp=s=>[s.ino,s.size,s.mtimeMs,s.ctimeMs].join(':');
-export function collector(source,destination,save=saveFile){
+export function collector(source,destination,save=saveFile,preview){
  const root=path.resolve(source),target=path.resolve(destination),known=new Map();
  const inside=path.relative(root,target);
  if(!path.isAbsolute(inside)&&!/^\.\.([\\/]|$)/.test(inside))throw Error('Choose a gallery folder outside the game.');
  return async function scan(){
-  const base=await fs.realpath(root),seen=new Set(),result={saved:0,failed:0};
+  const base=await fs.realpath(root),seen=new Set(),models=[],result={saved:0,failed:0};
   if((await fs.lstat(root)).isSymbolicLink())throw Error('Choose the game folder itself.');
   async function visit(dir,prefix='',folder){
    for(const entry of await fs.readdir(dir,{withFileTypes:true})){
@@ -45,6 +45,12 @@ export function collector(source,destination,save=saveFile){
       continue
      }
      if(!entry.isFile()||prefix&&!folder)continue;
+     if(preview&&/^(localevidence|sourceart)\//.test(prefix)&&/\.fbx$/i.test(name)){
+      const stat=await fs.lstat(file);
+      if(stat.isFile()&&stat.size&&stat.size<=160*1024*1024)models.push({file,time:stat.mtimeMs,stamp:stamp(stat),
+       current:async()=>!path.relative(file,await fs.realpath(file))&&stamp(await fs.lstat(file))===stamp(stat)});
+      continue
+     }
      const kind=category(name,folder);if(!kind)continue;
      const stat=await fs.lstat(file);
      if(!stat.isFile()||!stat.size||stat.size>MAX_FILE)continue;
@@ -60,13 +66,18 @@ export function collector(source,destination,save=saveFile){
   }
   await visit(base);
   for(const file of known.keys())if(!seen.has(file))known.delete(file);
+  try{if(await preview?.(target,models))result.saved++}catch{result.failed++}
   return result
  }
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const [source,destination,flag,...extra]=process.argv.slice(2);
- if(!source||!destination||flag&&flag!=='--watch'||extra.length)throw Error('Use node collect.mjs <game folder> <gallery folder> [--watch]');
- const scan=collector(source,destination);
+ if(!source||!destination||flag&&flag!=='--watch'||extra.length&&(![2,3].includes(extra.length)||extra[0]!=='--blender'||!path.isAbsolute(extra[1])))
+  throw Error('Use node collect.mjs <game folder> <gallery folder> [--watch [--blender <absolute Blender path> [private key path]]]');
+ const {previews,blender,modelKey,publicKey}=extra.length?await import('./models.mjs'):{};
+ const key=extra[2]?await modelKey(extra[2]):null;
+ if(key)console.log('Public model key for Save Point:',publicKey(key));
+ const scan=collector(source,destination,saveFile,extra.length?previews(blender(extra[1]),key):null);
  do{
   try{
    const {saved,failed}=await scan();

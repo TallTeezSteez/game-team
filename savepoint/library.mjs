@@ -1,7 +1,7 @@
 // Private gallery. The full path stays here. An approval follows the bytes, never the file name.
 import fs from 'node:fs';
 import path from 'node:path';
-import {createHash,randomUUID} from 'node:crypto';
+import {createHash,randomUUID,createPublicKey,verify} from 'node:crypto';
 const io=fs.promises;
 export const MAX_FILE=32*1024*1024;
 const types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',pdf:'application/pdf'};
@@ -46,6 +46,7 @@ async function read(x){
 }
 export function library(dir){
  const folder=id=>path.join(dir,'library',id);
+ const models=new Map();
  function list(id){
   try{return entries(folder(id),fs.readdirSync(folder(id),{withFileTypes:true}))}
   catch{return new Map()}
@@ -59,19 +60,33 @@ export function library(dir){
    const config=JSON.parse((await io.readFile(path.join(dir,'library.json'),'utf8')).replace(/^\uFEFF/,''));
    for(const p of projects){
     if(!p.repo)continue;
-    const source=config[(p.repo.includes('/')?p.repo:owner+'/'+p.repo).toLowerCase()];
+    const repo=(p.repo.includes('/')?p.repo:owner+'/'+p.repo).toLowerCase(),setting=config[repo];
+    const source=typeof setting==='string'?setting:setting?.folder;
+    if(models.get(p.id)?.key!==setting?.modelKey||models.get(p.id)?.repo!==repo)models.delete(p.id);
     if(typeof source!=='string'||!path.isAbsolute(source))continue;
     try{
-     const local=list(p.id),files=entries(source,await io.readdir(source,{withFileTypes:true}));
+     const local=list(p.id),names=await io.readdir(source,{withFileTypes:true}),files=entries(source,names);
      for(const x of files.values())if(!local.has(x.id)){
       const got=await read(x);if(got)await saveFile(folder(p.id),x.name+'.'+x.ext,got.data,x.category,x.time)
      }
+     if(setting.modelKey){
+      const key=createPublicKey({key:Buffer.from(setting.modelKey,'base64'),type:'spki',format:'der'});
+      if(key.asymmetricKeyType!=='ed25519')continue;
+      const verified=new Map(),prior=models.get(p.id)?.verified;
+      for(const f of names){
+       const m=f.isFile()&&/^\.model-([a-f0-9]{64})-([\w-]{86})$/.exec(f.name);
+       if(!m||files.get(m[1])?.category!=='screenshot')continue;
+       const [,id,proof]=m;
+       if(prior?.get(id)===proof||verify(null,Buffer.from(id),key,Buffer.from(proof,'base64url')))verified.set(id,proof)
+      }
+      models.set(p.id,{key:setting.modelKey,repo,verified})
+     }
     }catch(e){console.warn('Gallery will retry a shared folder:',e.code)}
    }
-  }catch(e){if(e.code!=='ENOENT')console.warn('Check the gallery folder settings:',e.code)}
+  }catch(e){models.clear();if(e.code!=='ENOENT')console.warn('Check the gallery folder settings:',e.code)}
   finally{running=false}
  }
- return {sync,list,
+ return {sync,list,models:(id,repo)=>models.get(id)?.repo===repo?models.get(id)?.verified:undefined,
   save:(id,...args)=>saveFile(folder(id),...args),
   async get(id,hash){const item=list(id).get(hash);if(item)try{return await read(item)}catch{return}}
  }

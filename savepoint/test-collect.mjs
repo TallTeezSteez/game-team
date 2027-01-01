@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {collector} from './collect.mjs';
-import {MAX_FILE,saveFile} from './library.mjs';
+import {MAX_FILE,saveFile,library} from './library.mjs';
+import {modelKey,publicKey,previews} from './models.mjs';
 
 const home=await fs.mkdtemp(path.join(os.tmpdir(),'sp-collect-')),root=path.join(home,'game'),folder=path.join(home,'gallery');
 const png=await fs.readFile(new URL('./icon-192.png',import.meta.url)),larger=await fs.readFile(new URL('./icon-512.png',import.meta.url));
@@ -20,6 +21,7 @@ try{
  for(const name of ['Game/Saved/Screenshots/Windows/Walk','Saved/Screenshots/Run','LocalEvidence/Jump','Production/Evidence/Climb','docs/showcase/Look'])await put(name+'.png');
  for(const name of ['unknown','Archive/Old','docs/Notes','References/.draft','SourceArt/cache/Old','References/(private)/Ending','Screenshots/Ending (spoiler)','LocalEvidence/Private/Map'])await put(name+'.png');
  await put('References/fake.png',Buffer.from('0000000049454e4400000000','hex'));
+ await put('LocalEvidence/Tools/Lib/site-packages/extras/sample.png');
  await fs.truncate(await put('Screenshots/large.png'),MAX_FILE+1);
  await fs.symlink(path.join(root,'Archive'),path.join(root,'References','redirect'),'junction');
  const output=[],store=async(dir,name,data,kind,time)=>{
@@ -41,6 +43,33 @@ try{
  let online=false;
  const retry=collector(root,folder,(...args)=>{if(!online)throw Error('Offline');return store(...args)});
  assert((await retry()).failed>0);online=true;assert.deepEqual(await retry(),{saved:10,failed:0});
- assert.equal((await fs.readdir(folder)).length,before+1,'reconnect without duplication')
+ assert.equal((await fs.readdir(folder)).length,before+1,'reconnect without duplication');
+ const key=await modelKey(path.join(home,'game.pem')),exports=path.join(home,'models'),rendered=[];
+ const mesh=await put('LocalEvidence/SM_Wheel.fbx','v1');
+ await put('SourceArt/spoiler/Plot.fbx');await put('LocalEvidence/private.fbx');await put('References/Old.fbx');
+ let now=Date.now()+20000;
+ const render=async f=>{rendered.push(path.basename(f));return Buffer.from([255,216,255,rendered.length,255,217])};
+ const watch=()=>collector(root,exports,async()=>false,previews(render,key,()=>now)),tick=watch();
+ assert.equal((await tick()).saved,1);
+ await fs.writeFile(mesh,'new version');
+ now+=299999;assert.equal((await tick()).saved,0);
+ now++;assert.equal((await tick()).saved,1);
+ assert.equal((await watch()()).saved,0,'restart skips unchanged models');
+ assert.deepEqual(rendered,['SM_Wheel.fbx','SM_Wheel.fbx']);
+ await fs.writeFile(mesh,'same visible model, exported again');
+ const again=collector(root,exports,async()=>false,previews(async()=>Buffer.from('ffd8ff02ffd9','hex'),key,()=>now));
+ assert.equal((await again()).saved,0,'identical renders do not count as new pictures');
+ const files=library(home),repo='studio/game',projects=[{id:'game',repo:'game'}];
+ const sync=async modelKey=>{
+  await fs.writeFile(path.join(home,'library.json'),JSON.stringify({[repo]:{folder:exports,modelKey}}));
+  await files.sync(projects,'Studio');
+  return files.models('game',repo)
+ };
+ await saveFile(exports,'Model preview - Other.jpg',Buffer.from('ffd8ffabffd9','hex'),'screenshot');
+ assert.equal(await sync(),undefined);
+ assert.equal((await sync(publicKey(key))).size,2,'a matching name does not grant approval');
+ assert.equal(files.list('game').size,3);
+ assert.equal((await sync(publicKey(await modelKey(path.join(home,'other.pem'))))).size,0);
+ assert.equal(files.models('game','studio/other'),undefined)
 }finally{await fs.rm(home,{recursive:true,force:true})}
 console.log('Passed: gallery collection, filtering, changed files and reconnection');

@@ -60,6 +60,26 @@ On the computer running Save Point, put the matching full GitHub name in lowerca
 
 The collector checks every 12 seconds for root PDFs and title art, references in `Reference`, `References`, `ArtSource/ConceptArt` and `SourceArt`, and pictures in `Screenshots`, `Saved/Screenshots`, `Game/Saved/Screenshots`, `docs/showcase`, `LocalEvidence` and `Production/Evidence`. It skips hidden, private and spoiler-marked paths. Save Point checks the share every 15 seconds. Open pages refresh every 20 seconds. Imports are copies. Removing a source file leaves its gallery history in the private folder and in `data/library`.
 
+### Live model previews
+
+With Blender 5.3 on the build PC, add `--blender "/full/path/to/blender"` after `--watch`. Every five minutes the collector can turn one recent FBX export from `LocalEvidence` or `SourceArt` into a studio view of its shape. It picks the newest unseen file from the past hour, up to 160 MB. It never starts the game. When exports stop, the gallery catches up and waits.
+
+To share these previews automatically, use only a game whose unmarked models are safe to show. Give the collector a separate private key file per game, outside the game and share. It creates the key on first use.
+
+```
+node savepoint/collect.mjs "/path/to/game" "/private/share/my-game" --watch --blender "/full/path/to/blender" "/local/my-game.pem"
+```
+
+Copy only the **public model key** it prints into the game's entry in `data/library.json` on the viewing PC.
+
+```json
+{"owner/my-game":{"folder":"/private/share/my-game","modelKey":"public model key here"}}
+```
+
+Turn the game on in Settings. Only previews signed by that collector get automatic approval. **Undo** hides one, even after a restart. Restore the plain folder setting to stop automatic sharing. Existing manual approvals still apply.
+
+Choose **Go on stream**, open the game and select **Play updates** in Gallery. The latest 12 visible images rotate every 12 seconds with current jobs and recent changes. New images go first. Press Escape to leave.
+
 ## Show your storyboard and notes
 Works with a folder of Markdown pages and Excalidraw boards, like Drift or Obsidian keep.
 
