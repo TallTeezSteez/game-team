@@ -23,6 +23,35 @@ Each row: what the owner might say | the game-dev term | what it means.
 | jagged edges, shimmer | aliasing | Stair-step edges; fixed by anti-aliasing |
 | smeary when I move | ghosting | Leftover trails from the smoothing method |
 | the mood | tone, atmosphere | What the light, colour and sound make you feel |
+| real fog the light shines through | volumetric fog | Mist with depth that catches sun and lamps, and holds shadows |
+| mist sitting low over the water | height fog | Thicker near the ground, thinner higher up |
+| light beams from a window or lamp | light shafts | Visible rays where light cuts through dust or mist |
+| the most real light there is | path tracing | Follows light the full way, for pictures and films. Too slow to play |
+| soft light from the whole sky | sky light | Fills shadows with the sky's own colour |
+| a sky that changes by itself | sky atmosphere | Real air colours: blue noon, red sunset, haze far away |
+| real clouds with shape | volumetric clouds | Clouds with depth that the sun lights and that cast shade |
+| the low sun just before evening | golden hour | Long shadows and warm light |
+| light from a real photo of a sky | HDRI, image-based lighting | A wrap-around picture that lights the scene |
+| bright parts shine, dark parts keep detail | HDR, dynamic range | More steps between black and the brightest white |
+| fits all that light on my screen | tone mapping | Squeezes real brightness into what a monitor can show |
+| eyes getting used to the dark | auto exposure, eye adaptation | The picture slowly brightens or darkens |
+| warm light, cool light | colour temperature, white balance | Orange lamps against a blue evening |
+| a ready-made colour look | LUT, film look | One table that shifts every colour |
+| sharp shadows up close | virtual shadow maps | Very fine shadows that hold up at 4K |
+| soft edge on a shadow | penumbra, soft shadows | Shadows blur the farther they fall |
+| tiny shadow right where things touch | contact shadows | Keeps small things from looking like they float |
+| light from behind around the edges | rim light, backlight | Lifts a person off the background |
+| main light, soft light, edge light | key, fill and rim | The three lights that shape a face |
+| light saved ahead of time | baked lighting, lightmaps | Fast, but it can't move |
+| light worked out as you play | dynamic lighting | Sun and lamps can move and change |
+| reflections only of what's on screen | screen-space reflections | Cheap, but they vanish at the screen edge |
+| mirrors the whole room, even behind me | ray-traced reflections | Real reflections, also of things off screen |
+| a saved reflection of one spot | reflection capture, cubemap | Cheap stand-in for real reflections |
+| surfaces shine more at a low angle | Fresnel | Water is see-through below you and a mirror far out |
+| speed blur | motion blur | Smears fast movement like a film camera |
+| colour fringes or dots like old film | chromatic aberration, film grain | Lens effects. A little goes a long way |
+| dark corners of the picture | vignette | Draws the eye to the middle |
+| crisp, clean picture | clarity, sharpening, texture filtering | Enough pixels, sharp textures and a light touch of sharpening |
 
 ## Models and textures
 
@@ -45,6 +74,29 @@ Each row: what the owner might say | the game-dev term | what it means.
 | pieces that snap together | modular kit | Walls, planks and rails built to combine |
 | the outline of it | silhouette | Can you tell what it is from its shape alone? |
 | the star piece people will remember | hero asset | Gets the most time: the ship, the main character |
+| the pure colour, no light in it | albedo, base colour | The first picture of a PBR material |
+| is it metal or not | metallic | On or off. Almost nothing real is in between |
+| small bumps that really stick out | displacement, tessellation | Real depth in the surface, not faked with light |
+| depth in bricks without more model | parallax occlusion | Looks deep from most angles, flat at the edge |
+| light glowing through skin, wax or leaves | subsurface scattering | Ears and fingers glow against the sun |
+| soft fuzz on velvet or wool | sheen, cloth shading | A light edge on fabric |
+| lacquer over paint | clear coat | A second shiny layer, like on a car |
+| shine that runs one way, like hair or brushed steel | anisotropy | The highlight stretches along the lines |
+| glows by itself | emissive | Lamps, screens, embers |
+| see-through, or cut-out holes | translucency, opacity mask | Glass against leaves and nets |
+| all the surface maps in one picture | packed texture, ORM | Saves memory: shadow, roughness and metal together |
+| extra fine detail up close | detail map, detail normal | A small pattern that shows when you lean in |
+| one material, many looks | master material, material instance | Change one, or change all |
+| no stretching on slopes and cliffs | triplanar mapping | Lays the texture on from three sides |
+| hides the repeat | macro variation, stochastic tiling | Big soft changes across a repeating texture |
+| texture from photos of the real thing | photogrammetry, scans | Real stone or bark turned into a model |
+| copy the detail of a fine model to a light one | baking, high to low poly | Looks rich, runs fast |
+| same sharpness on everything | texel density | Texture pixels for each metre, kept equal |
+| blurry until it loads | texture streaming, mipmaps | Loads the size that's needed for the distance |
+| softened edge that catches light | bevel, chamfer | Real edges are never razor sharp |
+| layout of bricks or paving | bond, coursing, joints | Rows that line up, with the seams shifted evenly |
+| two surfaces flicker through each other | z-fighting | Two faces in the same place |
+| poking through clothes or walls | clipping | One model passes through another |
 
 ## World and nature
 
@@ -78,6 +130,13 @@ Each row: what the owner might say | the game-dev term | what it means.
 | light wobbling on the sea floor | caustics | Moving light patterns under water |
 | the storm builds up | weather blend, storm intensity | One value that drives waves, wind, rain and sky |
 | flips over | capsize | Tips past the point it can come back from |
+| puddles and wet stone after rain | wetness, puddles | Darker colour and smoother shine, with water in the low spots |
+| rain you can see falling | rain streaks, splashes | Drops in the air, and rings where they land |
+| fine mist off breaking waves | sea spray, spindrift | Droplets the wind carries |
+| water shape from real wave maths | FFT ocean, Gerstner waves | Two ways to build moving waves |
+| things behind water or glass look bent | refraction | Light turns when it passes into water |
+| how clear the water is | turbidity, clarity | Silt and algae shorten how far you see |
+| far mountains turn pale and blue | aerial perspective | Air between you and them. Makes distance feel real |
 | ship breaks where you hit it | destruction, fracture (Chaos) | Pieces break off at the point of impact |
 
 ## Characters and animation
@@ -97,6 +156,17 @@ Each row: what the owner might say | the game-dev term | what it means.
 | the face talking | facial animation, lip sync | Mouth and expression matching the voice |
 | grabbing the wheel in the right spot | hand IK, interaction alignment | Hands land exactly on the object |
 | goes limp when dead | ragdoll | Physics takes over the body |
+| takes bigger or smaller steps | stride length, stride warping | Step size matched to the speed she moves |
+| how fast the legs go | cadence, step rate | Steps a minute |
+| hips and shoulders move with the step | weight shift, counter-rotation | They turn against each other in a real walk |
+| eases in and out of walking | start and stop transitions | No sliding, no snapping |
+| leans into a turn | lean, banking | Weight moves before the feet do |
+| the animation moves the person | root motion | The body drives the distance, so feet stay put |
+| real person's movement recorded | motion capture | Played back on the character |
+| blinks, and looks at things | eye tracking, look-at, saccades | Small eye moves that make a face alive |
+| expressions as sliders | blend shapes, morph targets | Smile, blink and brow mixed by numbers |
+| real strands of hair | groom, strand hair | Single hairs, or cards when it has to be cheap |
+| looks almost human, but creepy | uncanny valley | Close to real, with something a little off |
 
 ## Effects and transitions
 
@@ -110,6 +180,14 @@ Each row: what the owner might say | the game-dev term | what it means.
 | tiny freeze when you hit | hit stop | A split-second pause that makes a hit feel heavy |
 | fade between places | transition | Fade, cut or wipe from one scene to another |
 | the movie parts | cutscene, cinematic (Sequencer) | Scenes you watch |
+| little specks floating in the light | dust motes, light particles | Tiny particles that catch the sun |
+| sparks and glowing ash | embers | Small bright particles that rise and fade |
+| picture made of a few frames, like a flame | flipbook, sprite sheet | A small film on a flat card |
+| lots of particles without slowing down | GPU particles | The graphics card moves them |
+| smoke that really swirls | fluid simulation | Worked out live, or baked first |
+| particles that fade into things | soft particles, depth fade | No hard line where smoke meets a wall |
+| heat wobble in the air | heat haze, distortion | Bends the picture behind it |
+| ribbon behind a sword or a boat | trail, ribbon | A strip that follows the movement |
 
 ## Sound
 
@@ -241,6 +319,12 @@ Each row: what the owner might say | the game-dev term | what it means.
 | picture tears in half | screen tearing, VSync | The screen and the game out of step |
 | picks settings for my PC | hardware benchmark, auto-detect | A short test at the first start |
 | all low, all high | scalability presets | One choice that sets many |
+| swaps to lighter models far away | level of detail (LOD) | Less detail where you can't see it |
+| doesn't draw what I can't see | culling, occlusion culling | Skips things behind you or behind walls |
+| the small program that colours each pixel | shader | Runs on the graphics card |
+| how full the graphics card's memory is | VRAM, texture pool | Too full gives blur and stutter |
+| which cards can do the fancy light | hardware ray tracing (RTX) | Needs special cores. Others use the software way |
+| sharpness kept by drawing at a lower size | screen percentage, render scale | The biggest speed switch at 4K |
 
 ## How the team works
 

@@ -6,6 +6,10 @@ The newest version first. Your games get it when you say "update the game team".
 
 Describe a game idea in your own words. Codex and Claude use the game's own meanings first, then the shared word book. The brief carries the agreed meaning and checks into the job after you approve it. A game with its own skill in just one folder keeps that skill for both.
 
+## 1.19
+
+**[84 more words for a beautiful picture](team/shared/word-book.md):** volumetric fog, light particles, path tracing, sky light, HDR, PBR surfaces, skin and hair, strides, sea spray and more. Say it in your own words, and the team knows the game-dev term.
+
 ## 1.18.1
 
 Finished jobs use the saved board revision. Pinned issues and jobs still linked elsewhere on the board stay open. Moving another chat's job needs a handover. The board moves older delivered jobs before counting for an overnight test.
