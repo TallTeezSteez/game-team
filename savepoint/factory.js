@@ -1,251 +1,168 @@
-// A toy factory floor driven by the same filtered snapshot as the workbench.
-// No background connections. One character per known thread, otherwise one per job.
+// Home and individual games use the same filtered board and one shared studio layout.
 const Factory=(()=>{
- const icon='<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 18V3h4v7l6-4v4l7-4v12H1Zm3-5v2h2v-2H4Zm5 0v2h2v-2H9Zm5 0v2h2v-2h-2Z"/></svg>';
- const labels={open:'Building',sent:'To check',hold:'On hold'},signals={open:'#7ce7c3',sent:'#ffd08c',hold:'#c0b7dc'};
- const uniforms=['#70ebcd','#ffb87b','#c9a2ff','#7cc6ff','#ff93b8','#ffe171'];
+ const icon='<svg width="22" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 14h6l3 3c2 2 4 0 4-2l-2-9q-1-3-4-3H7Q4 3 3 6l-2 9c0 2 2 4 4 2Z"/><path d="M5 9h6M8 6v6m6-2h2m0-3h2"/></svg>';
+ const labels={open:'Building',sent:'To check',hold:'On hold'},signals={open:'#76dfba',sent:'#ffca82',hold:'#b6b2d2'};
+ const uniforms=['#70ebcd','#ffb87b','#c9a2ff','#7cc6ff','#ff93b8','#ffe171','#99dd87','#f99978','#b9acfe','#6ee3fb'];
  const number=i=>String(i+1).padStart(2,'0');
  const meaningful=s=>s&&!/^(?:[-–—.?]+|n\/a|none|unassigned|tbd)$/i.test(s.trim())?s.trim():'';
- function crew(p,stream,byJob=false){
-  const groups=new Map(),jobs=(p.board||p.bench)?.jobs||[];
-  for(const [index,job] of jobs.entries()){
-   const worker=stream?'':meaningful(job.assignment?.worker);
-   const key=(!byJob&&((!stream&&job.chat)||worker.toLowerCase()))||'job:'+(job.id??index);
-   if(!groups.has(key))groups.set(key,{key,name:worker,jobs:[]});
-   groups.get(key).jobs.push({...job,state:p.board?.paused?'hold':job.state});
-  }
-  const rank=j=>['open','sent','hold'].indexOf(j.state);
-  const people=[...groups.values()];
-  for(const person of people)person.jobs.sort((a,b)=>rank(a)-rank(b));
-  people.sort((a,b)=>rank(a.jobs[0])-rank(b.jobs[0]));
-  return people.map((x,i)=>({...x,i,name:x.name||'Station '+number(i),color:uniforms[i%6],state:x.jobs[0].state}));
- }
- function page(p){
-  const jobs=(p.board||p.bench)?.jobs||[],paused=p.board?.paused;
-  const checked=S.checked&&Number.isFinite(Date.parse(S.checked))?when(S.checked):'No sync yet';
-  const source=p.board?'Board':'GitHub';
-  const counts=Object.keys(labels).map(k=>`<span><b style="color:${signals[k]}">${jobs.filter(j=>(paused?'hold':j.state)===k).length}</b>${labels[k]}</span>`).join('');
-  return `<section class="factory">
-   <nav><button class="btn" id="factory-back" data-factory="back">‹ Back to ${open.towerBack?'Home factory':'game'}</button><button id="factory-motion" class="btn" data-factory="motion"></button></nav>
-   <div class="mill-top"><div><div class="mill-kicker">${icon} Game Factory</div><h1>${e(p.name)}</h1></div><div class="mill-counts" aria-label="Job counts">${counts}</div></div>
-   <div class="mill-layout"><div class="mill-machine-wrap"><div class="mill-machine">
-    <div class="mill-stage"><canvas id="factory-floor" width="512" height="294" aria-hidden="true"></canvas><div id="mill-workers"></div></div>
-    <div class="mill-tools" id="mill-tools"></div></div>
-    <div class="mill-roster" id="mill-roster"></div></div>
-    <div class="mill-card" id="mill-card" aria-live="polite" tabindex="-1"></div></div>
-   <p class="mill-note">${p.problems?.board||p.problems?.repo?'Last available snapshot · ':''}${source} sync · ${e(checked)}. The crew illustrates assigned work. Movement is playful, not a live activity log.${S.stream?' Thread names and links are hidden on stream.':''}</p>
-  </section>`
- }
- function order(p,j){
-  const assignment=S.stream?null:j.assignment;
-  const info=(title,text)=>meaningful(text)?`<strong>${title}</strong><p>${e(text)}</p>`:'';
-  const links=S.stream?'':j.pull?out(T3+encodeURI(p.repo)+'/'+j.pull,'T3 Code','out')+out(GH+encodeURI(p.repo)+'/pull/'+j.pull,'GitHub','out'):
-   (j.chat?out(j.chat,'T3 Code','out'):p.lead?out(p.lead,'Lead’s chat','out'):'')+(p.repo?out(GH+encodeURI(p.repo)+((j.issue||p.issue)?'/issues/'+(j.issue||p.issue):''),'GitHub','out'):'');
-  return `<div class="mill-order"><span class="mill-state" style="--signal:${signals[j.state]}">${labels[j.state]}</span>
-   <h3>${e(j.title)}</h3>${info('Where it stands',assignment?.status)}${info('Next step',assignment?.next)}
-   ${links?`<div class="mill-links">${links}</div>`:''}</div>`
- }
- let frame=0,action,observer,startTower;
- const stop=()=>{cancelAnimationFrame(frame);observer?.disconnect();observer=null;action=startTower=null};
- // Keep the station numbers and grouping used when entering a game's factory.
- function roster(p,stream,mode){
-  const threads=crew(p,stream),shared=threads.some(w=>w.jobs.length>1);
-  const byJob=shared&&(mode??threads.length===1);
-  return {threads,shared,byJob,all:byJob?crew(p,stream,true):threads}
- }
- function levels(projects,stream,review){
-  const rows=[];
+ // A desk stands for one assignment. Keep its identity across updates, including a change of state.
+ function assignments(projects){
+  const buckets={open:[],sent:[],hold:[]};
   for(const p of projects){
-   if(p.kind!=='Games'||p.board?.paused)continue;
-   const {all,byJob}=roster(p,stream);
-   for(let i=0;i<all.length;i+=6){
-    const people=all.slice(i,i+6).filter(w=>w.state==='open'||(review&&w.state==='sent'));
-    if(people.length)rows.push({p,byJob,people,floor:i/6})
+   if(p.kind!=='Games')continue;
+   for(const [i,job] of ((p.board||p.bench)?.jobs||[]).entries()){
+    const state=p.board?.paused?'hold':job.state;
+    buckets[state]?.push({p,job,state,key:JSON.stringify([p.id,job.id??i])})
    }
   }
-  return rows
+  return Object.values(buckets).flat()
+ }
+ const capacity=10;
+ function desks(list,selected){
+  const team=list.slice(0,capacity);
+  if(selected&&!team.includes(selected))team[capacity-1]=selected;
+  return team
+ }
+ const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function studio(jobs,state){
+  const tabs=Object.entries({all:'All',...labels}).map(([kind,label])=>{
+   const n=kind==='all'?jobs.length:jobs.filter(w=>w.state===kind).length;
+   return `<button id="status-${kind}" data-factory="filter" data-kind="${kind}" aria-pressed="${kind===state.filter}" style="--signal:${signals[kind]||'#fff'}">${label} <b>${n}</b></button>`
+  }).join('');
+  return `<div class="studio">
+   <div class="studio-bar"><div class="studio-tabs" role="group" aria-label="Filter jobs">${tabs}</div>
+    <button id="studio-motion" class="btn" data-factory="motion">${state.paused?'Play':'Pause'} animation</button></div>
+   <div class="studio-grid">
+    <div class="studio-view"><div class="studio-room"><canvas id="studio-scene" width="480" height="286" aria-hidden="true"></canvas><div id="studio-desks"></div></div>
+     <div class="studio-detail" id="studio-detail"></div></div>
+    <div class="studio-side"><div class="studio-head"><b>Assignments</b><button id="studio-cycle" class="btn" data-factory="cycle"></button></div>
+     <div id="studio-list" role="group" aria-label="Assignments"></div></div>
+   </div>
+   <p class="studio-note">One desk per job${jobs.length>capacity?', up to ten on screen. Pick any assignment to bring it into view':'. Select a desk to follow its work'}. ${S.checked&&Number.isFinite(Date.parse(S.checked))?'Last sync · '+e(when(S.checked)):'Waiting for a sync'}.</p>
+  </div>`
+ }
+ function stateFor(key){
+  const state=(open.studios??={})[key]??={filter:'all',paused:reduced(),auto:!reduced(),time:0,age:0};
+  return state
  }
  function home(){
-  if(!S.projects.some(p=>p.kind==='Games'))return '';
-  const state=open.tower??={},expanded=!!state.expanded;
-  let rows=levels(S.projects,S.stream,state.review);
-  // Let a quiet shift show finished work, unless the viewer chose active only.
-  if(!rows.length&&state.review==null)rows=levels(S.projects,S.stream,true);
-  const quiet=rows.length>0&&rows.every(row=>row.people[0].state==='sent');
-  const review=state.review??quiet;
-  const games=new Set(rows.map(row=>row.p.id)).size;
-  const summary=games?count(games,'game')+' · '+count(rows.length,'floor')+(quiet?' to check':''):'Off shift';
-  const level=({p,people,floor},i)=>{
-   const jobs=people.flatMap(w=>w.jobs),active=jobs.filter(j=>j.state==='open').length;
-   const reviews=review&&jobs.filter(j=>j.state==='sent').length;
-   const status=[active&&active+' building',reviews&&reviews+' to check'].filter(Boolean).join(' · ');
-   return `<div class="tower-level">
-    <button class="tower-sign" data-factory="visit" data-row="${i}" id="level-${i}"><small>Floor ${number(floor)} ↗</small><b>${e(p.name)}</b><span>${status}</span></button>
-    <div class="tower-stage"><canvas width="688" height="106" aria-hidden="true"></canvas>${people.map((w,j)=>{
-     const title=e(p.name+' · '+w.name+' · '+w.jobs[0].title);
-     return `<button class="mill-worker" id="station-${i}-${j}" data-factory="visit" data-row="${i}" data-station="${j}" title="${title}" aria-label="Inspect ${title}"></button>`
-    }).join('')}</div></div>`
-  };
-  if(expanded)startTower=()=>animateTower(rows,state);
-  if(expanded)action=d=>{
-   if(d.factory==='visit'){
-    const row=rows[d.row],person=row.people[d.station??0];
-    open.towerBack={y:scrollY,id:d.station==null?'level-'+d.row:`station-${d.row}-${d.station}`};
-    open.mill={game:row.p.id,selected:person.key,byJob:row.byJob,paused:state.paused};
-    open.factory=at=row.p.id;draw(true);$('#factory-back').focus({preventScroll:true})
-   }else if(d.factory==='review'){state.review=!review;draw()}
-   else if(d.factory==='motion'){state.paused=!state.paused;draw()}
-  };
-  state.paused??=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  return `<section class="tower">
-   <button id="tower-toggle" data-factory="tower" aria-expanded="${expanded}" aria-controls="tower-building">${icon} Game Factory <span>${summary}</span><i aria-hidden="true"></i></button>
-   <div id="tower-building" ${expanded?'':'hidden'}>${expanded?`
-    <div class="tower-tools"><button class="btn" id="tower-review" data-factory="review" aria-pressed="${review}">Include jobs to check</button>
-    ${rows.length?`<button class="btn" id="tower-motion" data-factory="motion">${state.paused?'Play':'Pause'} animation</button>`:''}</div>
-    ${rows.length?`<canvas id="tower-roof" width="512" height="62" aria-hidden="true"></canvas>${rows.map(level).join('')}`:''}
-    <div class="tower-bottom"><span>${rows.length?'Pick a worker or floor to inspect assignments. Animation follows the board.':'No active game floors. New assignments appear here after sync.'}</span><button class="btn" data-factory="tower">Collapse ↑</button></div>`:''}</div></section>`
+  const games=S.projects.filter(p=>p.kind==='Games');
+  if(!games.length)return '';
+  const jobs=assignments(games),state=stateFor('home'),expanded=!!state.expanded;
+  const active=jobs.filter(w=>w.state==='open').length,review=jobs.filter(w=>w.state==='sent').length;
+  return `<section class="studio-home">
+   <button id="studio-toggle" data-factory="toggle" aria-expanded="${expanded}" aria-controls="studio-body">${icon} Game Factory <span>${active} building · ${review} to check</span><i aria-hidden="true"></i></button>
+   <div id="studio-body" ${expanded?'':'hidden'}>${expanded?studio(jobs,state):''}</div></section>`
  }
- // One shared workshop and clock for the whole building. The lift travels
- // through a continuous shaft, even when only a few floors are visible.
- function animateTower(rows,state){
-  const roof=$('#tower-roof');
-  if(!roof)return;
-  const source=document.createElement('canvas');source.width=512;source.height=294;
-  const render=workshop(source,'Game Factory',true),visible=new Set();
-  render([],null,0,0);roof.getContext('2d').drawImage(source,0,0);
-  const stages=[...document.querySelectorAll('.tower-stage')];
-  function paint(i){
-   const stage=stages[i],c=stage.firstElementChild.getContext('2d'),t=state.time||0;
-   const places=render(rows[i].people,null,t+i*2.7,0);
-   for(let k=0;k<2;k++)c.drawImage(source,0,63+k*111,322,106,k*322,0,322,106);
-   places.forEach(([x,y],j)=>{
-    const b=stage.children[j+1],half=j<3?0:1;
-    b.style.left=(x+half*322)/688*100+'%';b.style.top=(y-63-half*111)/106*100+'%'
-   });
-   const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
-   rect(644,0,44,106,'#111429');
-   for(const x of [648,681]){
-    rect(x,0,3,106,'#55587c');rect(x+5,0,1,106,'#373954');
-    for(let y=0;y<106;y+=53)rect(x,y+7,3,5,'#91eed7')
-   }
-   const distance=rows.length*106-49;
-   const y=Math.round((.5-.5*Math.cos(t*48/distance))*distance)+6-i*106;
-   rect(664,0,3,Math.max(0,y),'#85708f');
-   rect(650,y,32,36,'#764452');rect(653,y+4,26,28,'#292544');
-   rect(650,y,32,3,'#ffbf70');rect(650,y+33,32,3,'#ffbf70');
-   crate(c,660,y+32,'#ffc686');crate(c,672,y+32,'#7ce7c3');crate(c,666,y+21,'#c9a2ff')
-  }
-  let last=performance.now();
-  function tick(now){
-   if(now-last>=1000/15){
-    state.time=(state.time||0)+Math.min(now-last,150)/1000;last=now;visible.forEach(paint)
-   }
-   frame=requestAnimationFrame(tick)
-  }
-  observer=new IntersectionObserver((entries,sourceObserver)=>{
-   if(sourceObserver!==observer)return;
-   for(const entry of entries){
-    const i=stages.indexOf(entry.target);
-    if(entry.isIntersecting){visible.add(i);paint(i)}else visible.delete(i)
-   }
-   cancelAnimationFrame(frame);
-   if(!state.paused&&visible.size)frame=requestAnimationFrame(tick)
-  },{rootMargin:'200px'});
-  stages.forEach(stage=>observer.observe(stage))
+ function page(p){
+  return `<section class="studio-game"><div class="studio-title">
+   <button class="btn" id="factory-back" data-factory="back">‹ Back to game</button><h1>${e(p.name)}</h1><span>${icon} Game Factory</span></div>
+   ${p.problems?.board||p.problems?.repo?'<p class="dim">Showing the last available update.</p>':''}
+   ${studio(assignments([p]),stateFor('game:'+p.id))}</section>`
  }
- function mount(p,focus){
-  const floor=$('#factory-floor'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const state=open.mill??={};
-  if(state.game!==p.id){state.game=p.id;state.selected=null;state.byJob=null}
-  const {threads,shared,byJob,all}=roster(p,S.stream,state.byJob);
-  let selected=all.find(x=>x.key===state.selected)||all[0],start=0,elapsed=state.time||0,previous=0;
-  const floors=Math.ceil(all.length/6),motion=$('#factory-motion');
-  let team,targets,greetUntil=0;
-  const scene=workshop(floor,p.name);
-  function paint(){
-   const places=scene(team,selected,elapsed,greetUntil-elapsed);
-   places.forEach(([x,y],i)=>{
-    targets[i].style.left=x/512*100+'%';
-    targets[i].style.top=y/294*100+'%';
-   })
-  }
-  function select(person){
-   if(person?.key!==selected?.key)greetUntil=0;
-   selected=person;state.selected=person?.key;
-   for(const b of document.querySelectorAll('[data-factory="worker"]'))b.setAttribute('aria-pressed',String(+b.dataset.index===person?.i));
-   const card=$('#mill-card');
-   if(!person){
-    card.innerHTML=`<div class="mill-kicker">Off shift</div><h2>Quiet on the floor</h2><p>${p.board?'No assignments on the board right now.':'No current assignments found. Board tasks or draft pull requests will appear here.'}</p>${p.history?.length?`<div class="mill-order"><strong>Last completed</strong><p>${e(p.history[0][0])}</p></div>`:''}`
-   }else{
-    card.innerHTML=`<div class="mill-person" style="--uniform:${person.color}"><canvas width="32" height="32" aria-hidden="true"></canvas><div><small>Station ${number(person.i)}</small><h2>${e(person.name===('Station '+number(person.i))?'Work order':person.name)}</h2></div></div>${person.jobs.map(j=>order(p,j)).join('')}`;
-    sprite(card.querySelector('canvas').getContext('2d'),person,16,35,0,'idle',1);
+ function detail(w){
+  const {p,job:j,state}=w;
+  const info=(label,s)=>meaningful(s)?`<p><b>${label}</b> ${e(s)}</p>`:'';
+  const work=S.stream?null:j.assignment;
+  const links=S.stream?'':j.pull?out(T3+encodeURI(p.repo)+'/'+j.pull,'T3 Code','out')+out(GH+encodeURI(p.repo)+'/pull/'+j.pull,'GitHub','out'):
+   (j.chat?out(j.chat,'T3 Code','out'):p.lead?out(p.lead,'Lead’s chat','out'):'')+(p.repo?out(GH+encodeURI(p.repo)+((j.issue||p.issue)?'/issues/'+(j.issue||p.issue):''),'GitHub','out'):'');
+  return `<div class="studio-meta"><strong style="color:${signals[state]}">${labels[state]}</strong> · ${e(p.name)}${meaningful(work?.worker)?' · '+e(work.worker):''}</div>
+   <h3>${e(j.title)}</h3>${info('Update',work?.status)}${info('Next',work?.next)}
+   ${links||at==='today'?`<div class="studio-links">${at==='today'?`<button class="btn" data-go="${e(p.id)}">Open game</button>`:''}${links}</div>`:''}`
+ }
+ let frame=0,observer,action,remember;
+ function stop(){
+  cancelAnimationFrame(frame);observer?.disconnect();remember?.();observer=action=remember=null
+ }
+ function mount(p){
+  const state=stateFor(p?'game:'+p.id:'home'),canvas=$('#studio-scene');
+  const filter=state.filter,jobs=assignments(p?[p]:S.projects),list=jobs.filter(w=>filter==='all'||w.state===filter);
+  const rows=$('#studio-list'),targets=$('#studio-desks'),card=$('#studio-detail'),cycle=$('#studio-cycle');
+  const paint=workshop(canvas);
+  let selected=list.find(w=>w.key===state.selected)||list[0],team=[],visible=false,previous=0;
+  const headline=w=>w.p.name+' · '+labels[w.state]+' · '+w.job.title;
+  const empty=jobs.length?'No jobs in this group.':'No assignments yet.';
+  const buttons=list.map((w,i)=>`<button id="job-${i}" data-factory="job" data-index="${i}" title="${e(headline(w))}">
+   <i></i><span><small><b style="color:${signals[w.state]}">${labels[w.state]}</b> · ${e(w.p.name)}</small>${e(w.job.title)}</span></button>`);
+  rows.innerHTML=buttons.join('')||`<p>${empty}</p>`;
+  const seat=w=>team.indexOf(w);
+  const updateCycle=()=>{
+   cycle.disabled=list.length<2;
+   cycle.setAttribute('aria-pressed',String(state.auto&&list.length>1));
+   cycle.textContent=state.auto&&list.length>1?'Stop tour':'Tour jobs'
+  };
+  function select(w,reveal=true){
+   selected=w;state.selected=w?.key;
+   const next=desks(list,w);
+   if(next.some((x,i)=>x!==team[i])){
+    team=next;
+    const focused=targets.contains(document.activeElement)&&document.activeElement.id;
+    targets.innerHTML=team.map((a,i)=>`<button id="desk-${i}" data-factory="desk" data-index="${i}" title="${e(headline(a))}" aria-label="Desk ${number(i)} · ${e(headline(a))}" style="--accent:${uniforms[i]}"><b>${number(i)}</b></button>`).join('');
+    if(focused)document.getElementById(focused)?.focus({preventScroll:true});
+    list.forEach((a,i)=>{
+     const n=seat(a),badge=rows.children[i].firstElementChild;
+     badge.textContent=n<0?'→':number(n);badge.style.color=uniforms[n]||'#9698ac'
+    })
    }
-   card.style.maxHeight=person?.jobs.length>2?'min(68vh,580px)':'';
-   card.scrollTop=0;paint()
-  }
-  function shift(person){
-   start=Math.floor((person?.i||0)/6)*6;team=all.slice(start,start+6);
-   const attrs=w=>`data-factory="worker" data-index="${w.i}" title="${e(w.name+' · '+w.jobs[0].title)}"`;
-   $('#mill-workers').innerHTML=team.map(w=>`<button id="figure-${w.i}" class="mill-worker" ${attrs(w)} aria-label="Inspect ${e(w.name)} · ${e(w.jobs[0].title)}"></button>`).join('');
-   targets=$('#mill-workers').children;
-   $('#mill-roster').innerHTML=team.map(w=>{
-    const heading=byJob?w.jobs[0].title:w.name;
-    const sub=byJob?labels[w.state]+' · '+w.name:w.jobs[0].title+(w.jobs.length>1?' +'+(w.jobs.length-1):'');
-    return `<button id="crew-${w.i}" ${attrs(w)} style="--uniform:${w.color}"><i>${number(w.i)}</i><span><b>${e(heading)}</b><small>${e(sub)}</small></span></button>`
-   }).join('');
-   const view=shared?`<button id="mill-mode" data-factory="group">${byJob?'Group by thread':'Show one station per job'}</button>`:'';
-   const hint=p.board?.paused?'Board paused':!person?'No assignments':shared?(byJob?count(threads.length,'thread')+' · '+count(all.length,'job station'):'Grouped by thread'):'Select a worker to see their assignment';
-   $('#mill-tools').innerHTML=`<span>${hint}</span>${view}${floors>1?`<div><button data-factory="prev" id="mill-prev" aria-label="Previous floor">‹</button> Floor ${start/6+1} / ${floors} <button id="mill-next" data-factory="next" aria-label="Next floor">›</button></div>`:''}`;
-   select(person);
+   for(const group of [targets,rows]){
+    group.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+    group.children[group===targets?seat(w):list.indexOf(w)]?.setAttribute('aria-pressed','true')
+   }
+   card.innerHTML=w?detail(w):`<h3>${empty}</h3>${p?.history?.length?`<p>Last completed · ${e(p.history[0][0])}</p>`:''}`;
+   if(w&&reveal){
+    const row=rows.children[list.indexOf(w)];
+    if(row.offsetTop<rows.scrollTop||row.offsetTop+row.offsetHeight>rows.scrollTop+rows.clientHeight)rows.scrollTop=row.offsetTop-rows.clientHeight/3
+   }
+   updateCycle();paint(team,seat(w),state.time)
   }
   function tick(now){
-   if(!floor.isConnected)return;
-   if(now-previous>=1000/24){
-    elapsed+=Math.min(100,now-previous)/1000;previous=now;state.time=elapsed;paint()
+   if(!canvas.isConnected)return;
+   if(now-previous>=1000/16){
+    const dt=Math.min(150,now-previous)/1000;previous=now;
+    if(!state.paused)state.time+=dt;
+    if(state.auto&&list.length>1&&!rows.matches(':focus-within')&&!card.matches(':focus-within')&&!targets.matches(':focus-within')){
+     state.age+=dt;
+     if(state.age>=10){state.age=0;select(list[(list.indexOf(selected)+1)%list.length])}
+    }
+    if(!state.paused)paint(team,seat(selected),state.time)
    }
    frame=requestAnimationFrame(tick)
   }
   function animate(){
    cancelAnimationFrame(frame);
-   motion.textContent=state.paused?'Play animation':'Pause animation';
-   if(!state.paused){previous=performance.now();frame=requestAnimationFrame(tick)}
+   if(visible&&(!state.paused||state.auto&&list.length>1)){previous=performance.now();frame=requestAnimationFrame(tick)}
   }
   action=d=>{
-   if(d.factory==='worker'){
-    select(all[+d.index]);
-    if(!state.paused)greetUntil=elapsed+1.15;
-   }
-   else if(d.factory==='group'){
-    state.byJob=!byJob;
-    const job=selected.jobs[0];
-    state.selected=state.byJob?'job:'+job.id:threads.find(w=>w.jobs.some(j=>j.id===job.id))?.key;
-    stop();mount(p,'mill-mode')
-   }
-   else if(d.factory==='motion'){state.paused=!state.paused;animate()}
-   else{
-    shift(all[(start+(d.factory==='next'?6:-6)+floors*6)%(floors*6)]);
-    $('#mill-'+d.factory)?.focus({preventScroll:true})
+   if(d.factory==='filter'){
+    state.filter=d.kind;state.age=0;state.scroll=0;draw()
+   }else if(d.factory==='motion'){
+    state.paused=!state.paused;$('#studio-motion').textContent=state.paused?'Play animation':'Pause animation';
+    animate()
+   }else if(d.factory==='cycle'){
+    state.auto=!state.auto;state.age=0;updateCycle();animate()
+   }else if(d.factory==='job'||d.factory==='desk'){
+    state.auto=false;state.age=0;select((d.factory==='job'?list:team)[+d.index]);animate()
    }
   };
-  state.paused??=reduced.matches;
-  shift(selected);animate();
-  if(focus)document.getElementById(focus)?.focus({preventScroll:true})
+  select(selected,false);
+  rows.scrollTop=state.scroll||0;
+  remember=()=>{if(filter===state.filter)state.scroll=rows.scrollTop};
+  observer=new IntersectionObserver((entries,source)=>{if(observer===source){visible=entries[0].isIntersecting;animate()}});
+  observer.observe(canvas)
  }
 
- // Pixel sprites share the same wardrobe on the floor and in the inspector.
  function sprite(c,w,x,y,t,pose,dir){
   const i=w.i%6,color=w.color,dark='#111328',skin=['#ffc592','#ba735c','#ffdbb8','#d59769','#985944','#f4b689'][i];
   const hair=['#293154','#522e42','#835671','#364065','#402d48','#a14f3b'][i];
-  const walk=pose==='walk'||pose==='carry',step=walk?Math.round(Math.sin(t*13)*3):0;
-  const bob=walk?Math.abs(step)>1?1:0:Math.sin(t*3+i)>0?1:0;
+  const bob=Math.sin(t*3+i)>0?1:0;
   c.save();c.translate(Math.round(x),Math.round(y));c.scale(dir,1);
   const r=(x,y,w,h,k)=>{c.fillStyle=k;c.fillRect(x,y,w,h)};
   for(const s of [-1,1]){
-   const a=s*(3+step)-2,h=step*s>1?1:0;
-   r(a,-8-h,5,7,dark);r(a+1,-7-h,3,5,'#545378');r(a,-3-h,7,3,dark);r(a+1,-2-h,5,1,'#cdd6ee')
+   const a=s*3-1;
+   r(a,-8,5,7,dark);r(a+1,-7,3,5,'#545378');r(a,-3,7,3,dark);r(a+1,-2,5,1,'#cdd6ee')
   }
-  c.translate(0,-bob);
-  r(-7,-15,14,10,dark);r(-6,-14,11,8,color);r(-6,-10,3,4,'#0004');r(-3,-8,8,2,'#0004');
+  c.translate(0,-bob-7);
+  r(-5,-9,11,9,dark);r(-4,-8,9,6,'#545378');r(-7,-15,14,10,dark);r(-6,-14,11,8,color);r(-6,-10,3,4,'#0004');r(-3,-8,8,2,'#0004');
   r(-10,-14,5,9,dark);r(-9,-13,3,6,'#626489');r(-9,-13,3,2,color);
   r(-9,-26,18,10,dark);r(-7,-28,14,14,dark);r(-6,-25,14,9,skin);r(-4,-17,10,2,skin);
   r(-8,-26,14,4,hair);r(-6,-27,11,2,hair);r(-8,-24,6,7,hair);r(-3,-24,5,3,hair);
@@ -257,204 +174,158 @@ const Factory=(()=>{
    if(i%3===2){r(-10,-31,7,6,dark);r(-9,-30,5,4,hair)}
   }
   r(-9,-23,7,7,dark);r(-8,-22,5,5,color);r(-7,-21,3,3,'#41466a');
-  const hand=pose==='type'?4+Math.round(2*Math.sin(15*t)):walk?step:0;
+  const hand=pose==='type'?4+Math.round(2*Math.sin(15*t)):0;
   r(-3+hand,-13,6,7,dark);r(-2+hand,-12,4,5,color);r(-1+hand,-9,4,3,skin);
-  if(pose==='carry'){crate(c,9,-6,color);r(3,-10,4,3,skin)}
   if(pose==='check'){r(4,-14,8,10,dark);r(5,-13,6,8,'#b1f3e1');r(6,-11,4,1,'#438eaa');r(6,-9,3,1,'#438eaa')}
   c.restore()
  }
- function crate(c,x,y,color){
-  c.fillStyle='#12152b';c.fillRect(x-7,y-11,14,11);
-  c.fillStyle=color;c.fillRect(x-6,y-10,12,9);
-  c.fillStyle='#190d3555';c.fillRect(x-6,y-7,12,6);
-  c.fillStyle='#fff9';c.fillRect(x-2,y-10,3,5);c.fillRect(x+2,y-4,3,2)
- }
- function workshop(canvas,title,compact=false){
-  // Bake walls, the distant city, lights and furniture once. Only moving parts redraw.
-  const backing=document.createElement('canvas');backing.width=512;backing.height=294;
+
+ // The room is a single wood floor. Paint the windows, furnishings and desks once.
+ function workshop(canvas){
+  const backing=document.createElement('canvas');backing.width=480;backing.height=286;
   let c=backing.getContext('2d');
-  const ink='#101229',edge='#65678b',steel='#383955',mint='#73f9db',amber='#ffbe60';
-  const r=(x,y,w,h,k)=>{c.fillStyle=k;c.fillRect(Math.round(x),Math.round(y),w,h)};
-  const grad=(x,y,w,h,a,b)=>{
+  const ink='#15152d',shade='#282543',metal='#525475',mint='#6bf7dc',warm='#ffd58f';
+  function r(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)}
+  function grad(x,y,w,h,a,b){
    const g=c.createLinearGradient(x,y,x,y+h);g.addColorStop(0,a);g.addColorStop(1,b);r(x,y,w,h,g)
-  };
-  const glow=(x,y,radius,color)=>{
+  }
+  function glow(x,y,radius,color){
    const g=c.createRadialGradient(x,y,0,x,y,radius);g.addColorStop(0,color);g.addColorStop(1,'transparent');
    r(x-radius,y-radius,2*radius,2*radius,g)
-  };
-  const poly=(points,color)=>{
-   c.fillStyle=color;c.beginPath();for(const [x,y] of points)c.lineTo(Math.round(x),Math.round(y));c.closePath();c.fill()
-  };
-  const bar=(x,y,w,h,k=steel)=>{
-   r(x,y,w,h,ink);r(x+1,y+1,w-2,h-2,k);r(x+1,y+1,w-2,1,'#ffffff45');r(x+1,y+h-3,w-2,2,'#0004')
-  };
-  function rail(x,y,w){
-   bar(x,y,w,11);
-   for(let i=x+3;i<x+w-6;i+=12){r(i,y+2,6,6,ink);r(i+1,y+3,4,3,edge)}
-   r(x,y,w,1,'#8b92ad')
   }
-  let seed=[...title].reduce((s,v)=>s+v.codePointAt(0),418);
+  function box(x,y,w,h,k){
+   r(x,y,w,h,ink);r(x+1,y+1,w-2,h-2,k);r(x+1,y+1,w-2,1,'#ffffff40');r(x+1,y+h-3,w-2,2,'#08092044')
+  }
+  let seed=971;
   const rng=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  function pot(x,y){
-   bar(x-5,y-8,11,8,'#a96254');r(x-6,y-8,13,2,'#ffb686');
-   for(let a=-2;a<=2;a++){const h=9+Math.round(rng()*9);r(x+a*2,y-h,2,h-8,'#398977');r(x+a*2-1,y-h-3,4,6,a%2?'#4fc293':'#86e5ad')}
+  function plant(x,y){
+   for(let i=-2;i<=2;i++){
+    const h=10+Math.round(rng()*12);
+    r(x+i*2,y-h,2,h-6,'#306564');r(x+i*3-1,y-h,4,6,i%2?'#54ae90':'#8ddf9b');r(x+i*3,y-h-2,2,3,'#a8e4a0')
+   }
+   box(x-5,y-9,11,9,'#ad5e58');r(x-6,y-9,13,2,'#efaf86')
   }
-  function pipe(x,y,w,h){
-   r(x,y,w,h,ink);r(x+1,y+1,w-2,h-2,'#ac5554');r(x+1,y+1,w-2,2,'#ffad72');
-   if(h>w)r(x+1,y+1,2,h-2,'#ed925d');
-   for(let a=9;a<Math.max(w,h)-3;a+=36)bar(x+(w>h?a:-1),y+(w>h?-1:a),w>h?5:w+2,w>h?h+2:5)
+  function mug(x,y,k){
+   r(x+5,y-5,3,4,k);r(x+5,y-4,2,2,ink);r(x,y-6,6,6,k);r(x+1,y-5,4,1,'#592e42');r(x+1,y-3,1,2,'#fff8')
   }
-  // Sunset seen through the clerestory.
-  grad(0,0,512,76,'#292e6c','#ff9888');glow(105,37,57,'#ffe5829c');
-  for(let i=0;i<95;i++)r(rng()*512,rng()*46,1,1,'#fbe4fe');
-  for(let y=-14;y<=14;y++){const dx=Math.round(Math.sqrt(196-y*y));r(105-dx,34+y,dx*2,1,'#ffdea0')}
-  for(let j=0;j<2;j++)for(let x=0;x<512;){
-   const w=7+Math.floor(rng()*22),y=28+j*10+Math.floor(rng()*24),k=j?'#242345':'#584577';
-   r(x,y,w,75-y,k);r(x+3,y-3,w-6,5,k);if(rng()>.6)r(x+5,y-12,1,10,k);
-   for(let m=2;m<w-2;m+=5)for(let v=y+3;v<61;v+=5)if(rng()>.47)r(x+m,v,2,2,rng()>.4?'#faaa75':'#908bd1');
+  // Brick loft, city at dusk and a bank of high windows.
+  grad(0,0,480,110,'#292245','#664050');
+  for(let y=0;y<104;y+=7)for(let x=y%2?-8:0;x<480;x+=16)r(x,y,15,6,rng()<.5?'#7d4f641f':'#160d272d');
+  box(112,3,256,85,ink);grad(116,6,248,78,'#474485','#ff9890');
+  glow(283,53,77,'#ff824ebb');
+  for(let y=-17;y<=17;y++){const dx=Math.round(Math.sqrt(290-y*y));r(283-dx,49+y,2*dx,1,'#ffe5a6')}
+  for(let i=0;i<24;i++)r(121+rng()*207,20+rng()*37,4+rng()*29,1,'#ffcad546');
+  const lights=[];
+  for(let i=0;i<2;i++)for(let x=116;x<363;){
+   const w=Math.min(364-x,8+Math.floor(rng()*16)),y=38+i*16+Math.floor(rng()*19);
+   r(x,y,w,83-y,i?'#262745':'#594878');
+   if(w>9){r(x+2,y-3,w-6,4,i?'#262745':'#594878');r(x+4,y-7,1,6,shade)}
+   for(let j=2;j<w-2;j+=4)for(let k=y+4;k<81;k+=5)if(rng()<.5){
+    r(x+j,k,2,2,rng()<.55?'#f7a375':'#9187c6');if(rng()<.2)lights.push([x+j,k])
+   }
    x+=w+1
   }
-  for(let x=0;x<512;x+=64){
-   bar(x,0,6,66);poly([[x+5,57],[x+58,0],[x+64,0],[x+9,57]],'#19183088');
-   r(x+6,0,2,57,'#fcb0d32b')
+  for(let x=114;x<=364;x+=50){r(x,5,4,80,ink);r(x+4,5,1,80,'#f9b4a366')}
+  r(113,26,254,3,ink);box(109,83,262,6,'#694459');plant(131,84);plant(345,84);
+  // Neon gamepad, cubbies of cartridges and a concept wall.
+  glow(58,41,52,'#be5ad64a');box(15,20,83,37,'#282344');
+  for(const x of [37,66]){
+   for(let i=0;i<4;i++){r(x-i,32+i*3,2,4,mint);r(x+13+i,32+i*3,2,4,mint)}
+   r(x-2,44,8,2,mint);r(x+10,44,8,2,mint)
   }
-  r(0,0,512,5,ink);r(0,56,512,238,'#191932');pipe(0,54,512,8);
-  for(let x=0;x<512;x+=48)bar(x,63,46,211,'#2d2c4c');
-  for(const y of [145,256]){
-   grad(10,y-82,310,82,'#1b1934','#45436c');
-   r(8,y-16,306,19,'#56526c');
-   for(let k=0;k<320;k+=19)r(k,y-15,1,17,'#1d244855');
-   r(8,y-13,305,1,'#aea2ac44');
-   for(let x=20;x<301;x+=48){bar(x,y-69,32,22);for(let z=0;z<4;z++)r(x+3,y-65+4*z,26,2,'#1d203c')}
-   for(const x of [40,134,228]){
-    for(let k=-14;k<=14;k+=28)r(x+k,y-83,2,15,ink);
-    poly([[x-17,y-67],[x+17,y-67],[x+39,y-11],[x-42,y-11]],'#ffdf8520');
-    glow(x,y-63,41,'#ffd87f59');bar(x-20,y-71,40,6,'#af6d53');r(x-16,y-66,32,3,'#ffefad');
-    // Monitors, console, drawers and task stool.
-    r(x-20,y-20,66,6,'#18162b');bar(x-19,y-22,64,6,'#a46356');
-    r(x-17,y-16,5,16,ink);r(x+38,y-16,4,16,ink);bar(x-14,y-16,13,15);
-    for(let a=0;a<3;a++)r(x-10,y-14+4*a,6,1,edge);
-    r(x-2,y-28,5,6,ink);bar(x-17,y-43,34,20,'#606480');r(x-15,y-41,30,16,'#182d43');
-    bar(x+21,y-38,13,16);r(x+24,y-35,7,10,ink);r(x+25,y-33,5,2,mint);
-    r(x-8,y-23,17,1,'#bbbbde');r(x+14,y-25,5,3,'#f79677');
-    bar(x+14,y-10,17,4);r(x+21,y-7,3,7,ink);r(x+16,y-2,13,2,ink)
+  r(38,30,41,2,mint);r(42,42,35,2,mint);r(51,32,15,10,'#282344');
+  r(42,34,2,7,warm);r(39,37,8,2,warm);r(69,38,3,3,'#ff96b7');r(73,34,3,3,warm);
+  glow(58,37,30,'#50e8ff30');
+  box(12,65,86,38,'#362d49');
+  for(let k=0;k<2;k++){
+   for(let x=16;x<93;x+=6){const h=6+Math.round(rng()*7);
+    r(x,81+k*16-h,5,h,['#b35960','#8293b4','#f3b66e','#5f99a5','#b282ad'][Math.floor(rng()*5)]);r(x,82+k*16-h,4,1,'#fff8')}
+   r(13,81+k*16,84,3,'#825659')
+  }
+  plant(24,65);
+  box(383,22,82,46,'#956054');
+  for(let i=0;i<3;i++){
+   const x=389+i*24,y=27+i%2*4;
+   r(x,y,20,27,'#ffdfac');grad(x+1,y+1,18,18,['#885088','#416c98','#ae5161'][i],'#ffbd76');
+   r(x+11,y+4,5,5,'#fff197');for(let j=1;j<19;j++){const h=Math.round(5+4*Math.sin(.4*j+i));r(x+j,y+21-h,1,h,'#454165')}
+   r(x+3,y+23,11,1,'#b57169');r(x+9,y,2,2,'#e3484e')
+  }
+  // Coffee machine and stacked towers.
+  box(385,80,79,24,'#50394e');box(390,61,21,21,metal);r(395,65,12,14,ink);r(397,66,8,3,'#bf6855');mug(397,79,'#f3d7ae');
+  for(const x of [420,432,444]){box(x,71,12,26,metal);r(x+3,76,6,14,shade);r(x+4,91,3,2,mint)}
+  plant(460,91);
+  for(const x of [0,104,370,472])box(x,0,8,108,'#41324c');
+  for(let i=0;i<480;i+=2)r(i,4+12*Math.abs(Math.sin(i*.026)),2,2,ink);
+  for(let x=10;x<480;x+=20){const y=6+12*Math.abs(Math.sin(x*.026));r(x,y,3,4,warm);glow(x,y+2,8,'#ffbd6966')}
+  r(0,0,480,5,ink);r(0,101,480,7,ink);
+  for(let y=108;y<286;y+=9){
+   r(0,y,480,9,shade);
+   for(let x=(y%2?-32:0);x<480;x+=64){
+    r(x,y,63,8,rng()>.5?'#674856':'#604451');r(x,y,63,1,'#ac6a6066');
+    for(let i=0;i<4;i++)r(x+rng()*47,y+1+rng()*6,4+rng()*12,1,'#30162633')
    }
-   for(const x of [102,196,290])pot(x,y-1);
-   rail(0,y+1,331);bar(0,y+12,332,12);
-   for(let x=7;x<314;x+=28){r(x,y+15,22,5,'#282742');r(x+2,y+16,3,1,'#9a98bc')}
-   for(let x=14;x<316;x+=96)r(x,y+17,24,2,'#ffb465')
   }
-  for(const x of [0,316,500]){bar(x,57,12,234);for(const y of [66,155,265])bar(x-1,y,14,10)}
-  // A two-storey glass build chamber fed by both conveyor belts.
-  grad(330,64,169,199,'#16142d','#112d40');pipe(337,67,8,188);pipe(484,66,9,184);
-  for(let y=94;y<222;y+=23)for(let x=350;x<479;x+=21){r(x,y,17,1,'#466e8b44');r(x,y,1,19,'#466e8b44')}
-  glow(416,162,98,'#33c4d35c');
-  for(const x of [352,467]){
-   bar(x,81,10,143);r(x+3,86,3,135,'#418eac');r(x+4,95,1,108,mint)
+  // One pool of light per shared table, with the chairs pulled up on the right.
+  const points=uniforms.map((_,i)=>[48+96*(i%5),i<5?164:252]);
+  for(const [i,[x,y]] of points.entries()){
+   glow(x,y-30,68,'#ffb07b38');
+   r(x-43,y-4,86,12,'#21193285');r(x-40,y+8,80,2,'#271c3566');
+   for(const k of [-35,31])box(x+k,y-19,6,24,'#564055');
+   box(x-31,y-19,16,22,metal);r(x-28,y-15,10,13,ink);r(x-26,y-13,6,2,'#8186a9');r(x-26,y-5,2,1,mint);
+   for(let j=0;j<16;j++)r(x-6+j,y-19+Math.round(13*Math.sin(j*.2)),2,2,ink);
+   box(x-42,y-26,84,9,'#ac6651');r(x-40,y-25,80,3,'#ecaa79');
+   r(x-17,y-34,4,9,ink);r(x-23,y-27,16,2,ink);
+   box(x-36,y-57,42,25,metal);r(x-34,y-55,38,21,ink);
+   r(x-7,y-26,19,2,shade);r(x-6,y-26,15,1,'#d8baca');
+   if(i%3===1)plant(x+33,y-26);else mug(x+29,y-26,i%2?'#94dccc':'#ffc396');
+   r(x+15,y-10,4,12,ink);r(x+7,y+1,20,2,ink);r(x+7,y+2,4,3,ink);r(x+24,y+2,4,3,ink);
+   box(x+7,y-14,23,6,'#393b59');box(x+25,y-32,7,20,metal)
   }
-  bar(340,68,150,13);bar(363,64,102,22,'#40455f');
-  r(369,69,90,12,ink);
-  for(let x=374;x<453;x+=10)r(x,72,6,6,x<428?mint:'#373955');
-  for(const y of [86,217]){bar(348,y,134,8);r(368,y+3,94,3,mint);glow(414,y,44,'#42f7e85a')}
-  bar(343,225,144,36);bar(355,226,120,31,'#4b4b66');r(360,230,110,21,ink);
-  for(const x of [337,478])for(let y=231;y<254;y+=6)r(x,y,13,3,'#dca967');
-  rail(318,257,195);bar(319,268,193,12);
-  for(let x=326;x<511;x+=14)poly([[x,278],[x+6,270],[x+12,270],[x+6,278]],'#ddb04e');
-  pipe(0,282,512,8);r(0,290,512,4,ink);
   c=canvas.getContext('2d');
-
-  function island(t,running){
-   c.save();c.translate(414,157+Math.round(Math.sin(t*1.4)*3));
-   // A miniature playable world suspended in the projector.
-   poly([[-46,0],[46,0],[28,20],[16,20],[11,29],[-13,29],[-27,17]],ink);
-   for(let x=-40;x<42;x+=6){
-    const h=21-Math.floor(Math.abs(x)*.43)+Math.round(5*Math.sin(x));
-    r(x,0,6,h,'#64476d');r(x+1,0,4,h-2,'#97677e');r(x+1,2,3,5,'#e39072')
+  function monitor(x,y,i,t,color){
+   glow(x+16,y+10,35,color+'45');r(x,y,36,19,'#17253c');r(x,y,36,3,'#44506b');
+   r(x+1,y+1,2,1,'#fb9399');r(x+4,y+1,2,1,warm);
+   if(i%5===0){
+    grad(x,y+3,36,13,'#6960ba','#f99194');r(x+25,y+5,5,5,warm);r(x,y+15,36,4,'#36656a');r(x,y+14,36,2,'#88da92');
+    const u=Math.floor(t*8)%30,v=Math.round(Math.abs(Math.sin(t*2))*5);r(x+u,y+10-v,4,4,ink);r(x+u,y+9-v,5,2,'#fff7be')
+   }else if(i%5===1){
+    for(let j=0;j<6;j++)r(x+3+j%3*3,y+5+j*2,3+(j*7+Math.floor(t*4))%18,1,j%2?mint:'#df9aea')
+   }else if(i%5===2){
+    for(let j=0;j<15;j++){const h=Math.round(2+9*Math.abs(Math.sin(t*4+j*.55)));r(x+3+j*2,y+17-h,1,h,j%3?color:warm)}
+   }else if(i%5===3){
+    for(let j=0;j<6;j++)r(x+2,y+5+2*j,3,2,uniforms[j]);
+    for(let j=0;j<5;j++){const w=[2,4,6,5,3][j];r(x+19-w,y+6+j*2,w*2,2,color)}
+    r(x+16,y+10,2,2,ink);r(x+21,y+10,2,2,ink);r(x+24+Math.sin(t*2)*4,y+6+Math.cos(t)*3,2,3,'white')
+   }else{
+    for(let j=0;j<4;j++)r(x+1,y+6+j*3,34,1,'#56637c');
+    for(let j=0;j<5;j++)r(x+5+j*6,y+4,1,14,'#56637c');
+    r(x+8,y+8,18,6,color);r(x+13,y+5,6,3,warm);r(x+16+Math.sin(t)*6,y+10,3,3,ink)
    }
-   for(let i=0;i<4;i++)r(-45+i*4,-i*3,90-i*8,4,['#388784','#47ac84','#84db8b','#b2ed97'][i]);
-   function tree(x,y,h){
-    r(x-1,y-11,3,13,'#713f58');
-    for(let i=0;i<3;i++){
-     const top=y-h+i*5;
-     poly([[x,top],[x-5-i,top+10],[x+6+i,top+10]],['#72e3ac','#47be98','#2c9181'][i]);
-     r(x-2,top+5,2,3,'#e4fbaa')
-    }
-   }
-   tree(-30,-6,24);tree(29,-5,30);tree(20,-3,23);
-   r(-12,-29,25,23,'#563653');r(-10,-26,21,20,'#ffdca6');r(5,-33,4,13,'#c87565');
-   poly([[-17,-24],[0,-39],[17,-24]],ink);poly([[-14,-24],[0,-36],[14,-24]],'#ff8c65');
-   r(-5,-16,7,10,'#815365');r(5,-20,4,6,'#ed8852');r(6,-19,2,4,'#fff298');
-   c.save();c.translate(0,-26);c.rotate(t*.44);
-   for(let i=0;i<4;i++){c.rotate(Math.PI/2);r(-1,0,2,22,ink);r(1,7,4,14,'#fff0c0');r(2,8,1,11,'#e8ac86')}
-   c.restore();r(-2,-28,5,5,'#d57152');
-   for(let i=0;i<3;i++){
-    const x=-24+i*3;
-    r(x,-5,3,43,['#399ed4','#87eafa','#4eccea'][i]);
-    r(x,(t*25+11*i)%38,2,4,'#dcfffa')
-   }
-   c.restore();
-   for(let i=0;i<17;i++){
-    const x=367+(i*31)%96,y=211-((t*11+i*17)%113);
-    r(x,y,1,2,mint);if(i%4===0)r(x-1,y,3,1,'#f3ffcf')
-   }
-   if(running){
-    const y=98+(t*23)%109;r(365,y,98,1,'#9cfff999');r(365,y-5,98,5,'#89ffec12')
-   }
-   // A tiny oscillating assembly arm and its claw.
-   for(const d of [-1,1]){
-    const x=414+d*69,y=137+Math.round(13*Math.sin(t+d));
-    bar(x-6,y-7,12,14);bar(x+(d<0?0:-18),y-3,18,6,'#b77e58');
-    for(const v of [-1,1])r(x-20*d-4,y+v*5,9,3,'#f9bc6a');
-    r(x-18*d-2,y-4,4,11,'#f9bc6a')
-   }
-   c.fillStyle=mint;c.textAlign='center';c.font='bold 10px monospace';c.fillText('BUILD CORE',415,244)
   }
-  return (workers,selected,t,greeting)=>{
+  // A work-in-progress game, code, mixer, sprite sheet and level editor.
+  return (team,selected,time)=>{
    c.drawImage(backing,0,0);
-   const running=workers.some(w=>w.state==='open');
-   const places=[];
-   for(let i=0;i<8;i++)if(Math.sin(t*2+i*9)>.3)r(28+i*64,10+i*5%19,2,2,'#fff2ca');
-   for(const y of [146,257]){
-    for(let x=15;x<315;x+=36)r(x+(running?Math.floor(t*23)%36:0),y+7,6,2,'#b2b1d6');
-    for(let x=320;x<331;x+=5)r(x,y-1,3,4,running?mint:edge)
-   }
-   if(!compact)island(t,running);
-   workers.forEach((w,index)=>{
-    const x=40+index%3*94,y=index<3?145:256;
-    const work=w.state==='open',review=w.state==='sent',light=signals[w.state];
-    const cycle=(t+4+index*3.7)%14;
-    let px=x+17,py=y,pose=review?'check':work?'type':'idle',dir=work?-1:1;
-    if(work&&cycle>6&&cycle<12){
-     const u=Math.min(1,(cycle-6)/2.5,(12-cycle)/2.5);
-     px+=Math.round(u*35);py+=Math.round(4*Math.sin(u*Math.PI));
-     pose=cycle<9?'carry':'walk';dir=cycle<9.5?1:-1;
-    }
-    glow(x,y-32,32,light+'57');r(x-14,y-40,28,14,'#172a43');
-    for(let n=0;n<5;n++)r(x-12+(n%2)*3,y-39+n*2,4+((work?Math.floor(t*3):1)+index*5+n*3)%13,1,n%3?light:'#c598f7');
-    r(x+25,y-30,4,2,light);
-    r(px-12,py-2,24,3,'#0c0d2266');
-    sprite(c,w,px,py,t,pose,dir);
-    if(work&&cycle>=9&&cycle<14){
-     const travel=cycle-9,box=x+61+Math.max(0,travel-.25)*66;
-     if(box<317)crate(c,Math.round(box),y+1-Math.round(6*Math.max(0,1-4*travel)),w.color)
-    }
-    const active=w===selected,yy=py-48;
-    if(active){
-     glow(px,py-15,25,w.color+'28');r(px-11,py+1,22,2,w.color);
-     if(greeting>0){
-      const h=py-54+Math.round(greeting*12),k='#ff8fae';
-      r(px+11,h,11,4,ink);r(px+12,h-1,4,4,k);r(px+18,h-1,4,4,k);
-      for(let n=0;n<5;n++)r(px+12+n,h+2+n,10-n*2,1,k);
-      r(px+13,h,2,1,'#fff')
+   for(const [x,y] of lights)if(Math.sin(time*.8+x)>.3)r(x,y,2,2,'#ffe4aa');
+   for(let n=0;n<3;n++)r(398+Math.sin(time*3+n),71-((time*5+n*3)%9),2,2,'#fff7');
+   points.forEach(([x,y],i)=>{
+    const w=team[i];if(!w)return;
+    const work=w.state==='open',review=w.state==='sent',t=time+i*1.71;
+    const color=uniforms[i],light=signals[w.state];
+    if(i===selected){glow(x,y-28,53,color+'44');r(x-38,y+6,76,2,color)}
+    monitor(x-33,y-54,i,work?t:0,light);
+    r(x-39,y-21,13,2,light);
+    const px=x+16+Math.round(Math.sin(t*3)),py=y-6;
+    sprite(c,{i,color},px,py,t,review?'check':work?'type':'idle',-1);
+    if(work){
+     for(let j=0;j<2;j++){
+      const hand=py-18+Math.round(Math.sin(t*15+j*3));
+      r(px-11+j*5,hand,8,4,ink);r(px-10+j*5,hand+1,8,2,color);r(px-13+j*5,hand,4,3,'#ffca97')
      }
     }
-    r(px-10,yy-1,20,13,ink);r(px-9,yy,18,11,active?w.color:'#1c1e35');
-    poly([[px-4,yy+10],[px+4,yy+10],[px,yy+14]],active?w.color:ink);
-    c.font='bold 9px monospace';c.textAlign='center';c.fillStyle=active?ink:w.color;c.fillText(number(w.i),px,yy+9);
-    places.push([px,py+1])
-   });
-   return places
+    box(x+21,y-23,10,13,'#434163');r(x+23,y-21,6,2,color)
+   })
   }
  }
- return {icon,page,crew,mount,stop,home,levels,mountHome:()=>startTower?.(),click:d=>action?.(d)}
+
+ return {icon,page,home,assignments,desks,detail,mount,stop,click:d=>action?.(d)}
 })();
