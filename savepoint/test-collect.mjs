@@ -88,6 +88,14 @@ try{
  assert.deepEqual(paths,[await fs.realpath(second),await fs.realpath(mesh)],'unseen models go before repeat exports');
  await sync(publicKey(key));
  assert.equal(visible().filter(x=>x.name===wheel).length,2,'different sources with the same label stay separate');
+ const gate='Model preview - Gate',looks=['ffd8ffc1ffd9','ffd8ffc2ffd9','ffd8ffc1ffd9'];
+ for(const [i,look] of looks.entries()){
+  await saveFile(exports,gate+'.jpg',Buffer.from(look,'hex'),'screenshot',now+i,'a'.repeat(16));
+  await sync(publicKey(key));
+  const shown=visible().filter(x=>x.name===gate);
+  assert.equal(shown.length,1);
+  assert.equal((await fs.readFile(shown[0].file)).toString('hex'),look,'a model changed back shows its current look')
+ }
  const file=path.join(home,'fixture.sqlite'),db=new DatabaseSync(file);
  db.exec(`CREATE TABLE projection_projects(project_id,workspace_root,deleted_at,archived_at);
  CREATE TABLE orchestration_v2_projection_threads(project_id,thread_id,deleted_at,archived_at);
