@@ -20,6 +20,7 @@ import cleanup  # noqa: E402
 import install  # noqa: E402
 import precheck  # noqa: E402
 import usage  # noqa: E402
+import words  # noqa: E402
 
 
 def git(folder, *args):
@@ -144,6 +145,29 @@ class Install(GameCase):
         self.assertIn(".claude/skills/brief/SKILL.md", result["kept"])
         self.assertEqual((self.game / ".claude/skills/brief/SKILL.md").read_text(encoding="utf-8"), "mine")
         self.assertFalse((self.game / ".agents/skills/brief").exists())
+        self.assertIn("`.claude/skills/brief/SKILL.md`", (self.game / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertFalse(install.install(self.game)["updated"])
+
+    def test_codex_only_skill_has_a_route_for_claude(self):
+        self.put(".agents/skills/brief/SKILL.md", "mine")
+        install.install(self.game)
+        self.assertIn("`.agents/skills/brief/SKILL.md`", (self.game / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertFalse((self.game / ".claude/skills/brief").exists())
+
+    def test_spoken_idea_uses_game_terms_first_and_keeps_unrelated_matches(self):
+        install.install(self.game)
+        self.put(".team/my-words.md", "| Words | Meaning |\n| --- | --- |\n| “Feels delayed” | dialogue timing |\n")
+        matches = list(words.lookup(self.game / ".team", "It FEELS delayed! Little freezes, laggy and choppy. Decode."))
+        self.assertEqual(len(matches), 3)
+        self.assertIn("dialogue timing", matches[0])
+        self.assertIn("hitch", matches[1])
+        self.assertIn("low frame rate", matches[2])
+        self.assertNotIn("input lag", str(matches))
+        self.assertFalse(list(words.lookup(self.game / ".team", "Decode.")))
+        for side in (".agents", ".claude"):
+            brief = (self.game / side / "skills/brief/SKILL.md").read_text(encoding="utf-8")
+            for step in ("words.py", "pipelines.md", 'wait for "go"', "handoff.md", "DONE WHEN", "builds.md"):
+                self.assertIn(step, brief)
 
     def test_edited_team_file_is_kept_and_untouched_one_updates(self):
         install.install(self.game)
