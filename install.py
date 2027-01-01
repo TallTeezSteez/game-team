@@ -143,9 +143,12 @@ def build():
     return files
 
 
-def agents_md(current):
+def agents_md(current, overrides=()):
     """AGENTS.md with our marked part added or refreshed. The rest stays as it is."""
-    block = f"{BEGIN}\n{read(TEAM / 'shared' / 'agents-block.md').strip()}\n{END}"
+    block = f"{BEGIN}\n{read(TEAM / 'shared' / 'agents-block.md').strip()}\n"
+    for path in sorted(overrides):
+        block += f"- Both providers use this game's `{path.split('/')[2]}` from `{path}`.\n"
+    block += END
     if current.count(BEGIN) != current.count(END) or current.count(BEGIN) > 1:
         sys.exit("AGENTS.md has a broken game-team section. Fix the begin/end markers first. Nothing was changed.")
     if BEGIN in current:
@@ -183,7 +186,15 @@ def install(game, check=False, fresh=False):
     pending = starter_files(game) if fresh else {}
     agents = checked_path(game, "AGENTS.md")
     before = read(agents) if agents.exists() else pending.get("AGENTS.md", "")
-    after = agents_md(before)
+    # A game-owned skill stays in place. Point both clients at a one-sided override.
+    own_skills = {}
+    for rel in files:
+        checked_path(game, rel)
+        if "/skills/" in rel and (game / rel).exists() and rel not in old:
+            if read(game / rel) != files[rel]:
+                own_skills.setdefault(rel.split("/")[2], []).append(rel)
+                result["kept"].append(rel)
+    after = agents_md(before, [v[0] for v in own_skills.values() if len(v) == 1])
     if after != before:
         pending["AGENTS.md"] = after
         if agents.exists():
@@ -191,18 +202,6 @@ def install(game, check=False, fresh=False):
     if not checked_path(game, "CLAUDE.md").exists():
         pending["CLAUDE.md"] = "Read AGENTS.md first.\n"
     result["added"].extend(rel for rel in pending if not (game / rel).exists())
-    for rel in files:
-        checked_path(game, rel)
-
-    # A skill the game already has, on either side, stays the only one with that name.
-    own_skills = set()
-    for rel in files:
-        parts = rel.split("/")
-        if "/skills/" in rel and (game / rel).exists() and rel not in old:
-            if read(game / rel) != files[rel]:
-                own_skills.add(parts[2])
-                result["kept"].append(rel)
-
     new = {}
     for rel, text in files.items():
         parts, target = rel.split("/"), game / rel
