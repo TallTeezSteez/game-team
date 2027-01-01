@@ -59,15 +59,17 @@ export function previews(render,key,now=Date.now){
   if(!await current())return;
   const image=await render(file);
   if(!await current())return;
+  const id=createHash('sha256').update(image).digest('hex');
+  const duplicate=[...history].some(name=>name.startsWith(id+'-'));
   const title=path.parse(file).name.replace(/^(?:SM|SK)_/i,'').replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2');
   if(!await saveFile(target,'Model preview - '+title+'.jpg',image,'screenshot',time))throw Error('Invalid model preview');
   if(key){
-   const id=createHash('sha256').update(image).digest('hex');
    const proof=sign(null,Buffer.from(id),key).toString('base64url');
    await fs.writeFile(path.join(target,'.model-'+id+'-'+proof),'',{flag:'wx'}).catch(e=>{if(e.code!=='EEXIST')throw e})
   }
   await fs.writeFile(path.join(target,marker),'',{flag:'wx'}).catch(e=>{if(e.code!=='EEXIST')throw e});
   tried.set(file,{stamp,retry:Infinity});
+  if(duplicate)return;
   next=time+5*minute;
   return true
  }

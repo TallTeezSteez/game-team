@@ -56,6 +56,9 @@ try{
  now++;assert.equal((await tick()).saved,1);
  assert.equal((await watch()()).saved,0,'restart skips unchanged models');
  assert.deepEqual(rendered,['SM_Wheel.fbx','SM_Wheel.fbx']);
+ await fs.writeFile(mesh,'same visible model, exported again');
+ const again=collector(root,exports,async()=>false,previews(async()=>Buffer.from('ffd8ff02ffd9','hex'),key,()=>now));
+ assert.equal((await again()).saved,0,'identical renders do not count as new pictures');
  const files=library(home),repo='studio/game',projects=[{id:'game',repo:'game'}];
  const sync=async modelKey=>{
   await fs.writeFile(path.join(home,'library.json'),JSON.stringify({[repo]:{folder:exports,modelKey}}));

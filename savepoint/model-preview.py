@@ -62,5 +62,7 @@ scene.display.render_aa = '8'
 scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 1440, 810, 100
 scene.render.image_settings.file_format = 'JPEG'
 scene.render.image_settings.quality = 91
+# Leave volatile metadata out so an identical re-export has the same gallery ID.
+scene.render.use_stamp_date = scene.render.use_stamp_render_time = False
 scene.render.filepath = target
 bpy.ops.render.render(write_still=True)
