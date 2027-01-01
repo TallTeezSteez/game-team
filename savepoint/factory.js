@@ -68,12 +68,16 @@ const Factory=(()=>{
  function home(){
   if(!S.projects.some(p=>p.kind==='Games'))return '';
   const state=open.tower??={},expanded=!!state.expanded;
-  const rows=levels(S.projects,S.stream,state.review);
+  let rows=levels(S.projects,S.stream,state.review);
+  // Let a quiet shift show finished work, unless the viewer chose active only.
+  if(!rows.length&&state.review==null)rows=levels(S.projects,S.stream,true);
+  const quiet=rows.length>0&&rows.every(row=>row.people[0].state==='sent');
+  const review=state.review??quiet;
   const games=new Set(rows.map(row=>row.p.id)).size;
-  const summary=games?count(games,'game')+' · '+count(rows.length,'floor'):'Off shift';
+  const summary=games?count(games,'game')+' · '+count(rows.length,'floor')+(quiet?' to check':''):'Off shift';
   const level=({p,people,floor},i)=>{
    const jobs=people.flatMap(w=>w.jobs),active=jobs.filter(j=>j.state==='open').length;
-   const reviews=state.review&&jobs.filter(j=>j.state==='sent').length;
+   const reviews=review&&jobs.filter(j=>j.state==='sent').length;
    const status=[active&&active+' building',reviews&&reviews+' to check'].filter(Boolean).join(' · ');
    return `<div class="tower-level">
     <button class="tower-sign" data-factory="visit" data-row="${i}" id="level-${i}"><small>Floor ${number(floor)} ↗</small><b>${e(p.name)}</b><span>${status}</span></button>
@@ -89,14 +93,14 @@ const Factory=(()=>{
     open.towerBack={y:scrollY,id:d.station==null?'level-'+d.row:`station-${d.row}-${d.station}`};
     open.mill={game:row.p.id,selected:person.key,byJob:row.byJob,paused:state.paused};
     open.factory=at=row.p.id;draw(true);$('#factory-back').focus({preventScroll:true})
-   }else if(d.factory==='review'){state.review=!state.review;draw()}
+   }else if(d.factory==='review'){state.review=!review;draw()}
    else if(d.factory==='motion'){state.paused=!state.paused;draw()}
   };
   state.paused??=matchMedia('(prefers-reduced-motion: reduce)').matches;
   return `<section class="tower">
    <button id="tower-toggle" data-factory="tower" aria-expanded="${expanded}" aria-controls="tower-building">${icon} Game Factory <span>${summary}</span><i aria-hidden="true"></i></button>
    <div id="tower-building" ${expanded?'':'hidden'}>${expanded?`
-    <div class="tower-tools"><button class="btn" id="tower-review" data-factory="review" aria-pressed="${!!state.review}">Include jobs to check</button>
+    <div class="tower-tools"><button class="btn" id="tower-review" data-factory="review" aria-pressed="${review}">Include jobs to check</button>
     ${rows.length?`<button class="btn" id="tower-motion" data-factory="motion">${state.paused?'Play':'Pause'} animation</button>`:''}</div>
     ${rows.length?`<canvas id="tower-roof" width="512" height="62" aria-hidden="true"></canvas>${rows.map(level).join('')}`:''}
     <div class="tower-bottom"><span>${rows.length?'Pick a worker or floor to inspect assignments. Animation follows the board.':'No active game floors. New assignments appear here after sync.'}</span><button class="btn" data-factory="tower">Collapse ↑</button></div>`:''}</div></section>`
