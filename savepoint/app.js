@@ -327,14 +327,11 @@ function draw(top){
  $('#setup').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;
  notice();slots();
  const y=scrollY,was=$('#main').contains(document.activeElement)&&typing()?document.activeElement:null,spot=was&&(()=>{try{return [was.selectionStart,was.selectionEnd]}catch{}})();
- const factoryFocus=document.activeElement?.closest?.('.factory,.tower')?document.activeElement.id:'';
+ const factoryFocus=document.activeElement?.closest?.('.studio-game,.studio-home')?document.activeElement.id:'';
  Factory.stop();
  $('#main').innerHTML=at==='today'?today():at==='setup'?settings():project(by(at));
- if($('#factory-floor'))Factory.mount(by(at),factoryFocus);
- if($('#tower-toggle')){
-  Factory.mountHome();
-  if(factoryFocus)document.getElementById(factoryFocus)?.focus({preventScroll:true})
- }
+ if($('#studio-scene'))Factory.mount(at==='today'?null:by(at));
+ if(factoryFocus)document.getElementById(factoryFocus)?.focus({preventScroll:true})
  for(const f of document.querySelectorAll(FORMS))for(const [id,v] of Object.entries(typed[formOf(f)]||{})){const x=document.getElementById(id);if(x)x.value=v}
  // Whoever is typing goes on in the same place.
  const same=was&&!top&&(was.id?document.getElementById(was.id):was.dataset.t&&document.querySelector(`[data-t="${was.dataset.t}"]`));if(same){same.focus({preventScroll:true});try{if(spot?.[0]!=null)same.setSelectionRange(...spot)}catch{}}
@@ -376,22 +373,17 @@ document.addEventListener('click',async ev=>{
  if(ev.target.closest('dialog'))return;
  const b=ev.target.closest('button');if(!b||!S)return;const d=b.dataset;
  if(d.factory){
-  if(d.factory==='tower'){
-   open.tower.expanded=!open.tower.expanded;draw();
-   const toggle=$('#tower-toggle');toggle.focus({preventScroll:true});
-   if(!open.tower.expanded)toggle.scrollIntoView({block:'nearest'})
+  if(d.factory==='toggle'){
+   const state=open.studios.home;state.expanded=!state.expanded;draw();
+   const toggle=$('#studio-toggle');toggle.focus({preventScroll:true});
+   if(!state.expanded)toggle.scrollIntoView({block:'nearest'})
   }
   else if(d.factory==='enter'){open.factory=at;draw(true);$('#factory-back')?.focus({preventScroll:true})}
-  else if(d.factory==='back'&&open.towerBack){
-   const {y,id}=open.towerBack;
-   at='today';open.factory='';open.towerBack=null;draw();scrollTo(0,y);
-   (document.getElementById(id)||$('#tower-toggle'))?.focus({preventScroll:true})
-  }
   else if(d.factory==='back'){open.factory='';draw(true);$('.factory-enter')?.focus({preventScroll:true})}
   else Factory.click(d);
   return
  }
- if(d.go||b.id==='air'||b.id==='setup'){Factory.stop();open.factory='';open.towerBack=null}
+ if(d.go||b.id==='air'||b.id==='setup'){Factory.stop();open.factory=''}
  if(b.id==='air'){
   if(S.stream&&!sure){sure=true;draw();setTimeout(()=>{if(sure){sure=false;draw()}},4000);return}
   air=!S.stream;sure=false;box.set(air);
