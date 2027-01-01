@@ -37,6 +37,8 @@ export function galleryItems(files){
   return true
  })
 }
+// A model changed back to an earlier look is current again, so its render takes the new time.
+const returned=(old,x)=>!!x.modelId&&old.modelId===x.modelId&&Math.floor(x.time)>old.time;
 export async function saveFile(dir,name,bytes,category,time=Date.now(),modelId){
  const ext=path.extname(name).slice(1).toLowerCase();
  if(!valid(bytes,ext)||!['reference','screenshot','title','document'].includes(category)||!Number.isFinite(time))return false;
@@ -44,9 +46,11 @@ export async function saveFile(dir,name,bytes,category,time=Date.now(),modelId){
  const title=path.parse(name).name.replace(/[\x00-\x1f<>:"/\\|?*]/g,' ').trim().slice(0,80)||'Untitled';
  const id=digest(bytes);
  await io.mkdir(dir,{recursive:true,mode:0o700});
- if(entries(dir,await io.readdir(dir,{withFileTypes:true})).has(id))return true;
+ const old=entries(dir,await io.readdir(dir,{withFileTypes:true})).get(id);
+ if(old&&!returned(old,{modelId,time}))return true;
  const tag=modelId&&/^[a-f0-9]{16}$/.test(modelId)?modelId+'~':'';
  const file=path.join(dir,[id,category,Math.max(0,Math.floor(time)),tag+title].join('-')+'.'+ext);
+ if(old){await io.rename(old.file,file);return true}
  const tmp=path.join(dir,randomUUID()+'.part');
  await io.writeFile(tmp,bytes,{flag:'wx',mode:0o600});
  try{await io.rename(tmp,file)}finally{await io.unlink(tmp).catch(()=>{})}
@@ -57,6 +61,13 @@ async function read(x){
  if(!stat.isFile()||stat.size>MAX_FILE)return;
  const data=await io.readFile(x.file);
  if(valid(data,x.ext)&&digest(data)===x.id)return {data,type:types[x.ext]}
+}
+async function readAgents(source,key){
+ const file=path.join(source,'.agents'),stat=await io.lstat(file);
+ if(!stat.isFile()||stat.size>128)return;
+ const match=/^(agents:(\d{13}):(\d{1,6})):([\w-]{86})$/.exec(await io.readFile(file,'utf8'));
+ if(match&&verify(null,Buffer.from(match[1]),key,Buffer.from(match[4],'base64url')))
+  return {time:+match[2],count:+match[3]}
 }
 export function library(dir){
  const folder=id=>path.join(dir,'library',id);
@@ -80,7 +91,7 @@ export function library(dir){
     if(typeof source!=='string'||!path.isAbsolute(source))continue;
     try{
      const local=list(p.id),names=await io.readdir(source,{withFileTypes:true}),files=entries(source,names);
-     for(const x of files.values())if(!local.has(x.id)){
+     for(const x of files.values())if(!local.has(x.id)||returned(local.get(x.id),x)){
       const got=await read(x);if(got)await saveFile(folder(p.id),x.name+'.'+x.ext,got.data,x.category,x.time,x.modelId)
      }
      if(setting.modelKey){
@@ -93,7 +104,8 @@ export function library(dir){
        const [,id,proof]=m;
        if(prior?.get(id)===proof||verify(null,Buffer.from(id),key,Buffer.from(proof,'base64url')))verified.set(id,proof)
       }
-      models.set(p.id,{key:setting.modelKey,repo,verified})
+      const agents=names.some(f=>f.name==='.agents')?await readAgents(source,key).catch(()=>undefined):undefined;
+      models.set(p.id,{key:setting.modelKey,repo,verified,agents})
      }
     }catch(e){console.warn('Gallery will retry a shared folder:',e.code)}
    }
@@ -101,6 +113,10 @@ export function library(dir){
   finally{running=false}
  }
  return {sync,list,models:(id,repo)=>models.get(id)?.repo===repo?models.get(id)?.verified:undefined,
+  agents(id,repo){
+   const reading=models.get(id),a=reading?.agents;
+   if(a&&reading.repo===repo&&Math.abs(Date.now()-a.time)<45000)return a.count
+  },
   save:(id,...args)=>saveFile(folder(id),...args),
   async get(id,hash){const item=list(id).get(hash);if(item)try{return await read(item)}catch{return}}
  }

@@ -6,6 +6,8 @@ import path from 'node:path';
 import {collector} from './collect.mjs';
 import {MAX_FILE,saveFile,library,galleryItems} from './library.mjs';
 import {modelKey,publicKey,previews} from './models.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {activeAgents,publishAgents} from './agents.mjs';
 
 const home=await fs.mkdtemp(path.join(os.tmpdir(),'sp-collect-')),root=path.join(home,'game'),folder=path.join(home,'gallery');
 const png=await fs.readFile(new URL('./icon-192.png',import.meta.url)),larger=await fs.readFile(new URL('./icon-512.png',import.meta.url));
@@ -86,7 +88,44 @@ try{
  assert.deepEqual(paths,[await fs.realpath(second),await fs.realpath(mesh)],'unseen models go before repeat exports');
  await sync(publicKey(key));
  assert.equal(visible().filter(x=>x.name===wheel).length,2,'different sources with the same label stay separate');
+ const gate='Model preview - Gate',looks=['ffd8ffc1ffd9','ffd8ffc2ffd9','ffd8ffc1ffd9'];
+ for(const [i,look] of looks.entries()){
+  await saveFile(exports,gate+'.jpg',Buffer.from(look,'hex'),'screenshot',now+i,'a'.repeat(16));
+  await sync(publicKey(key));
+  const shown=visible().filter(x=>x.name===gate);
+  assert.equal(shown.length,1);
+  assert.equal((await fs.readFile(shown[0].file)).toString('hex'),look,'a model changed back shows its current look')
+ }
+ const file=path.join(home,'fixture.sqlite'),db=new DatabaseSync(file);
+ db.exec(`CREATE TABLE projection_projects(project_id,workspace_root,deleted_at,archived_at);
+ CREATE TABLE orchestration_v2_projection_threads(project_id,thread_id,deleted_at,archived_at);
+ CREATE TABLE orchestration_v2_projection_subagents(thread_id,subagent_id,child_thread_id,status,completed_at);
+ CREATE TABLE orchestration_v2_projection_metadata(projection_name,updated_at);
+ INSERT INTO orchestration_v2_projection_threads VALUES(1,'lead',null,null),(1,'old',null,1),(2,'other',null,null);
+ INSERT INTO orchestration_v2_projection_subagents VALUES('lead','repeat','worker1','running',null),
+ ('lead','finished',null,'completed',1),('lead','queued',null,'starting',null),
+ ('other','private',null,'running',null),('old','archived',null,'running',null)`);
+ db.prepare('INSERT INTO projection_projects VALUES(1,?,null,null),(2,?,null,null)').run(root,home);
+ db.prepare('INSERT INTO orchestration_v2_projection_metadata VALUES(?,?)').run('thread-projections',new Date().toISOString());
+ const add=db.prepare("INSERT INTO orchestration_v2_projection_subagents VALUES('lead',?,?,'running',null)");
+ for(let i=0;i<7;i++)add.run('agent'+i,i?'worker'+i:null);
+ try{
+  assert.equal(activeAgents(root,file),7);
+  assert.equal(activeAgents(exports,file),undefined);
+  db.exec("UPDATE orchestration_v2_projection_metadata SET updated_at='2001-01-01'");
+  assert.equal(activeAgents(root,file),undefined);
+  db.exec("UPDATE orchestration_v2_projection_subagents SET status='completed'");
+  assert.equal(activeAgents(root,file),0)
+ }finally{db.close()}
+ const count=async()=>{await sync(publicKey(key));return files.agents('game',repo)};
+ await publishAgents(exports,key,7);assert.equal(await count(),7);
+ assert.equal(files.agents('game','studio/other'),undefined);
+ await publishAgents(exports,key,0);assert.equal(await count(),0);
+ await publishAgents(exports,key,7,Date.now()-60000);assert.equal(await count(),undefined);
+ await publishAgents(exports,await modelKey(path.join(home,'other.pem')),5);assert.equal(await count(),undefined);
+ await publishAgents(exports,key,7);
  assert.equal((await sync(publicKey(await modelKey(path.join(home,'other.pem'))))).size,0);
+ assert.equal(files.agents('game',repo),undefined);
  assert.equal(files.models('game','studio/other'),undefined)
 }finally{await fs.rm(home,{recursive:true,force:true})}
 console.log('Passed: gallery collection, filtering, changed files and reconnection');
