@@ -151,6 +151,8 @@ export function openStore(file,folder=''){
     }
     if(x.lead!==undefined){if(x.lead!==''&&!chat(x.lead))return 400;change.lead=x.lead}
     if(x.links!==undefined){if(!Array.isArray(x.links)||x.links.length>12||!x.links.every(l=>text(l?.name,60)&&link(l.url)))return 400;change.links=x.links.map(l=>({name:l.name.trim(),url:l.url}))}
+    // Who builds this with the owner. Names never go to viewers.
+    if(x.with!==undefined){if(!Array.isArray(x.with)||x.with.length>12||!x.with.every(n=>text(n,40)))return 400;change.with=[...new Set(x.with.map(n=>n.trim()))]}
     if(!Object.keys(change).length)return 400;
     s.projects[x.id]={...s.projects[x.id],...change};if(change.removed&&known.added)delete s.projects[x.id];
    }
@@ -299,7 +301,7 @@ const questions=db=>{const f=db.feed();return db.projects().filter(p=>f.projects
 const unsaid=p=>!!(p.added&&p.line&&!p.typed);
 
 // Everything the page shows. On stream, hidden things are left out here, so they never reach the browser.
-export function view(db,stream,{preview=false,guest=false,local=false,build='',pictures=()=>true,page=()=>null,files,sounds}={}){
+export function view(db,stream,{preview=false,guest=false,local=false,build='',pictures=()=>true,page=()=>null,files,sounds,waits}={}){
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
  // The parts of one line are looked at together, and signs don't matter: "Mr. Black" is found where a sentence was cut after "Mr".
  const flat=words.map(word),clear=(...x)=>{if(!stream)return true;const t=x.filter(Boolean).join(' ');return !MARK.test(t)&&!words.some((w,i)=>t.toLowerCase().includes(w)||flat[i].length>2&&word(t).includes(flat[i]))};
@@ -344,7 +346,7 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
   const asPull=x=>({id:key(p.id,'pull',String(x.number)),title:x.title,hidden:mine(p,x.number,x.refs),secret:MARK.test(x.title),...(stream?{}:{pull:x.number})}),todo=!b&&items(p,(d.todo||[]).map(({busy,...x})=>({...x,state:busy?'open':'hold',secret:MARK.test(x.title)})),true);
   const bench=!b&&(d.ok||[d.drafts,d.pulls,d.todo,d.history].some(x=>x?.length))&&{jobs:[...(d.drafts||[]).map(x=>({...asPull(x),state:'open'})),...(d.pulls||[]).map(x=>({...asPull(x),state:'sent'})),...todo].filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title))};
   return {id:p.id,name:p.name,kind:p.kind,c:p.c,media,titleArt,line:[!unsaid(p)&&p.line,free(p,d.about?.lineOf)&&d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)&&free(p,x.of)).map(({of,...x})=>x),about:d.about&&{intro:clear(d.about.intro)&&free(p,d.about.of)?d.about.intro:'',points:told(p,d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
-   ...(Number.isInteger(agents)&&{agents}),
+   ...(Number.isInteger(agents)&&{agents}),...(p.with?.length&&{shared:true}),...(!stream&&{with:p.with||[],...(waits?.(p.id,d.saved)&&{waits:true})}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
    changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]||!same(p,x[0]))&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:told(p,d.news),milestones:plan(p,d.milestones),
    board:b&&{focus:clear(b.focus)&&free(p,b.of)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:plan(p,b.steps),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!gone(p,x[2])&&(x[2]||!same(p,x[0]))&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
@@ -422,7 +424,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
     if(at==='/sounds.js')return reply(200,hear,'text/javascript; charset=utf-8');
     if(at==='/present.js')return reply(200,show,'text/javascript; charset=utf-8');
     if(Object.hasOwn(whole,at))return reply(200,whole[at],'text/html; charset=utf-8',hash(whole[at]));
-    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,local,files,sounds,build:version,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
+    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,local,files,sounds,waits:feed.waits,build:version,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
     const asset=at.match(/^\/library\/([\w-]+)\/([a-f0-9]{64})$/);
     if(asset){
      const [,project,hash]=asset;

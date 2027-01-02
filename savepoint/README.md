@@ -42,11 +42,11 @@ Save Point checks Cloudflare's signature on every request itself, so a mistake i
 1. Make `data/settings.json`: `{"owner": "your Tailscale login", "url": "https://your-server.your-net.ts.net:8443", "viewers": []}` and start it as in step 3 above.
 2. `sudo tailscale serve --bg --https=8443 http://127.0.0.1:48172` gives it a private address. Check first that nothing else uses 8443. Never use Funnel: that puts it on the public internet.
 
-**Somebody you build with:** put their sign-in in `viewers` (and in the Access application) and restart. They see the stream page with days built by person, and can't change anything.
+**Somebody you build with:** write their names under **Edit this page**, and the game is marked as built together. To let them look too, put their sign-in in `viewers` (and in the Access application) and restart. They see the stream page with days built by person, and can't change anything.
 
 ## Pictures and sounds from GitHub
 
-For each game, Save Point looks at the 30 branches that were pushed last. It takes model pictures (`ArtSource/.../look` or `pictures`), reference art (`docs/reference`, `ArtSource/ConceptArt`), screenshot folders, and sounds in a folder called Sound, Audio, Music, Voices or SFX. Git LFS files work too. Nothing to set up: the read-only key is enough. Each file comes down once, at most 300 MB a day, and stays in the private gallery. Names with "private" or "spoiler" are left out.
+For each game, Save Point looks at the 30 branches that were pushed last. It takes model pictures (`ArtSource/.../look` or `pictures`), reference art (`docs/reference`, `ArtSource/ConceptArt`), screenshot folders, and sounds in a folder called Sound, Audio, Music, Voices or SFX. Git LFS files work too. Nothing to set up: the read-only key is enough. Each file comes down once, at most 300 MB a day and 2 GB a month, the newest game first, and stays in the private gallery. Names with "private" or "spoiler" are left out.
 
 **Sounds** in the sidebar has all of them: search ("walking", "doors"), compare takes at the same loudness, pick one take, or ask for a different one. Copy the requests for the Lead like answers. `bell_b.mp3` counts as another take of `bell.mp3`, and a `sounds.json` beside them (`[{"name":"bell","says":"what was asked for","loop":true}]`) adds the description. Sounds never go on stream.
 

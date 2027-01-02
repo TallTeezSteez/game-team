@@ -7,8 +7,8 @@ import {reader} from './boards.mjs';
 import {placeOf} from './collect.mjs';
 
 const MB=1024*1024,SOUND=/\.(?:mp3|wav|ogg|m4a|flac)$/i,IN=/(?:^|\/)(?:sounds?|audio|music|voices?|sfx)(?:\/|$)/i;
-// Big files count against GitHub's free allowance, so a day has an end.
-export const LIMITS={branches:30,files:200,day:300*MB,picture:8*MB,sound:12*MB};
+// Big files count against GitHub's free allowance, which the game's own PCs need too. So a day and a month have an end.
+export const LIMITS={branches:30,files:200,day:300*MB,month:2048*MB,picture:8*MB,sound:12*MB};
 export function kindOfFile(file){
  if(SOUND.test(file))return IN.test(path.posix.dirname(file))&&!/^content\//i.test(file)&&placeOf(file,true)?'sound':undefined;
  // The page shows docs/showcase already.
@@ -27,9 +27,9 @@ export function asked(text){
   return out
  }catch{return {}}
 }
-// "weapons/look/01-rifle.jpg" is called "Weapons 01 rifle".
+// "weapons/look/01-rifle.jpg" is called "Weapons 01 rifle", "animals/look/wolf/trot.jpg" is "Animals wolf trot".
 const title=file=>{
- const parts=file.split('/'),base=parts.at(-1).replace(/\.[^.]+$/,''),set=/^(?:look|pictures)$/i.test(parts.at(-2)||'')?parts.at(-3)+' ':'',t=(set+base).replace(/[-_\s]+/g,' ').trim();
+ const parts=file.replace(/\.[^./]+$/,'').split('/'),at=parts.findLastIndex((x,i)=>i&&i<parts.length-1&&/^(?:look|pictures|screenshots)$/i.test(x)),t=(at<0?[parts.at(-1)]:[...(/^screenshots$/i.test(parts[at])?[]:[parts[at-1]]),...parts.slice(at+1)]).join(' ').replace(/[-_\s]+/g,' ').trim();
  return t[0]?.toUpperCase()+t.slice(1)
 };
 async function readOne(p,repo,was,{get,files,request,budget,limits}){
@@ -47,6 +47,8 @@ async function readOne(p,repo,was,{get,files,request,budget,limits}){
   for(const f of tree)if(f.type==='blob'&&/(?:^|\/)sounds\.json$/i.test(f.path)&&IN.test(path.posix.dirname(f.path))&&f.size<MB&&!now.blobs[f.sha]){
    Object.assign(now.asked,asked(await get(`${base}/git/blobs/${f.sha}`,'text')));now.blobs[f.sha]=1
   }
+  // What Git LFS keeps elsewhere leaves a note here with the file's own mark. One that is in the library already, from a collector, needn't come again.
+  const have=files.list(p.id),noted=async f=>f.size<300?/oid sha256:([a-f0-9]{64})/.exec(await get(`${base}/git/blobs/${f.sha}`,'text').catch(()=>''))?.[1]:'';
   const wanted=tree.filter(f=>f.type==='blob'&&!now.blobs[f.sha]).map(f=>({...f,kind:kindOfFile(f.path)})).filter(f=>f.kind);
   let left=true;
   const when=async dir=>{
@@ -55,6 +57,8 @@ async function readOne(p,repo,was,{get,files,request,budget,limits}){
   };
   const one=async f=>{
    if(now.blobs[f.sha])return;
+   const mark=await noted(f);
+   if(mark&&have.has(mark)){now.blobs[f.sha]=1;if(f.kind==='sound')now.sounds[mark]={path:f.path,...soundOf(f.path),time:have.get(mark).time};return}
    if(budget.files<=0||budget.bytes<=0){left=false;return}
    budget.files--;
    const at=await get(`${base}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`),most=f.kind==='sound'?limits.sound:limits.picture;
@@ -79,7 +83,7 @@ async function readOne(p,repo,was,{get,files,request,budget,limits}){
   await Promise.all(hands);
   // Which files are the newest version: what this branch has now, unless a newer branch said so before.
   if(left)now.heads[name]=sha;else whole=false;
-  if(budget.files<=0||budget.bytes<=0)break
+  if(budget.files<=0||budget.bytes<=0){whole=false;break}
  }
  return {now,whole}
 }
@@ -92,19 +96,23 @@ export function media(dir,files,{request=fetch,limits=LIMITS,today=()=>new Date(
    if(running||!token)return;
    running=true;
    try{
-    if(state.day!==today()){state.day=today();state.bytes=0}
-    const get=reader(token,request,new Map()),budget={files:limits.files,bytes:limits.day-(state.bytes||0)};
-    for(const p of projects){
+    const day=today(),used=state.used||={};for(const k of Object.keys(used))if(k!==day&&k!==day.slice(0,7))delete used[k];
+    const get=reader(token,request,new Map()),budget={files:limits.files,bytes:Math.min(limits.day-(used[day]||0),(limits.month||Infinity)-(used[day.slice(0,7)]||0))};
+    // What was worked on last comes first.
+    const order=[...projects].sort((a,b)=>String(feed.projects?.[b.id]?.saved||'').localeCompare(String(feed.projects?.[a.id]?.saved||'')));
+    for(const p of order){
      const d=feed.projects?.[p.id];if(p.kind!=='Games'||!p.repo||!d?.ok)continue;
      const repo=nameOf(p),was=state.projects[p.id]?.repo===repo?state.projects[p.id]:{repo};
      if(was.saved===d.saved||budget.files<=0||budget.bytes<=0)continue;
      const before=budget.bytes;
      try{const {now,whole}=await readOne(p,repo,was,{get,files,request,budget,limits});state.projects[p.id]={...now,...(whole&&{saved:d.saved})}}
      catch(e){console.warn('Pictures and sounds from GitHub will be tried again:',p.id,e.message);if(e.message==='busy')break}
-     finally{state.bytes=(state.bytes||0)+before-budget.bytes;save()}
+     finally{for(const k of [day,day.slice(0,7)])used[k]=(used[k]||0)+before-budget.bytes;state.full=budget.bytes<=0;save()}
     }
    }finally{running=false}
   },
+  // True: this one has more on GitHub, and it waits for the next day or month.
+  waits:(id,saved)=>!!state.full&&!!state.projects[id]&&state.projects[id].saved!==saved,
   // Each sound once, with its takes. A take that was replaced stays, as an older one.
   sounds(id){
    const s=state.projects[id];if(!s?.sounds)return [];

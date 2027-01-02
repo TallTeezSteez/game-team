@@ -19,7 +19,7 @@ assert.deepEqual(asked('[{"name":"Bell","says":"A bell","loop":true},{"name":5}]
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-media-'));fs.mkdirSync(path.join(dir,'pictures'));
 const mp3=x=>Buffer.from('ID3'+x),jpg=x=>Buffer.concat([Buffer.from([0xff,0xd8,0xff]),Buffer.from(x)]),sha=b=>createHash('sha1').update(b).digest('hex'),seen=[];
 const git={play:{'ArtSource/Sound/takes/bell.mp3':mp3('one'),'ArtSource/Sound/takes/bell_b.mp3':mp3('two'),'ArtSource/Sound/sounds.json':Buffer.from('[{"name":"bell","says":"A small bell"}]'),'ArtSource/Blender/boat/look/01-side.jpg':jpg('boat'),'ArtSource/Sound/takes/fake.mp3':Buffer.from('<html>'),'ArtSource/Sound/takes/huge.mp3':mp3('x'.repeat(5000))}};
-let elsewhere=false,broken='';
+let elsewhere=false,broken='';const notes=new Map();
 const request=async(url,o={})=>{
  const u=new URL(url);seen.push([url,o.headers?.Authorization]);const ok=x=>new Response(typeof x==='string'||Buffer.isBuffer(x)?x:JSON.stringify(x),{status:200});
  if(u.hostname==='media.githubusercontent.com'){const [,branch,...f]=u.pathname.split('/');const file=decodeURIComponent(f.join("/"));return file===broken?new Response("",{status:404}):ok(git[decodeURIComponent(branch)][file])}
@@ -29,6 +29,7 @@ const request=async(url,o={})=>{
  if(p==='/branches')return ok(Object.keys(git).map(name=>({name,commit:{sha:head(name)}})));
  if(p==='/activity')return ok([{ref:'refs/heads/job/bell'}]);
  if(p.startsWith('/git/trees/'))return ok({tree:Object.entries(git[named(p.split('/')[3])]).map(([path,v])=>({type:'blob',path,sha:sha(v),size:131}))});
+ if(notes.has(p.split('/')[3]))return ok(notes.get(p.split('/')[3]));
  if(p.startsWith('/git/blobs/'))return ok(Object.values(git).flatMap(Object.values).find(v=>sha(v)===p.split('/')[3]));
  if(p==='/commits')return ok([{commit:{committer:{date:named(u.searchParams.get('sha'))==='play'?'2026-01-02T00:00:00Z':'2026-01-09T00:00:00Z'}}}]);
  if(p.startsWith('/contents/')){const b=named(u.searchParams.get('ref'));return ok({download_url:`https://${elsewhere?'example.com':'media.githubusercontent.com'}/${encodeURIComponent(b)}/${p.slice(10)}?token=short`})}
@@ -51,19 +52,33 @@ try{
  git['job/bell']={...git.play,'ArtSource/Sound/takes/bell.mp3':mp3('three')};await read();
  const now=feed.sounds(id)[0];assert.deepEqual(now.takes.map(t=>[t.take,!!t.old]),[['A',false],['B',false],['A',true]]);
 
+ // One that a collector brought already doesn't come again. Git LFS leaves its mark, and that is enough.
+ const art=jpg('collected'),wolf='ArtSource/Blender/animals/look/wolf/trot.jpg';await files.save(id,'Collected.jpg',art,'screenshot',1);
+ git.play={...git.play,[wolf]:art,'Screenshots/camp-01.jpg':jpg('camp')};notes.set(sha(art),'version https://git-lfs.github.com/spec/v1\noid sha256:'+createHash('sha256').update(art).digest('hex')+'\nsize 9\n');
+ n=seen.length;await read();assert(!seen.slice(n).some(x=>x[0].includes('media.')&&x[0].includes('trot')));assert([...files.list(id).values()].some(x=>x.name==='Camp 01'));
+ // The newest game goes first, the day has an end, and the page knows that more is waiting.
+ {
+  const other=fs.mkdtempSync(path.join(os.tmpdir(),'sp-day-')),lib=library(other);let day='2026-01-01';const m=media(other,lib,{request,today:()=>day,limits:{branches:9,files:50,day:1,picture:4000,sound:4000}});
+  const two=[{id:'old',kind:'Games',repo:'x'},{id:'new',kind:'Games',repo:'x'}],now={projects:{old:{ok:true,saved:'2026-01-01'},new:{ok:true,saved:'2026-01-02'}}},go=()=>m.read(two,now,'key',()=>'studio/game');
+  await go();assert.equal(lib.list('old').size,0);const some=lib.list('new').size;assert(some>0);assert(m.waits('new','2026-01-02'));await go();assert.equal(lib.list('new').size,some);
+  for(let i=2;i<9;i++){day='2026-01-0'+i;await go()}assert(lib.list('old').size>0);assert(!m.waits('new','2026-01-02'));fs.rmSync(other,{recursive:true})
+ }
+
  await new Promise(ok=>own.listen(0,'127.0.0.1',ok));const base='http://127.0.0.1:'+own.address().port,as=who=>({'Tailscale-User-Login':who,Origin:'https://test.example.ts.net:8443','Content-Type':'application/json'});
  db.saveFeed({checked:'',projects:{[id]:{ok:true,saved:'2026-01-09T00:00:00Z'}}});db.project({id,stream:true});
  const state=async(s='',who='me@example.com')=>(await fetch(base+'/api/state'+s,{headers:as(who)})).json(),post=async(to,x,who='me@example.com')=>(await fetch(base+'/api/'+to,{method:'POST',headers:{...as(who),'X-Savepoint':to},body:JSON.stringify(x)})).status;
- let bell=(await state()).projects[0].sounds[0];assert.equal(bell.name,'bell');assert.equal((await state()).projects[0].media.length,1,'a sound is no picture');
+ let bell=(await state()).projects[0].sounds[0];assert.equal(bell.name,'bell');assert.equal((await state()).projects[0].media.length,3,'a sound is no picture');
  const r=await fetch(base+bell.takes[0].src,{headers:as('me@example.com')});assert.equal(r.headers.get('content-type'),'audio/mpeg');
  const want={id:bell.id,want:true,words:' Deeper ',pick:bell.takes[1].src};
  assert.equal(await post('sound',want),200);assert.equal(await post('sound',{...want,id:'0'.repeat(16)}),409);assert.equal(await post('sound',{...want,pick:'/library/x'}),400);assert.equal(await post('sound',{...want,words:5}),400);assert.equal(await post('sound',want,'you@example.com'),403);
  assert.deepEqual((await state()).projects[0].sounds[0].wish,{want:true,words:'Deeper',pick:bell.takes[1].src});
  assert.equal(await post('asked',{sounds:[{id:bell.id,sent:'Deeper'}]}),200);assert.equal(await post('asked',{sounds:[{id:'0'.repeat(16),sent:'x'}]}),409);assert.equal(await post('asked',{}),400);
  assert.equal((await state()).projects[0].sounds[0].wish.sent,'Deeper');
+ // Somebody builds along: the owner sees who, viewers only that it's a team.
+ assert.equal(await post('project',{id,with:[' Robin ','Kim','Kim']}),200);assert.deepEqual((await state()).projects[0].with,['Robin','Kim']);for(const x of ['Robin',[''],['x'.repeat(41)],Array(13).fill('a')])assert.equal(await post('project',{id,with:x}),400);
  // Viewers get no sound, no name of one and no request, on stream or signed in.
  const hash=bell.takes[0].src.split('/').pop();await post('project',{id,approve:hash,show:true});
- for(const x of [await state('?stream=1'),await state('','you@example.com')]){assert.equal(x.projects.length,1);assert.doesNotMatch(JSON.stringify(x),/bell|Deeper|"sounds"/i)}
+ for(const x of [await state('?stream=1'),await state('','you@example.com')]){assert.equal(x.projects.length,1);assert.equal(x.projects[0].shared,true);assert.doesNotMatch(JSON.stringify(x),/bell|Deeper|"sounds"|Robin|Kim|"with"/i)}
  assert.equal((await fetch(base+bell.takes[0].src,{headers:as('you@example.com')})).status,404);
  assert.equal(await post('sound',{id:bell.id,want:false,words:'',pick:''}),200);assert(!(await state()).projects[0].sounds[0].wish);
 
