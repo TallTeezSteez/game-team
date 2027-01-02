@@ -38,14 +38,19 @@ function face(p,tile){
  return p.pics[0]?`<img src="${e(p.pics[0])}" alt="">`:tile?`<div class="tile" style="background:${e(p.c)}">${e([...p.name][0])}</div>`:''
 }
 const pics=(p,app)=>!p.pics.length?`<div class="hero plain" style="--c:${e(p.c)}">${p.titleArt||p.icon?`<img class="mark" src="${e(p.titleArt||p.icon)}" alt="">`:`<span class="mark" aria-hidden="true">${e(p.name[0])}</span>`}<div>`:`<div class="hero ${app?'app':''}">${p.pics.slice(0,4).map((x,i,l)=>`<img class="${i===shot%l.length?'on':''}" src="${e(x)}" alt="">`).join('')}<div>`;
+// "My Game | The tagline" under a title that already says My Game.
+function tagline(p){const s=p.line||p.board?.focus||'';return s.startsWith(p.name)?s.slice(p.name.length).match(/^\s*[|:–—-]\s+(.+)/)?.[1]||s:s};
+const cover=p=>p.pics[0]||(p.media?.find(x=>x.category==='screenshot')||p.media?.find(x=>x.category==='reference'))?.src;
 const eye=x=>S.stream?'':!open.hide?(x.hidden||x.secret?'<span class="tagoff">Hidden on stream</span>':''):`<button class="quiet" data-hide="${x.id}" data-off="${x.hidden?0:1}">${x.secret?'Marked private':x.hidden?'Show on stream':HIDE}</button>`;
 
 function slots(){
- const one=(id,pic,b,t,x='')=>`<button class="slot" data-go="${e(id)}" aria-current="${id===at}">${pic}<div><b>${e(b)}</b><span>${e(t)}</span>${x}</div></button>`;
- const home='<svg class="crest home-icon" viewBox="0 0 86 52" aria-hidden="true"><path d="M27 25 43 11 59 25M31 23V40H40V30H46V40H55V23" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>';
- let h=one('today',home,'Home',left()?count(left(),S.stream?'decision':'open question'):'All caught up'),k='';
+ const one=(id,pic,b,t,x='',n=0,c='')=>`<button class="slot ${c}" data-go="${e(id)}" aria-current="${id===at}">${pic}<div><b>${e(b)}</b><span>${e(t)}</span>${x}</div>${n?`<em aria-label="${count(n,S.stream?'decision':'open question')}">${n}</em>`:''}</button>`;
+ const home='<svg class="crest home-icon" viewBox="24 7 38 38" aria-hidden="true"><path d="M27 25 43 11 59 25M31 23V40H40V30H46V40H55V23" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+ let h=one('today',home,'Home',left()?'':'All caught up','',left(),'home'),k='';
  for(const p of S.projects){if(p.kind!==k)h+=`<h2>${e(k=p.kind)}</h2>`;const m=path(p),done=m.filter(x=>x.done).length;
-  h+=one(p.id,face(p,true),p.name,p.saved?when(p.saved):'No date yet',m.length?`<span class="pips" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'')}
+  // Apps and websites get one line each. A finished plan needs no bar there.
+  const game=p.kind==='Games',busy=online&&p.agents>0,day=p.saved?when(p.saved):'No date yet',pips=m.length&&(game||done<m.length);
+  h+=one(p.id,face(p,true),p.name,busy?'Building now':game?day:day.replace('Today, ',''),pips?`<span class="pips" role="img" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'',asks(p.id).filter(a=>!mine(a)).length,(game?'':'mini')+(busy||p.saved&&ymd(p.saved)===ymd(Date.now())?' fresh':''))}
  const n=$('#slots'),x=n.scrollLeft,y=n.scrollTop,focus=n.contains(document.activeElement)&&document.activeElement.dataset.go;
  n.innerHTML=h;n.scrollLeft=x;n.scrollTop=y;
  if(focus)Array.from(n.querySelectorAll('button')).find(b=>b.dataset.go===focus)?.focus({preventScroll:true})
@@ -67,20 +72,24 @@ function contextOf(a){
  <div class="row">${doors(p,a.chat,a.issue,'out',a)}<button class="btn" data-question="${a.id}">Copy question</button>
  ${a.chat||p.lead?'':'<span class="small dim">No chat linked. Paste the question into T3 Code for more context.</span>'}</div></div>`
 }
-function askList(only){
+const PEN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>',ARROW='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>';
+function askList(only,grouped){
  const l=asks(only);if(!l.length)return `<p class="dim" style="padding:14px 0">${S.stream?'Nothing to decide right now.':'Nothing is waiting on you.'}</p>`;
- return l.map(a=>{
+ const row=(a,each)=>{
   const x=mine(a),more=!S.stream&&open.context===a.id,own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x)));
   return `<article class="ask question ${a.hidden||a.secret?'isoff':''}">
-   <div class="from">${only?'':face(a.p)+e(a.p.name)}${age(a.since)?`<span>${age(a.since)}</span>`:''}${eye(a)}</div>
-   <h3>${e(a.title)}</h3>${a.detail?`<p class="dim">${e(a.detail)}</p>`:''}
+   <div class="what"><h3>${e(a.title)}</h3>${a.detail?`<p class="dim">${e(a.detail)}</p>`:''}<div class="from">${each&&age(a.since)?`<span>${age(a.since)}</span>`:''}${eye(a)}</div></div>
    <div class="choices">${a.options.map(o=>`<button class="btn" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}
-    ${S.stream?'':`<button class="btn write" data-own="${a.id}" aria-expanded="${own}">${own?'Close editor':'Write my own'}</button>
-    <button class="quiet read-question" data-context="${a.id}" aria-expanded="${more}">${more?'Hide details':'Details &amp; links'}</button>`}
+    ${S.stream?'':`<button class="btn write" data-own="${a.id}" aria-expanded="${own}" title="${own?'Close editor':'Write my own'}">${PEN}<span>${own?'Close editor':'Write my own'}</span></button>
+    <button class="quiet read-question" data-context="${a.id}" aria-expanded="${more}" title="${more?'Hide details':'Details &amp; links'}"><span>${more?'Hide details':'Details &amp; links'}</span>${ARROW}</button>`}
    </div>
    ${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}
    ${more?contextOf(a):''}</article>`
- }).join('')
+ };
+ if(only&&!grouped)return `<div class="panel mine">${l.map(a=>row(a,true)).join('')}</div>`;
+ return S.projects.map(p=>[p,l.filter(a=>a.p.id===p.id)]).filter(x=>x[1].length).map(([p,own])=>{
+  const ages=new Set(own.map(a=>age(a.since))),same=ages.size===1;
+  return `<section class="asker"><div class="who"><button data-go="${e(p.id)}" aria-label="Open ${e(p.name)}">${face(p,true)}</button><h3 class="${p.titleArt?'named':''}">${e(p.name)}</h3><p class="dim">${count(own.length,S.stream?'decision':'question')}${same&&[...ages][0]?'<br>'+[...ages][0]:''}</p></div><div class="panel">${own.map(a=>row(a,!same)).join('')}</div></section>`}).join('')
 }
 // Only offer a chat when we know where it goes.
 // T3 Code is always purple and GitHub always orange, each with its own sign.
@@ -120,8 +129,13 @@ function today(){
  const reviews=S.projects.reduce((sum,p)=>sum+p.pulls.length,0),section=open.section||'questions';
  const tabs=[['questions',S.stream?'Decisions':'Questions',left()],['reviews',S.stream?'In review':'Pull requests',reviews],['progress','Progress']];
  const chip=(id,name)=>`<button data-group="${e(id)}" aria-pressed="${id===(only||'')}">${e(name)}</button>`;
+ // The newest game with a picture gets the big card, the other two stand beside it.
+ const lead=recent.find(p=>p.kind==='Games'&&cover(p))||recent[0],side=recent.filter(p=>p!==lead);
+ const art=p=>cover(p)?`<img class="art" src="${e(cover(p))}" alt="">`:`<i class="art" style="--c:${e(p.c)}"></i>`;
+ const next=lead&&path(lead).find(x=>!x.done),chat=lead&&!S.stream&&lead.lead;
  const header=`<section class="pad overview"><div class="head"><h1>Home</h1><p class="dim">${e(date(Date.now(),{weekday:'long',month:'long',day:'numeric'}))}</p></div>
- ${recent.length?`<h2>Recently saved</h2><div class="recent">${recent.map(p=>`<button data-go="${e(p.id)}">${face(p,true)}<span><b>${e(p.name)}</b><small>${e(when(p.saved))}</small></span></button>`).join('')}</div>`:''}
+ ${lead?`<div class="recent" role="group" aria-label="Recently saved"><div class="save lead ${lead.kind==='Games'?'':'app'}">${art(lead)}<div><div>${online&&lead.agents>0?`<p class="state">Building now · ${agents(lead)}</p>`:''}<h2>${e(lead.name)}</h2><p>Saved ${e(low(lead.saved))}</p>${next?`<p>Next step: ${e(next.title)}</p>`:''}</div><div class="go">${chat?out(chat,'Lead’s chat',''):''}<button class="btn main" data-go="${e(lead.id)}" aria-label="Continue with ${e(lead.name)}">Continue</button></div></div></div>
+ ${side.length?`<div class="beside">${side.map(p=>`<button class="save ${p.kind==='Games'?'':'app'}" data-go="${e(p.id)}">${art(p)}<span>${face(p,true)}<span><b>${e(p.name)}</b><small>${e(when(p.saved))}</small></span></span></button>`).join('')}</div>`:''}</div>`:''}
  ${Factory.home()}
  <nav class="sections" aria-label="Overview">${tabs.map(([id,name,n])=>`<button data-section="${id}" aria-pressed="${section===id}">${name}${n!=null?` <b id="total-${id}">${n}</b>`:''}</button>`).join('')}</nav></section>`;
  if(!S.projects.length)return header+`<p class="pad">${S.stream?'No projects to show.':'Open Settings, connect your GitHub, then add your first game or app.'}</p>`;
@@ -129,7 +143,7 @@ function today(){
  if(section==='reviews')return header+(reviews?`<div class="pad">${picker()}</div>`+pulls():'<p class="pad dim">No pull requests to review.</p>')+foot();
  return header+`<div class="pad inbox"><div class="head">
  ${groups.length>1?`<div class="groups" role="group" aria-label="Filter questions by project">${chip('','All projects')}${groups.map(p=>chip(p.id,p.name)).join('')}</div>`:''}
- ${groups.length?picker():''}</div>${askList(only)}${sendBar(only)}</div>`+foot()
+ ${groups.length?picker():''}</div>${askList(only,true)}${sendBar(only)}</div>`+foot()
 }
 function foot(){return `<footer>${S.preview?`This is a preview with real data from ${e(low(S.checked))}. It doesn’t update itself until it runs on your server.`:S.checked?`Read from GitHub ${e(low(S.checked))}. It checks again every two minutes.`:'Nothing read from GitHub yet.'}</footer>`}
 const pairs=(l,f=x=>x)=>`<ul class="list">${l.map(([a,b])=>`<li><b>${e(a)}</b><span class="dim">${e(f(b))}</span></li>`).join('')}</ul>`;
@@ -142,15 +156,16 @@ function bench(p,b){
  const tip=S.stream&&on==='hold'?'These wait for later.':own&&on==='sent'&&n.sent>5&&!S.stream?`Built, but not fully tested yet. Say “check it” to the Lead for the full check. The team’s own limit is 5.`:NAMES.find(x=>x[0]===on)[2];
  let last='';
  return `<div><div class="head"><h2>On the workbench</h2>${agents(p)?`<b class="state">${agents(p)}</b>`:''}${b.jobs.length&&on!=='done'?picker():''}</div><div class="tabs" role="tablist" aria-label="Jobs">${NAMES.map(([k,t])=>`<button role="tab" class="${k}" data-tab="${k}" data-of="${p.id}" aria-selected="${k===on}"><b>${n[k]}</b>${t}</button>`).join('')}</div>
- <p class="dim">${list.length?e(tip):on==='done'?'Nothing is checked off yet.':'Nothing here right now.'}</p><ul class="list jobs">${list.slice(0,all?400:7).map(j=>{const day=on==='done'&&j.date!==last?short(last=j.date):'';
-  return `<li class="${j.hidden||j.secret?'isoff':''}"><div>${day?`<time>${e(day)}</time>`:''}<b>${e(j.title)}</b>${S.stream||on==='done'?'':eye(j)}</div>${S.stream?'':on==='done'?(j.issue?`<div class="tiny"><span></span>${out(`${GH}${encodeURI(p.repo)}/${j.refs?'pull':'issues'}/${j.issue}`,'GitHub','out')}</div>`:''):`<div class="tiny">${j.pull?out(`${T3}${encodeURI(p.repo)}/${j.pull}`,'T3 Code','out')+out(`${GH}${encodeURI(p.repo)}/pull/${j.pull}`,'GitHub','out'):doors(p,j.chat,j.issue,'out')}</div>`}</li>`}).join('')}</ul>${list.length>7?`<button class="quiet" data-more="${p.id+on}">${all?'Show fewer':`Show all ${list.length}`}</button>`:''}</div>`}
+ <div class="benchbox"><p class="dim">${list.length?e(tip):on==='done'?'Nothing is checked off yet.':'Nothing here right now.'}</p><ul class="list jobs">${list.slice(0,all?400:7).map(j=>{const day=on==='done'&&j.date!==last?short(last=j.date):'';
+  return `<li class="${j.hidden||j.secret?'isoff':''}"><div>${day?`<time>${e(day)}</time>`:''}<b>${e(j.title)}</b>${S.stream||on==='done'?'':eye(j)}</div>${S.stream?'':on==='done'?(j.issue?`<div class="tiny"><span></span>${out(`${GH}${encodeURI(p.repo)}/${j.refs?'pull':'issues'}/${j.issue}`,'GitHub','out')}</div>`:''):`<div class="tiny">${j.pull?out(`${T3}${encodeURI(p.repo)}/${j.pull}`,'T3 Code','out')+out(`${GH}${encodeURI(p.repo)}/pull/${j.pull}`,'GitHub','out'):doors(p,j.chat,j.issue,'out')}</div>`}</li>`}).join('')}</ul>${list.length>7?`<button class="quiet" data-more="${p.id+on}">${all?'Show fewer':`Show all ${list.length}`}</button>`:''}</div></div>`}
 // What a page still misses, and the words that let that project's own AI fill it in.
 const lacks=p=>[!path(p).length&&['milestones','The plan, as a line of milestones','docs/milestones.md: a table | # | Milestone | You can | State |, 5 to 8 rows. "You can" says what a person can do once it is there. State is "Done, <month>" or "Not done". Show me the ones that are still to come before you save them.'],p.pics.length<3&&['pictures','Three good pictures','docs/showcase/1.jpg, 2.jpg and 3.jpg: run it with made-up data and take three clean screenshots, 1600 x 900, under 1 MB each, the best one first. Nothing private in them.'],!p.board&&['board','A board: what is being built, what waits for you','A board: one open GitHub issue named "BOARD | '+p.name+'". If this project has a .team folder, its board.py --new makes it. If not, give the issue these headings: Goal, Waiting on the owner, Doing now, Next, Done, Watch out. Doing now is a table: Job, Where it stands, Next step, Branch, Thread. Done is a table: When, What, Where.'],!p.news.length&&(p.board&&p.kind==='Games'?['news','What is new to try','Launcher/whats-new.txt: one line for each new thing, its name | what you can do with it, newest first.']:['news','What is new, in plain words','CHANGELOG.md: newest version first, one line for each thing a person can do now that they could not before.'])].filter(Boolean);
 const fill=l=>`My progress page (Save Point) reads this project's GitHub by itself. Some of it is still empty. Please fill it in${l.length>1?', one project after the other':''}. Use only what is really in the project, and invent nothing. Leave out names, addresses, keys and other private things.\n\n${l.map(p=>`${l.length>1?`## ${p.name} (${p.repo})\n`:''}${lacks(p).map((x,i)=>`${i+1}. ${x[2]}`).join('\n')}`).join('\n\n')}\n\nOpen a pull request for each project, wait for the checks, and tell me in one line when it's in.`;
 function versions(p){
  const l=[...p.releases].reverse().slice(-6);if(!l.length)return '';
  return `<div class="pad"><h2>Newest version: ${e(p.releases[0].name)}</h2><ol class="path" style="padding:0">${l.map(x=>`<li class="on">${e(x.tag||x.name)}<br><span class="dim small">${e(when(x.when))}</span></li>`).join('')}<li class="now">The next one</li></ol></div>`}
-const groups={all:'All images',model:'Model previews',reference:'References',screenshot:'Screenshots',title:'Title art',document:'PDFs',approved:'For stream'};
+// The first one with something in it opens first: pictures of the game go before raw material for it.
+const groups={screenshot:'Screenshots',model:'Model previews',reference:'References',title:'Title art',document:'PDFs',approved:'For stream',all:'All images'};
 const group=(items,k)=>items.filter(x=>k==='all'?x.category!=='document':k==='approved'?x.approved:k==='model'?x.model:!x.model&&x.category===k);
 // Use only the server's stream view, including when a new photo or a privacy change arrives.
 let frame=0,latest='';
@@ -243,29 +258,38 @@ function project(p){
   if(recent.length)p={...p,pics:[...recent,...p.pics]}
  }
  // Give a new game a cover before it has a showcase. Only images visible in this view qualify.
- const cover=p.media?.find(x=>x.category==='screenshot')||p.media?.find(x=>x.category==='reference');
- const b=p.board||p.bench,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p),focus=p.board?.focus;
+ const front=cover(p),b=p.board||p.bench,m=path(p),done=m.filter(x=>x.done).length,now=m.findIndex(x=>!x.done),[state,off]=live(p),focus=p.board?.focus;
  const bad=!S.stream&&(p.problems.repo||p.problems.board||p.problems.changes||p.problems.milestones);
- const factory=p.kind==='Games'?`<button class="btn factory-enter" data-factory="enter">${Factory.icon} Game Factory <span aria-hidden="true">›</span></button>`:'';
- let h=pics(!p.pics.length&&cover?{...p,pics:[cover.src]}:p,p.kind!=='Games')+`<p class="state ${off?'off':''}">${e([state,agents(p)].filter(Boolean).join(' · '))}</p><h1>${e(p.name)}</h1><p>${e(p.line||focus)}</p>${p.board?.session?`<p>${e(p.board.session)}</p>`:''}${factory}</div></div>`;
- if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
+ const factory=p.kind==='Games'?`<button class="btn main factory-enter" data-factory="enter">${Factory.icon} Game Factory</button>`:'';
+ const since=(p.board?.session||'').replace(/(\d{4}-\d\d-\d\d)( \d\d:\d\d)?/,(_,d)=>short(d));
+ let links='';
  if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.home?[['Open it',p.home]]:[]),...(p.releases.length&&p.repo?[['Download',`${GH}${encodeURI(p.repo)}/releases/latest`]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
-  h+=`<div class="pad"><div class="links">${p.links.map((x,i)=>noteLink(x,i,p)).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button></div>${open.edit===p.id?edit(p):''}</div>`}
- h+=gallery(p);
- if(m.length)h+=`<div class="pad"><div class="head"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2></div><ol class="path" style="padding:0">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}">${e(x.title)}</li>`).join('')}</ol>${m[now]?.can?`<p style="margin-top:22px;max-width:70ch"><b>Next you can:</b> <span class="dim">${e(m[now].can[0].toLowerCase()+m[now].can.slice(1))}</span></p>`:''}${focus&&p.line?`<p style="margin-top:10px;max-width:70ch"><b>Right now:</b> <span class="dim">${e(focus)}</span></p>`:''}</div>`;
- else h+=versions(p);
+  links=`<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button>${p.links.map((x,i)=>noteLink(x,i,p)).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}`}
+ const steps=m.length?`<div class="steps"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2><ol class="path">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}"><small>${x.done?'Done':i===now?'Working on this':i===now+1?'Next':'Later'}</small>${e(x.title)}</li>`).join('')}</ol></div>`:'';
+ let h=pics(!p.pics.length&&front?{...p,pics:[front]}:p,p.kind!=='Games')+`<div class="title"><p class="state ${off?'off':''}">${e([state,agents(p)].filter(Boolean).join(' · '))}</p><h1>${e(p.name)}</h1><p>${e(tagline(p))}</p>${since?`<p>${e(since)}</p>`:''}</div>${links||factory?`<div class="links">${links}${factory}</div>`:''}${steps}</div></div>`;
+ if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
+ if(!S.stream&&open.edit===p.id)h+=`<div class="pad">${edit(p)}</div>`;
+ if(p.board&&p.board.asks.length)h+=`<div class="pad yours"><h2>${S.stream?'Being decided':`${count(p.board.asks.length,'question')} for you`}</h2>${askList(p.id)}${sendBar(p.id)}</div>`;
  const app=!p.board||p.kind!=='Games',about=app&&p.about&&(p.about.points.length||p.about.intro.length>90)?`<h2>What it does</h2>${p.about.intro&&p.about.intro!==p.line?`<p class="dim" style="max-width:70ch;margin-top:6px">${e(p.about.intro)}</p>`:''}`:'',points=about?p.about.points.map(([t,x])=>`<li><b>${e(t)}</b>${x?`<span class="dim">${e(x)}</span>`:''}</li>`).join(''):'';
  const news=p.news.length?[app?'What’s new':'New to try',p.news,x=>x]:about?null:p.history.length?['Finished lately',p.history.slice(0,5),short]:p.changes.length?['What changed',p.changes,when]:null,newest=p.releases[0];
- const left=news?`<div><h2>${news[0]}</h2>${pairs(news[1],news[2])}${newest&&m.length?`<p class="dim" style="margin-top:10px">Newest release: ${e(newest.name)}, ${e(when(newest.when))}</p>`:''}</div>`:about?`<div>${about}<ul class="list">${points}</ul></div>`:'';
- const right=b?bench(p,b):p.repo?'':`<div><h2>Not connected yet</h2><p class="dim" style="margin-top:8px">${S.stream?'More about this one soon.':'It has no project of its own on GitHub that I know of, so there is no date to show.'}</p></div>`;
- if(left||right)h+=`<div class="pad cols" style="padding-top:40px">${left}${right}</div>`;
- if(news&&about)h+=`<div class="pad" style="padding-top:40px">${about}<ul class="points">${points}</ul></div>`;
- if(p.board&&(p.board.asks.length||!S.stream))h+=`<div class="pad" style="padding-top:40px"><h2>${S.stream?'Being decided':p.board.asks.length?`${count(p.board.asks.length,'question')} for you`:'Questions for you'}</h2>${askList(p.id)}${sendBar(p.id)}</div>`;
+ const today=(focus&&p.line?`<div><h2>Right now</h2><p>${e(focus)}</p></div>`:'')+(m[now]?.can?`<div><h2>Next you can</h2><p>${e(m[now].can)}</p></div>`:'');
+ const beside=today+(news?`<div><h2>${news[0]}</h2>${pairs(news[1],news[2])}${newest&&m.length?`<p class="dim" style="margin-top:10px">Newest release: ${e(newest.name)}, ${e(when(newest.when))}</p>`:''}</div>`:about?`<div>${about}<ul class="list">${points}</ul></div>`:'');
+ const work=b?bench(p,b):p.repo?'':`<div><h2>Not connected yet</h2><p class="dim" style="margin-top:8px">${S.stream?'More about this one soon.':'It has no project of its own on GitHub that I know of, so there is no date to show.'}</p></div>`;
+ if(work||beside)h+=`<div class="pad cols">${work}${beside?`<div class="beside">${beside}</div>`:''}</div>`;
+ if(!m.length)h+=versions(p);
+ if(news&&about)h+=`<div class="pad">${about}<ul class="points">${points}</ul></div>`;
  h+=pulls(p.id);
- if(p.pics.length)h+=`<div class="pad" style="padding-top:40px"><h2>${p.board?'Latest pictures':'Pictures'}</h2><div class="pics">${p.pics.map((x,i)=>`<button data-big="${e(x)}" aria-label="${e(p.name)}, picture ${i+1}, larger"><img src="${e(x)}" alt="" loading="lazy"></button>`).join('')}</div></div>`;
+ if(p.pics.length)h+=`<div class="pad"><h2>${p.board?'Latest pictures':'Pictures'}</h2>${wall(p)}</div>`;
+ h+=gallery(p);
+ if(!S.stream&&p.board&&!p.board.asks.length)h+=`<div class="pad"><h2>Questions for you</h2>${askList(p.id)}</div>`;
  const thin=!S.stream&&p.repo&&p.ok?lacks(p):[];
- if(thin.length)h+=`<div class="pad" style="padding-top:44px"><div class="more"><div><h3>This page can show more</h3><p class="dim">Still missing: ${thin.map(x=>e(x[1][0].toLowerCase()+x[1].slice(1))).join('; ')}. This project’s own AI can make that, and it shows up here by itself.</p></div><button class="btn main" data-fill="${p.id}">Copy the message for its AI</button></div></div>`;
+ if(thin.length)h+=`<div class="pad"><div class="more"><div><h3>This page can show more</h3><p class="dim">Still missing: ${thin.map(x=>e(x[1][0].toLowerCase()+x[1].slice(1))).join('; ')}. This project’s own AI can make that, and it shows up here by itself.</p></div><button class="btn main" data-fill="${p.id}">Copy the message for its AI</button></div></div>`;
  return h+foot()
+}
+// One big picture with four beside it, and the rest in pairs below. The cover is at the top of the page already, so it stays out when the others fill the wall.
+function wall(p){
+ const all=p.pics.map((x,i)=>[x,i]),few=all.length<5,rest=all.slice(1),l=rest.length>4&&rest.length%2?rest:all;
+ return `<div class="pics ${few?'few':'wall'}" style="--n:${Math.max(2,l.length)}">${l.map(([x,i],k)=>`<button class="${k>4?'wide':''}" data-big="${e(x)}" aria-label="${e(p.name)}, picture ${i+1}, larger"><img src="${e(x)}" alt="" loading="lazy"></button>`).join('')}</div>`
 }
 // Everything on a project's page that is the owner's to change.
 function edit(p){
@@ -331,6 +355,7 @@ function draw(top){
  const factoryFocus=document.activeElement?.closest?.('.studio-game,.studio-home')?document.activeElement.id:'';
  Factory.stop();
  $('#main').innerHTML=at==='today'?today():at==='setup'?settings():project(by(at));
+ Factory.peek();
  if($('#studio-scene'))Factory.mount(at==='today'?null:by(at));
  if(factoryFocus)document.getElementById(factoryFocus)?.focus({preventScroll:true})
  for(const f of document.querySelectorAll(FORMS))for(const [id,v] of Object.entries(typed[formOf(f)]||{})){const x=document.getElementById(id);if(x)x.value=v}

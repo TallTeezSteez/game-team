@@ -66,7 +66,7 @@ const Factory=(()=>{
   const reports=games.filter(p=>agents(p)),total=reports.reduce((n,p)=>n+p.agents,0);
   const crew=reports.length?`<b class="state">${count(total,'active subagent')}</b> · `:'';
   return `<section class="studio-home">
-   <button id="studio-toggle" data-factory="toggle" aria-expanded="${expanded}" aria-controls="studio-body">${icon} Game Factory <span>${crew}${count(active,'active job')} · ${review} to check</span><i aria-hidden="true"></i></button>
+   <button id="studio-toggle" data-factory="toggle" aria-expanded="${expanded}" aria-controls="studio-body"><canvas id="studio-peek" width="480" height="286" aria-hidden="true"></canvas>${icon} Game Factory <span>${crew}${count(active,'active job')} · ${review} to check</span><i aria-hidden="true"></i></button>
    <div id="studio-body" ${expanded?'':'hidden'}>${expanded?studio(jobs,state):''}</div></section>`
  }
  function page(p){
@@ -84,6 +84,13 @@ const Factory=(()=>{
   return `<div class="studio-meta"><strong style="color:${signals[state]}">${labels[state]}</strong> · ${e(p.name)}${meaningful(work?.worker)?' · '+e(work.worker):''}</div>
    <h3>${e(j.title)}</h3>${info('Update',work?.status)}${info('Next',work?.next)}
    ${links||at==='today'?`<div class="studio-links">${at==='today'?`<button class="btn" data-go="${e(p.id)}">Open game</button>`:''}${links}</div>`:''}`
+ }
+ // A still of the room behind the closed bar on Home.
+ let still;
+ function peek(){
+  const canvas=$('#studio-peek');if(!canvas)return;
+  if(!still){still=document.createElement('canvas');still.width=480;still.height=286;workshop(still)(Array.from({length:capacity},(_,i)=>({state:i%3?'open':'sent'})),-1,1)}
+  canvas.getContext('2d').drawImage(still,0,0)
  }
  let frame=0,observer,action,remember;
  function stop(){
@@ -342,5 +349,5 @@ const Factory=(()=>{
   }
  }
 
- return {icon,page,home,assignments,desks,nextDesk,detail,mount,stop,click:d=>action?.(d)}
+ return {icon,page,home,assignments,desks,nextDesk,detail,mount,peek,stop,click:d=>action?.(d)}
 })();

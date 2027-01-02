@@ -358,7 +358,8 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
  if(!open&&(!owner||!(signed?/^https:\/\/[a-z0-9.-]+$/:/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/).test(url||'')))throw Error('Configure the private URL and owner first.');
  const mail=signed&&(typeof access.check==='function'?access.check:accessCheck(access)),version=build();
  const page=read('template.html'),app=read('app.js'),factory=read('factory.js'),show=read('present.js'),icons=Object.fromEntries(['icon-192.png','icon-512.png'].map(x=>['/'+x,read(x)]));
- const manifest={name:'Save Point',short_name:'Save Point',id:'/',start_url:'/',display:'standalone',background_color:'#101116',theme_color:'#14151b',icons:[192,512].map(n=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose:'any maskable'}))};
+ const fonts=Object.fromEntries(['figtree.woff2','pixelify-sans.woff2'].map(x=>'fonts/'+x).filter(x=>fs.existsSync(path.join(root,x))).map(x=>['/'+x,read(x)]));
+ const manifest={name:'Save Point',short_name:'Save Point',id:'/',start_url:'/',display:'standalone',background_color:'#12111f',theme_color:'#17152a',icons:[192,512].map(n=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose:'any maskable'}))};
  // Pages that also work by a double-click, so their script is inside them.
  const whole=Object.fromEntries(['cheat-sheet'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
  // A browser counts Windows line ends as normal ones before it checks a script.
@@ -368,7 +369,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
  return async(req,res)=>{
   function reply(status=200,data={},type='application/json; charset=utf-8',script="'self'",cache='private, no-store'){
    res.writeHead(status,{'Content-Type':type,'Cache-Control':cache,'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',
-   'Content-Security-Policy':`default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`});
+   'Content-Security-Policy':`default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`});
    res.end(typeof data==='string'||Buffer.isBuffer(data)?data:JSON.stringify(data))
   }
   try{
@@ -383,6 +384,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
     if(at==='/')return reply(200,page,'text/html; charset=utf-8');
     if(at==='/app.webmanifest')return reply(200,manifest,'application/manifest+json');
     if(Object.hasOwn(icons,at))return reply(200,icons[at],'image/png',undefined,'private, max-age=86400');
+    if(Object.hasOwn(fonts,at))return reply(200,fonts[at],'font/woff2',undefined,'private, max-age=604800');
     if(at==='/app.js')return reply(200,app,'text/javascript; charset=utf-8');
     if(at==='/factory.js')return reply(200,factory,'text/javascript; charset=utf-8');
     if(at==='/present.js')return reply(200,show,'text/javascript; charset=utf-8');
