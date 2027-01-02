@@ -46,6 +46,20 @@ try{
  const retry=collector(root,folder,(...args)=>{if(!online)throw Error('Offline');return store(...args)});
  assert((await retry()).failed>0);online=true;assert.deepEqual(await retry(),{saved:10,failed:0});
  assert.equal((await fs.readdir(folder)).length,before+1,'reconnect without duplication');
+ // Pictures a game takes of itself, a model's own pictures, concept art beside the plan, and all of that in the work copies of other builders.
+ {
+  const main=path.join(home,'main'),copy=path.join(home,'Worktrees','water'),secret=path.join(home,'Worktrees','private-ending'),into=path.join(home,'more'),seen=[];
+  const add=async(dir,name)=>{const file=path.join(dir,name);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,png)};
+  for(const x of ['docs/reference/concept/Crash','Saved/Runs/20270101-201500-look/River','Saved/Runs/20270101-201500-look-2/Ridge','ArtSource/Blender/plane/look/Cabin','ArtSource/Blender/plane/pictures/Wing'])await add(main,x+'.png');
+  for(const x of ['Saved/Runs/20270101-201500-start/Boot','Saved/Other/No','ArtSource/Blender/plane/textures/Skin','docs/other/No','Saved/Runs/20270101-look/spoiler/End'])await add(main,x+'.png');
+  for(const x of ['Saved/Runs/20270101-210000-look/Rain','docs/reference/concept/Crash copy','logo'])await add(copy,x+'.png');
+  await add(secret,'Saved/Screenshots/End.png');
+  for(const [name,dir] of [['water',copy],['private',secret],['gone',path.join(home,'Worktrees','gone')]]){const at=path.join(main,'.git','worktrees',name);await fs.mkdir(at,{recursive:true});await fs.writeFile(path.join(at,'gitdir'),path.join(dir,'.git')+'\n')}
+  const look=collector(main,into,async(dir,name,data,kind)=>{seen.push(name+' '+kind);return true});
+  assert.equal((await look()).failed,0);
+  assert.deepEqual(seen.sort(),['Cabin.png screenshot','Crash.png reference','Rain.png screenshot','Ridge.png screenshot','River.png screenshot','Wing.png screenshot']);
+  assert.equal((await look()).saved,0)
+ }
  const key=await modelKey(path.join(home,'game.pem')),exports=path.join(home,'models'),rendered=[];
  const mesh=await put('LocalEvidence/SM_Wheel.fbx','v1');
  await put('SourceArt/spoiler/Plot.fbx');await put('LocalEvidence/private.fbx');await put('References/Old.fbx');
