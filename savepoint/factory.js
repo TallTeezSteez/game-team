@@ -349,5 +349,5 @@ const Factory=(()=>{
   }
  }
 
- return {icon,page,home,assignments,desks,nextDesk,detail,mount,peek,stop,click:d=>action?.(d)}
+ return {icon,meaningful,page,home,assignments,desks,nextDesk,detail,mount,peek,stop,click:d=>action?.(d)}
 })();

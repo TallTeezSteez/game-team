@@ -39,6 +39,10 @@ export function plain(v,issues=false){
  .replace(/\s+/g,' ').replace(/\s+([.,;:?!)])/g,'$1').replace(/,{2,}/g,',').replace(/, (and,? )(?=and\b)/g,' ').replace(/^[\s.,;:|]+/,'').trim(),short=x.slice(0,650);
  return (MARK.test(x)||MARK.test(v))&&!MARK.test(short)?short.slice(0,640)+' (private)':short
 }
+// A link or a commit that was taken out can leave its "at" or "to" behind: "In play at 1a2b3c4". Only for notes on a job, never for a title: what is
+// hidden on stream is known by its title.
+const LOOSE=/[\s,;:]*\b(?:at|to|in|on|from|with|by|see|and)[.,;:]*$/i;
+const remark=raw=>{const x=plain(raw||'');return LOOSE.test(x)&&!LOOSE.test(even(raw).replace(/[\s.,;:)]+$/,''))?x.replace(LOOSE,''):x};
 const none=x=>!x||/^(none|nothing|no questions|no decisions|n\/a)( yet| for now| right now)?\.?$/i.test(x);
 function rows(part){
  const lines=part.split('\n').map(x=>x.trim()).filter(x=>x.startsWith('|'));
@@ -121,7 +125,7 @@ export function parseBoard(raw,issues=[]){
   steps:[...goal.matchAll(/^[ \t]*[-*] \[([ x])\] (.+)/gim)].map(m=>({done:m[1]!==' ',title:plain(m[2]),...of(m[2])})),
   asks,context,waiting:lines[waiting]?.slice(3),
   jobs:table.map(r=>({title:jobName(r[0]),...link(number(r[0])||number(r[1]),chatOf(r[4])),
-   assignment:{worker:plain(r[4]||'').slice(0,90),status:plain(r[1]||''),next:plain(r[2]||'')},
+   assignment:{worker:plain(r[4]||'').slice(0,90),status:remark(r[1]),next:remark(r[2])},
    state:jobState(r),secret:marked(r),...of(r.join(' '),number(r[0])||number(r[1]))})),
   next:list(s.next,/^[ \t]*\d+[.)] (.+)/gm).map(plain),
   done:rows(s.done).filter(r=>!none(plain(r[1]||''))).map(r=>[withMark(jobName(r[1]),marked(r)),plain(r[0]),...(n=>n.length>1?[n[0],n]:n)(numbers([...r.slice(1),r[0]].join(' ')))])}
