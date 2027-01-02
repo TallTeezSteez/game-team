@@ -26,6 +26,7 @@ export function openStore(file,folder=''){
  CREATE TABLE IF NOT EXISTS feed(id INTEGER PRIMARY KEY, data TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY, game TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, archived INTEGER NOT NULL, revision INTEGER NOT NULL, modified TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS answers(id TEXT PRIMARY KEY, project TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, modified TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS sent(id TEXT PRIMARY KEY, answer TEXT NOT NULL, at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, data TEXT NOT NULL)`);
  const row=(table,id,other)=>{const x=db.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);return x?JSON.parse(x.data):structuredClone(other)};
  const put=(table,id,data)=>db.prepare(`INSERT INTO ${table} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`).run(id,JSON.stringify(data));
@@ -54,6 +55,15 @@ export function openStore(file,folder=''){
   },
   notes:()=>db.prepare('SELECT * FROM notes ORDER BY modified DESC').all(),
   answers:()=>Object.fromEntries(db.prepare('SELECT id,answer FROM answers').all().map(x=>[x.id,x.answer])),
+  // Which answers were copied for the Lead, and when. Another answer after that counts as not sent.
+  sent:()=>Object.fromEntries(db.prepare('SELECT id,answer,at FROM sent').all().map(x=>[x.id,{answer:x.answer,at:x.at}])),
+  send(x){
+   const l=x?.answers;if(!Array.isArray(l)||!l.length||l.length>100||!l.every(a=>/^[0-9a-f]{16}$/.test(a?.id)&&text(a.answer,4000)))return 400;
+   const there=new Set(questions(store).map(q=>q.id));if(!l.every(a=>there.has(a.id)))return 409;
+   const at=new Date().toISOString();for(const a of l)db.prepare('INSERT INTO sent VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET answer=excluded.answer,at=excluded.at').run(a.id,a.answer,at);return 200
+  },
+  // Every answer with its question, the newest first.
+  said:()=>db.prepare('SELECT id,project,question,answer,modified FROM answers ORDER BY modified DESC').all(),
   note(x){
    if(!store.projects().some(p=>p.id===x?.game)||!['Idea','Decision','Playtest','Question'].includes(x.kind)||!text(x.body,4000)||typeof x.archived!=='boolean')return 400;
    const vals=[x.game,x.kind,x.body.trim(),Number(x.archived),new Date().toISOString()];
@@ -328,10 +338,13 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const eyes=stream?null:new Set(projects.flatMap(p=>[...(p.board?.jobs||[]),...(p.board?.asks||[]),...(p.bench?.jobs||[]),...p.pulls].map(x=>x.id))),left=stream?[]:together(set).filter(l=>!l.some(id=>eyes.has(id))).map(l=>({id:l[0],title:l.map(id=>set.label?.[id]).find(Boolean)||'',from:projects.find(p=>l.some(id=>set.where?.[id]===p.id))?.name||''}));
  const shown=new Set(projects.flatMap(p=>p.board?.asks||[]).map(a=>a.id)),options=new Set(projects.flatMap(p=>p.board?.asks||[]).flatMap(a=>a.options.map(o=>a.id+o)));
  const answers=Object.fromEntries(Object.entries(db.answers()).filter(([id,a])=>shown.has(id)&&(!stream||options.has(id+a))));
+ // For the owner only: what was copied for the Lead, and the last answers whose question has left the board.
+ const sent=stream?{}:db.sent(),past=stream?[]:db.said().filter(x=>!shown.has(x.id));
+ if(!stream)for(const p of projects)p.told=past.filter(x=>x.project===p.id).slice(0,5).map(x=>({question:x.question,answer:x.answer,at:x.modified,copied:sent[x.id]?.answer.trim()===x.answer.trim()}));
  const known=new Set(shipped.projects.map(p=>p.repo).concat(db.projects().map(p=>p.repo)).filter(Boolean).map(x=>x.toLowerCase()));
  const away=new Set(shipped.projects.filter(p=>p.repo&&!db.projects().some(x=>x.id===p.id)).map(p=>p.repo.toLowerCase()));
  return {stream,guest,preview,local,build,checked:feed.checked,every:EVERY,zone:shipped.zone,projects,answers,
-  ...(stream?{}:{me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,left,auto:!!(set.auto??shipped.auto),notes:db.notes(),others:(feed.others||[]).filter(x=>(!known.has(x.toLowerCase())||away.has(x.toLowerCase()))&&!everyone.some(p=>p.repo&&site(p)===names.first(repoOf({repo:x},owner))))})}
+  ...(stream?{}:{sent:Object.fromEntries(Object.entries(sent).filter(([id])=>shown.has(id))),me:owner,pcs:{...feed.pcs,...(feed.pcs?.repo&&{repo:feed.pcs.repo.includes('/')?feed.pcs.repo:owner+'/'+feed.pcs.repo})},words:set.words,left,auto:!!(set.auto??shipped.auto),notes:db.notes(),others:(feed.others||[]).filter(x=>(!known.has(x.toLowerCase())||away.has(x.toLowerCase()))&&!everyone.some(p=>p.repo&&site(p)===names.first(repoOf({repo:x},owner))))})}
 }
 const TYPES={'.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon'};
 // Signed in with Cloudflare Access: every request brings a note signed by Cloudflare. Gives the e-mail address in it, or nothing.
@@ -365,7 +378,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
  // A browser counts Windows line ends as normal ones before it checks a script.
  const hash=x=>[...x.toString().replace(/\r\n?/g,'\n').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
  const art=new Set(fs.existsSync(path.join(own,'art'))?fs.readdirSync(path.join(own,'art')):[]),folder=path.join(dir,'pictures');
- const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project',picture:'picture',auto:'auto'};
+ const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project',sent:'send',picture:'picture',auto:'auto'};
  return async(req,res)=>{
   function reply(status=200,data={},type='application/json; charset=utf-8',script="'self'",cache='private, no-store'){
    res.writeHead(status,{'Content-Type':type,'Cache-Control':cache,'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',

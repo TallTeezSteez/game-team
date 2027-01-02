@@ -522,6 +522,11 @@ console.log('Passed: projects without a board, pictures, new projects by themsel
  }
  fs.rmSync(into,{recursive:true})
 }
+// A commit or a number that is taken out of a note leaves no loose "at" or "to" behind. Words that were there by themselves stay.
+{
+ const b=parseBoard(board.replace('| Sound | Parked at aa2834f2 | - |','| Sound | In play at aa2834f2. | #12 to #14 |').replace('| Map | #4. On C:/Unreal/x | - |','| Map | Signing in | Log in |')),of=t=>b.jobs.find(j=>j.title===t).assignment;
+ assert.deepEqual([of('Sound').status,of('Sound').next,of('Map').status,of('Map').next],['In play','','Signing in','Log in'])
+}
 console.log('Passed: Cloudflare sign-in, and the icons of the program');
 
 const notes=fs.mkdtempSync(path.join(os.tmpdir(),'sp-notes-')),N=(f,x)=>{fs.mkdirSync(path.dirname(path.join(notes,f)),{recursive:true});fs.writeFileSync(path.join(notes,f),x)};
@@ -593,6 +598,22 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
   const shown=ui.wall({name:'Ash',pics:Array.from({length:n},(_,i)=>'/p'+i)}).match(/data-big/g).length;
   assert(shown>=n-1&&(shown-5)%2===0,n+' pictures')
  }
+// A game's page: what stands where in words, whose turn it is, and nothing of that on stream.
+ {
+  const job=(title,state,status,next,issue)=>({id:title,title,state,issue,chat:'https://app.t3.codes/threads/a/b',assignment:{worker:'Lead',status,next}});
+  const ash={...project('ash'),line:'',saved:new Date().toISOString(),media:[],news:[],releases:[],problems:{},links:[],milestones:[{title:'001-009',can:'A walk in the park',done:false},{title:'Camp',can:'Sleep',done:false}],
+   told:[{question:'Old barn?',answer:'Drop it',at:'2026-12-20T10:00:00Z',copied:false}],board:{...project('ash').board,focus:'a good barn',steps:[],jobs:[job('Cloth','open','In play','Boots',4),job('Hat','open','Second try','Owner picks a hat',5),...Array.from({length:12},(_,i)=>job('Built '+i,'sent','Play','Stairs '+i,i+20))]}};
+  const page=(x,more='')=>{ui.one=x;return vm.runInContext(more+"S={zone:'UTC',answers:{},projects:[one]};open={};drafts={};"+more+'project(one)',ui)};
+  const own=page(ash);
+  assert.match(own,/Second try/);assert.match(own,/Next, needs you<\/small>Owner picks a hat/);assert(own.indexOf('>Hat<')<own.indexOf('>Cloth<'),'your turn comes first');
+  assert.match(own,/Look at: Stairs 3/);assert.match(own,/12 is a long list/);assert.match(own,/Show all 12/);assert.match(own,/Old barn\?/);assert.match(own,/Goal right now<\/b> A good barn/);
+  assert.match(own,/Working on this<\/small>A walk in the park/,'a number is no name for a milestone');assert.match(own,/Later<\/small>Camp|Next<\/small>Camp/);
+  assert.match(own,/Building now/);assert.doesNotMatch(page({...ash,board:{...ash.board,jobs:[]}}),/Building now|Working on this/,'saved today is not the same as being built');
+  const hold=page({...ash,board:{...ash.board,paused:true}});assert.doesNotMatch(hold,/Working on this|Being built/);assert.match(hold,/On hold/);
+  const {told,...seen}=ash,air=vm.runInContext("S={stream:true,zone:'UTC',answers:{},projects:[onair]};project(onair)",Object.assign(ui,{onair:{...seen,board:{...ash.board,jobs:ash.board.jobs.map(({assignment,chat,issue,...x})=>x)}}}));
+  assert.match(air,/>Cloth</);assert.doesNotMatch(air,/Second try|Stairs|t3\.codes|github\.com|data-check|data-copy|Old barn/);
+  vm.runInContext('open={};drafts={}',ui)
+ }
  const render=before=>vm.runInContext(before+';today()',ui);
  const all=render('S=state');
  assert.match(all,/id="studio-toggle"[^>]*aria-expanded="false"/);
@@ -617,7 +638,11 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
  assert.match(all,/Choose oak/);assert.match(all,/Choose elm/);assert.doesNotMatch(all,/github.com/);
  const selected=render("open.group='elm';open.context='elm';drafts.elm='Yes'");
  assert.doesNotMatch(selected,/Choose oak/);assert.match(selected,/github.com\/team\/elm\/issues\/9#user-content-waiting-for-the-owner/);
- assert.match(selected,/data-copy="elm"/);assert.match(selected,/id="total-questions">1</);
+ assert.match(selected,/data-copy="elm"/);
+ // An answer counts as the owner's job until it was copied for the Lead, and again when it changed after that.
+ assert.match(selected,/id="total-questions">2</);assert.match(selected,/1 answer not sent yet/);assert.match(selected,/Saved here, not sent yet/);
+ const handed=render("S.sent={elm:{answer:'Yes',at:'2026-12-20T10:00:00Z'}}");assert.match(handed,/id="total-questions">1</);assert.match(handed,/Copy again/);assert.doesNotMatch(handed,/not sent yet/);
+ assert.match(render("drafts.elm='No'"),/1 answer not sent yet/);render("S.sent={};drafts.elm='Yes'");
  state.projects.pop();assert.match(render(''),/Choose oak/);
  assert.match(render("open.section='progress'"),/Days built/);assert.match(render("open.section='reviews'"),/No pull requests/);
  assert.doesNotMatch(render("S.stream=true;open={context:'oak'}"),/data-context|data-own|github.com|data-copy/);
@@ -661,6 +686,10 @@ try{
  const air=await state('?stream=1'),raw=JSON.stringify(air);
  for(const x of ['took the money','my own words','bridge','Bridge','Goat pen','Private idea','kraken','Home Budget','newthing','"repo"','"people"','"links"','"lead"','"number"','app.t3','drift:','"issue"','"chat"','Hidden cellar','"words"','"notes"','"others"','"pcs"','Gaming PC'])assert(!raw.includes(x),'on stream: '+x);
  assert(raw.includes('Keep it'));assert.equal((await state()).pcs.list[1].name,'Gaming PC');assert(raw.includes('Clothes'));
+ // What was copied for the Lead is the owner's to know, and only for a question that is on a board.
+ assert.equal(await post('sent',{answers:[{id:asks[0].id,answer:'Keep it'}]}),200);assert.equal((await state()).sent[asks[0].id].answer,'Keep it');
+ assert.equal(await post('sent',{answers:[{id:'0'.repeat(16),answer:'x'}]}),409);for(const x of [{},{answers:[]},{answers:[{id:'../x',answer:'x'}]},{answers:[{id:asks[0].id,answer:''}]}])assert.equal(await post('sent',x),400);
+ {const air=await state('?stream=1');assert(!('sent' in air)&&air.projects.every(p=>!('told' in p)))}
  s=await state();assert.equal(Object.keys(s.answers).length,2);assert.equal(s.projects.find(p=>p.id==='one').changes.length,1);assert.deepEqual(s.others,['newthing']);
  assert.equal(await post('answer',{id:asks[0].id,answer:''}),200);assert.equal(Object.keys((await state()).answers).length,1);
  assert.equal(await post('project',{name:'New',kind:'Apps',repo:'newthing'}),200);assert.equal(await post('project',{name:'New',kind:'Apps',repo:'NewThing'}),409);assert.equal(await post('project',{name:'x',kind:'Apps',repo:'../x'}),400);
@@ -709,7 +738,7 @@ try{
  assert.equal(await post('hide',{id:pull.id,hidden:false}),200);assert((await onAirNow()).includes('Commit in one'));db.saveFeed(kept);
  // A viewer gets the stream page only, with who built when, and can't write.
  const v={...h,'Tailscale-User-Login':'friend@example.com'},guest=await (await get('/api/state',v)).json();assert(guest.guest&&guest.stream);assert(guest.projects.some(p=>p.people?.Friend));assert(!/took the money|my own words|kraken|"links"|"repo"|"pcs"/.test(JSON.stringify(guest)));
- assert.equal(await post('answer',{id:asks[0].id,answer:'x'},v),403);
+ assert.equal(await post('answer',{id:asks[0].id,answer:'x'},v),403);assert.equal(await post('sent',{answers:[{id:asks[0].id,answer:'x'}]},v),403);
  const seen=async p=>(await get(p,v)).status;assert.deepEqual([await seen('/art/one-1.webp'),await seen('/pictures/one-aaaaaaaaaaaa.jpg'),await seen('/art/style-photo.webp'),await seen('/art/home-1.webp'),await seen('/art/style-own.webp')],[200,200,200,404,404],'a viewer gets no picture of a hidden project');
  {
   const img=n=>fs.readFileSync(new URL('./icon-'+n+'.png',import.meta.url)),source=path.join(dir,'source');

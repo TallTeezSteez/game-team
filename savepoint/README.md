@@ -2,7 +2,8 @@
 
 One page over all your games, apps and websites. It looks like a game's load screen: each project is a save slot with its picture, last save and open questions, and the newest game is ready to continue. It reads GitHub by itself every two minutes and can never change anything there.
 
-- **Waiting on you:** every open question from every board, with answers to tap. One button copies them and opens that Lead's chat.
+- **Waiting on you:** every open question from every board, with answers to tap. An answer is only saved here. One button copies the answers and opens that Lead's chat, and you paste them there. Until you copied them, the page says "not sent yet" and keeps counting the question. It leaves the page once the Lead takes it off the board.
+- **A game's page goes in the order you need it:** what needs you, what's being built (where each job stands, what's next, and whether that's you), what's ready to try and what to look at, and what's finished.
 - **Read question & context** shows the original request, the project's current goal and related issues. GitHub opens the issue or board. T3 Code opens a linked chat or the Lead. Without one, use **Copy question** to ask for an explanation in a chat you choose.
 - **Every game, app and website gets the same full page:** milestones or versions, what's new, what it does, pictures, and the workbench: being built, to check, on the list, and everything done so far. With a team board it comes from there, without one from the README, changelog, releases, issues and pull requests on GitHub.
 - **It fills itself:** pictures come from the project (README, `docs/showcase`, screenshots), then from its website. New GitHub projects can show up by themselves. "Edit this page" lets you pick, add or hide pictures, and a page with gaps has a message for its own AI that fills them.

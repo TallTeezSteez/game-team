@@ -17,8 +17,13 @@ const by=id=>S.projects.find(p=>p.id===id),count=(n,one,many=one+'s')=>`${n} ${n
 const agents=p=>online&&Number.isInteger(p.agents)?count(p.agents,'active subagent'):'';
 const path=p=>p.milestones.length?p.milestones:(p.board?.steps||[]);
 const asks=only=>S.projects.filter(p=>!only||p.id===only).flatMap(p=>(p.board?.asks||[]).map(a=>({...a,p})));
-const mine=a=>(drafts[a.id]??S.answers[a.id]??'').trim(),left=()=>asks().filter(a=>!mine(a)).length;
-const live=p=>p.board?.paused?['On hold',1]:p.saved&&Date.now()-Date.parse(p.saved)<1.5*DAY?['Building now',0]:p.saved?['Last saved '+low(p.saved),1]:['Not connected yet',1];
+const mine=a=>(drafts[a.id]??S.answers[a.id]??'').trim(),
+ // An answer only lives here until it's copied for the Lead. Until then the question still counts as the owner's.
+ sentAs=a=>{const x=S.sent?.[a.id];return x&&x.answer.trim()===mine(a)?x:null},yours=a=>!mine(a)||!S.stream&&!sentAs(a),left=()=>asks().filter(yours).length;
+// Saved lately isn't the same as being built: somebody has to be on a job.
+const fresh=t=>!!t&&Date.now()-Date.parse(t)<1.5*DAY;
+const busy=p=>!p.board?.paused&&(online&&p.agents>0||(fresh(p.saved)||fresh(p.board?.updated))&&!!(p.board||p.bench)?.jobs?.some(j=>j.state==='open'));
+const live=p=>p.board?.paused?['On hold',1]:busy(p)?['Building now',0]:p.saved?['Last saved '+low(p.saved),1]:['Not connected yet',1];
 // A game keeps its own mark even as new screenshots arrive.
 function gameMark(p){
  const letters=(p.name.match(/[\p{L}\p{N}]+/gu)||[]).slice(0,2).map(w=>[...w][0]).join('').toUpperCase()||[...p.name][0];
@@ -49,8 +54,8 @@ function slots(){
  let h=one('today',home,'Home',left()?'':'All caught up','',left(),'home'),k='';
  for(const p of S.projects){if(p.kind!==k)h+=`<h2>${e(k=p.kind)}</h2>`;const m=path(p),done=m.filter(x=>x.done).length;
   // Apps and websites get one line each. A finished plan needs no bar there.
-  const game=p.kind==='Games',busy=online&&p.agents>0,day=p.saved?when(p.saved):'No date yet',pips=m.length&&(game||done<m.length);
-  h+=one(p.id,face(p,true),p.name,busy?'Building now':game?day:day.replace('Today, ',''),pips?`<span class="pips" role="img" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'',asks(p.id).filter(a=>!mine(a)).length,(game?'':'mini')+(busy||p.saved&&ymd(p.saved)===ymd(Date.now())?' fresh':''))}
+  const game=p.kind==='Games',on=online&&p.agents>0,day=p.saved?when(p.saved):'No date yet',pips=m.length&&(game||done<m.length);
+  h+=one(p.id,face(p,true),p.name,on?'Building now':game?day:day.replace('Today, ',''),pips?`<span class="pips" role="img" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'',asks(p.id).filter(yours).length,(game?'':'mini')+(on||p.saved&&ymd(p.saved)===ymd(Date.now())?' fresh':''))}
  const n=$('#slots'),x=n.scrollLeft,y=n.scrollTop,focus=n.contains(document.activeElement)&&document.activeElement.dataset.go;
  n.innerHTML=h;n.scrollLeft=x;n.scrollTop=y;
  if(focus)Array.from(n.querySelectorAll('button')).find(b=>b.dataset.go===focus)?.focus({preventScroll:true})
@@ -76,9 +81,10 @@ const PEN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4
 function askList(only,grouped){
  const l=asks(only);if(!l.length)return `<p class="dim" style="padding:14px 0">${S.stream?'Nothing to decide right now.':'Nothing is waiting on you.'}</p>`;
  const row=(a,each)=>{
-  const x=mine(a),more=!S.stream&&open.context===a.id,own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x)));
-  return `<article class="ask question ${a.hidden||a.secret?'isoff':''}">
-   <div class="what"><h3>${e(a.title)}</h3>${a.detail?`<p class="dim">${e(a.detail)}</p>`:''}<div class="from">${each&&age(a.since)?`<span>${age(a.since)}</span>`:''}${eye(a)}</div></div>
+  const x=mine(a),more=!S.stream&&open.context===a.id,own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x))),went=!S.stream&&x&&sentAs(a);
+  const said=S.stream||!x?'':went?`<span class="went">Copied for the Lead ${e(low(went.at))}</span>`:'<span class="unsent">Saved here, not sent yet</span>';
+  return `<article class="ask question ${went?'gone':''} ${a.hidden||a.secret?'isoff':''}">
+   <div class="what"><h3>${e(a.title)}</h3>${a.detail?`<p class="dim">${e(a.detail)}</p>`:''}<div class="from">${said}${each&&age(a.since)?`<span>${age(a.since)}</span>`:''}${eye(a)}</div></div>
    <div class="choices">${a.options.map(o=>`<button class="btn" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}
     ${S.stream?'':`<button class="btn write" data-own="${a.id}" aria-expanded="${own}" title="${own?'Close editor':'Write my own'}">${PEN}<span>${own?'Close editor':'Write my own'}</span></button>
     <button class="quiet read-question" data-context="${a.id}" aria-expanded="${more}" title="${more?'Hide details':'Details &amp; links'}"><span>${more?'Hide details':'Details &amp; links'}</span>${ARROW}</button>`}
@@ -89,7 +95,7 @@ function askList(only,grouped){
  if(only&&!grouped)return `<div class="panel mine">${l.map(a=>row(a,true)).join('')}</div>`;
  return S.projects.map(p=>[p,l.filter(a=>a.p.id===p.id)]).filter(x=>x[1].length).map(([p,own])=>{
   const ages=new Set(own.map(a=>age(a.since))),same=ages.size===1;
-  return `<section class="asker"><div class="who"><button data-go="${e(p.id)}" aria-label="Open ${e(p.name)}">${face(p,true)}</button><h3 class="${p.titleArt?'named':''}">${e(p.name)}</h3><p class="dim">${count(own.length,S.stream?'decision':'question')}${same&&[...ages][0]?'<br>'+[...ages][0]:''}</p></div><div class="panel">${own.map(a=>row(a,!same)).join('')}</div></section>`}).join('')
+  return `<section class="asker"><div class="who"><button data-go="${e(p.id)}" aria-label="Open ${e(p.name)}">${face(p,true)}</button><h3 class="${p.titleArt?'named':''}">${e(p.name)}</h3><p class="dim">${count(own.length,S.stream?'decision':'question')}${same&&[...ages][0]?'<br>'+[...ages][0]:''}</p></div><div><div class="panel">${own.map(a=>row(a,!same)).join('')}</div>${sendBar(p.id)}</div></section>`}).join('')
 }
 // Only offer a chat when we know where it goes.
 // T3 Code is always purple and GitHub always orange, each with its own sign.
@@ -101,10 +107,14 @@ function doors(p,chat,issue,c='out half',ask){
  return (t?out(t,chat||!ask?'T3 Code':'T3 Code · Lead',c):'')+(p.repo?out(url,'GitHub',c):'')
 }
 // Answers go by the clipboard, never inside a web address. The Lead's chat opens beside it, ready to paste.
-function sendBar(only){
+const PASTE=()=>/Mac/.test(globalThis.navigator?.platform||'')?'Cmd+V':'Ctrl+V';
+function sendBar(pid){
  if(S.stream)return '';
- const l=S.projects.filter(p=>(!only||p.id===only)&&asks(p.id).some(mine)),n=l.reduce((n,p)=>n+asks(p.id).filter(mine).length,0);
- return `<div class="send" id="send" data-only="${only||''}" ${n?'':'hidden'}><b>${n} answered</b><div class="opts">${l.map(p=>`<button class="btn main" data-copy="${p.id}">${p.lead?`Copy and open ${e(p.name)}’s Lead`:`Copy for ${e(p.name)}’s Lead`}</button>`).join('')}</div></div>`}
+ const p=by(pid),l=asks(pid).filter(mine),wait=l.filter(a=>!sentAs(a)),at=l.map(a=>sentAs(a)?.at).filter(Boolean).sort().at(-1);
+ const where=p.lead?'the chat that opens':`${p.name}’s chat in T3 Code`,late=at&&Date.now()-Date.parse(at)>18e5;
+ const [head,say]=wait.length?[`${count(wait.length,'answer')} not sent yet`,`The Lead can’t see ${wait.length===1?'it':'them'} until you paste ${wait.length===1?'it':'them'} in ${where}.`]
+  :[`Copied ${low(at||Date.now())}`,late?'Still on the board. If the Lead didn’t get your answers, copy and paste them again.':`Now paste with ${PASTE()} in ${p.lead?'the Lead’s chat':where} and press Enter. The questions leave this page once the Lead takes them off the board.`];
+ return `<div class="send ${wait.length?'':'done'}" data-only="${p.id}" ${l.length?'':'hidden'}><div><b>${e(head)}</b><span>${e(say)}</span></div><button class="btn ${wait.length?'main':''}" data-copy="${p.id}">${wait.length?(p.lead?'Copy and open the Lead’s chat':'Copy my answers'):'Copy again'}</button></div>`}
 const T3='https://app.t3.codes/new?pr=',GH='https://github.com/';
 const age=t=>{const d=Math.floor((Date.now()-Date.parse(t))/DAY);return d<1?'':d===1?'Waiting since yesterday':`Waiting ${d} days`};
 function pulls(only){
@@ -134,7 +144,7 @@ function today(){
  const art=p=>cover(p)?`<img class="art" src="${e(cover(p))}" alt="">`:`<i class="art" style="--c:${e(p.c)}"></i>`;
  const next=lead&&path(lead).find(x=>!x.done),chat=lead&&!S.stream&&lead.lead;
  const header=`<section class="pad overview"><div class="head"><h1>Home</h1><p class="dim">${e(date(Date.now(),{weekday:'long',month:'long',day:'numeric'}))}</p></div>
- ${lead?`<div class="recent" role="group" aria-label="Recently saved"><div class="save lead ${lead.kind==='Games'?'':'app'}">${art(lead)}<div><div>${online&&lead.agents>0?`<p class="state">Building now · ${agents(lead)}</p>`:''}<h2>${e(lead.name)}</h2><p>Saved ${e(low(lead.saved))}</p>${next?`<p>Next step: ${e(next.title)}</p>`:''}</div><div class="go">${chat?out(chat,'Lead’s chat',''):''}<button class="btn main" data-go="${e(lead.id)}" aria-label="Continue with ${e(lead.name)}">Continue</button></div></div></div>
+ ${lead?`<div class="recent" role="group" aria-label="Recently saved"><div class="save lead ${lead.kind==='Games'?'':'app'}">${art(lead)}<div><div>${online&&lead.agents>0?`<p class="state">Building now · ${agents(lead)}</p>`:''}<h2>${e(lead.name)}</h2><p>Saved ${e(low(lead.saved))}</p>${next?`<p>Next step: ${e(stepName(next))}</p>`:''}</div><div class="go">${chat?out(chat,'Lead’s chat',''):''}<button class="btn main" data-go="${e(lead.id)}" aria-label="Continue with ${e(lead.name)}">Continue</button></div></div></div>
  ${side.length?`<div class="beside">${side.map(p=>`<button class="save ${p.kind==='Games'?'':'app'}" data-go="${e(p.id)}">${art(p)}<span>${face(p,true)}<span><b>${e(p.name)}</b><small>${e(when(p.saved))}</small></span></span></button>`).join('')}</div>`:''}</div>`:''}
  ${Factory.home()}
  <nav class="sections" aria-label="Overview">${tabs.map(([id,name,n])=>`<button data-section="${id}" aria-pressed="${section===id}">${name}${n!=null?` <b id="total-${id}">${n}</b>`:''}</button>`).join('')}</nav></section>`;
@@ -143,7 +153,7 @@ function today(){
  if(section==='reviews')return header+(reviews?`<div class="pad">${picker()}</div>`+pulls():'<p class="pad dim">No pull requests to review.</p>')+foot();
  return header+`<div class="pad inbox"><div class="head">
  ${groups.length>1?`<div class="groups" role="group" aria-label="Filter questions by project">${chip('','All projects')}${groups.map(p=>chip(p.id,p.name)).join('')}</div>`:''}
- ${groups.length?picker():''}</div>${askList(only,true)}${sendBar(only)}</div>`+foot()
+ ${groups.length?picker():''}</div>${askList(only,true)}</div>`+foot()
 }
 function foot(){return `<footer>${S.preview?`This is a preview with real data from ${e(low(S.checked))}. It doesn’t update itself until it runs on your server.`:S.checked?`Read from GitHub ${e(low(S.checked))}. It checks again every two minutes.`:'Nothing read from GitHub yet.'}</footer>`}
 const pairs=(l,f=x=>x)=>`<ul class="list">${l.map(([a,b])=>`<li><b>${e(a)}</b><span class="dim">${e(f(b))}</span></li>`).join('')}</ul>`;
@@ -227,6 +237,7 @@ function enlarge(src,move=0){
  if(src){
   const filter=document.querySelector('[data-filter][aria-pressed=true]')?.dataset.filter;
   slides=src.startsWith('/library/')?group(p.media,filter).map(x=>x.src):p.pics;
+  if(!slides.includes(src)&&src.startsWith('/library/'))slides=group(p.media,'all').map(x=>x.src);
   position=slides.indexOf(src)
  }
  if(!slides.length||position<0)return;
@@ -265,26 +276,74 @@ function project(p){
  let links='';
  if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.home?[['Open it',p.home]]:[]),...(p.releases.length&&p.repo?[['Download',`${GH}${encodeURI(p.repo)}/releases/latest`]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
   links=`<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button>${p.links.map((x,i)=>noteLink(x,i,p)).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}`}
- const steps=m.length?`<div class="steps"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2><ol class="path">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}"><small>${x.done?'Done':i===now?'Working on this':i===now+1?'Next':'Later'}</small>${e(x.title)}</li>`).join('')}</ol></div>`:'';
- let h=pics(!p.pics.length&&front?{...p,pics:[front]}:p,p.kind!=='Games')+`<div class="title"><p class="state ${off?'off':''}">${e([state,agents(p)].filter(Boolean).join(' · '))}</p><h1>${e(p.name)}</h1><p>${e(tagline(p))}</p>${since?`<p>${e(since)}</p>`:''}</div>${links||factory?`<div class="links">${links}${factory}</div>`:''}${steps}</div></div>`;
+ const steps=m.length?`<div class="steps"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2><ol class="path">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}"><small>${x.done?'Done':i===now?(busy(p)?'Working on this':'Next'):i===now+1&&busy(p)?'Next':'Later'}</small>${e(stepName(x))}</li>`).join('')}</ol></div>`:'';
+ let h=pics(!p.pics.length&&front?{...p,pics:[front]}:p,p.kind!=='Games').replace('class="hero ',`class="hero ${p.board&&p.kind==='Games'?'game ':''}`)+`<div class="title"><p class="state ${off?'off':''}">${e([state,agents(p)].filter(Boolean).join(' · '))}</p><h1>${e(p.name)}</h1><p>${e(tagline(p))}</p>${since?`<p>${e(since)}</p>`:''}</div>${links||factory?`<div class="links">${links}${factory}</div>`:''}${steps}</div></div>`;
  if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
  if(!S.stream&&open.edit===p.id)h+=`<div class="pad">${edit(p)}</div>`;
- if(p.board&&p.board.asks.length)h+=`<div class="pad yours"><h2>${S.stream?'Being decided':`${count(p.board.asks.length,'question')} for you`}</h2>${askList(p.id)}${sendBar(p.id)}</div>`;
+ const game=p.board&&p.kind==='Games';
+ if(game)h+=play(p);
+ if(!game&&p.board&&p.board.asks.length)h+=`<div class="pad yours"><h2>${S.stream?'Being decided':`${count(p.board.asks.length,'question')} for you`}</h2>${askList(p.id)}${sendBar(p.id)}</div>`;
  const app=!p.board||p.kind!=='Games',about=app&&p.about&&(p.about.points.length||p.about.intro.length>90)?`<h2>What it does</h2>${p.about.intro&&p.about.intro!==p.line?`<p class="dim" style="max-width:70ch;margin-top:6px">${e(p.about.intro)}</p>`:''}`:'',points=about?p.about.points.map(([t,x])=>`<li><b>${e(t)}</b>${x?`<span class="dim">${e(x)}</span>`:''}</li>`).join(''):'';
  const news=p.news.length?[app?'What’s new':'New to try',p.news,x=>x]:about?null:p.history.length?['Finished lately',p.history.slice(0,5),short]:p.changes.length?['What changed',p.changes,when]:null,newest=p.releases[0];
  const today=(focus&&p.line?`<div><h2>Right now</h2><p>${e(focus)}</p></div>`:'')+(m[now]?.can?`<div><h2>Next you can</h2><p>${e(m[now].can)}</p></div>`:'');
  const beside=today+(news?`<div><h2>${news[0]}</h2>${pairs(news[1],news[2])}${newest&&m.length?`<p class="dim" style="margin-top:10px">Newest release: ${e(newest.name)}, ${e(when(newest.when))}</p>`:''}</div>`:about?`<div>${about}<ul class="list">${points}</ul></div>`:'');
  const work=b?bench(p,b):p.repo?'':`<div><h2>Not connected yet</h2><p class="dim" style="margin-top:8px">${S.stream?'More about this one soon.':'It has no project of its own on GitHub that I know of, so there is no date to show.'}</p></div>`;
- if(work||beside)h+=`<div class="pad cols">${work}${beside?`<div class="beside">${beside}</div>`:''}</div>`;
+ if(!game&&(work||beside))h+=`<div class="pad cols">${work}${beside?`<div class="beside">${beside}</div>`:''}</div>`;
  if(!m.length)h+=versions(p);
  if(news&&about)h+=`<div class="pad">${about}<ul class="points">${points}</ul></div>`;
  h+=pulls(p.id);
- if(p.pics.length)h+=`<div class="pad"><h2>${p.board?'Latest pictures':'Pictures'}</h2>${wall(p)}</div>`;
+ if(p.pics.length)h+=`<div class="pad"><h2>${p.board&&!game?'Latest pictures':'Pictures'}</h2>${wall(p)}</div>`;
  h+=gallery(p);
- if(!S.stream&&p.board&&!p.board.asks.length)h+=`<div class="pad"><h2>Questions for you</h2>${askList(p.id)}</div>`;
+ if(!S.stream&&!game&&p.board&&!p.board.asks.length)h+=`<div class="pad"><h2>Questions for you</h2>${askList(p.id)}</div>`;
  const thin=!S.stream&&p.repo&&p.ok?lacks(p):[];
  if(thin.length)h+=`<div class="pad"><div class="more"><div><h3>This page can show more</h3><p class="dim">Still missing: ${thin.map(x=>e(x[1][0].toLowerCase()+x[1].slice(1))).join('; ')}. This project’s own AI can make that, and it shows up here by itself.</p></div><button class="btn main" data-fill="${p.id}">Copy the message for its AI</button></div></div>`;
  return h+foot()
+}
+// Some plans only number their milestones. Then what you can do there is the better name.
+const stepName=x=>/^\W*\d+\s*(?:[-–—]\s*\d+)?\W*$/.test(x.title)&&x.can?x.can:x.title;
+const note=s=>Factory.meaningful(s||'');
+const go=(u,t)=>`<a class="btn gh icon" href="${e(u)}" target="_blank" rel="noopener noreferrer" aria-label="${e(t)}" title="${e(t)}"><i></i></a>`;
+// A game with a board: what you have to do, what is being built, what you can try, and what is finished. In that order.
+function play(p){
+ const b=p.board,mineOnly=!S.stream,hold=b.paused,of=k=>b.jobs.filter(j=>(hold?'hold':j.state)===k),now=of('open'),ready=of('sent'),parked=of('hold');
+ const questions=b.asks.length,n=asks(p.id).filter(yours).length,issue=j=>p.repo&&j.issue?GH+encodeURI(p.repo)+'/issues/'+j.issue:'';
+ const more=(k,l,some)=>l.length>some?`<button class="quiet" data-more="${p.id+k}">${open['jobs'+p.id+k]?'Show fewer':`Show all ${l.length}`}</button>`:'',cut=(k,l,some)=>open['jobs'+p.id+k]?l:l.slice(0,some);
+ const tile=(k,c,x,t)=>`<button class="${c}" data-jump="at-${k}"><b>${x}</b>${t}</button>`;
+ let h=`<nav class="pad glance" aria-label="On this page">${tile('ask','sent',mineOnly?n:questions,S.stream?'Being decided':n===1?'Needs you':'Need you')}${hold?tile('now','hold',parked.length,'On hold'):tile('now','open',now.length,'Being built')}${tile('try','try',ready.length,S.stream?'Waiting for a test':'Ready to try')}${tile('done','done',p.history.length,'Finished')}</nav>`;
+
+ // 1. You
+ const you=!questions&&!mineOnly?'':`<section class="pad yours" id="at-ask"><h2>${S.stream?'Being decided':questions?`${count(questions,'question')} for you`:'Nothing needs you right now'}</h2>${questions?askList(p.id)+sendBar(p.id):''}
+  ${mineOnly&&p.told?.length?`<details class="told"><summary>Your earlier answers</summary><p class="dim">These questions are no longer on the board.</p><ul class="list">${p.told.map(x=>`<li><b>${e(x.question)}</b><span>${e(x.answer)}</span><span class="dim small">${e(when(x.at))}${x.copied?'':' · never copied for the Lead'}</span></li>`).join('')}</ul></details>`:''}</section>`;
+ // Viewers came for the work and the pictures. Your questions go below that.
+ if(mineOnly)h+=you;
+
+ // 2. The team. A job whose next step waits for the owner says so, and comes first.
+ const turn=j=>/\bowner\b/i.test(note(j.assignment?.next)),cards=[...now].sort((a,b)=>turn(b)-turn(a));
+ const card=j=>{const w=j.assignment,next=note(w?.next),stands=note(w?.status),your=turn(j);
+  return `<article class="job ${your?'turn':''} ${j.hidden||j.secret?'isoff':''}"><h3>${e(j.title)}</h3>${stands?`<p><small>Now</small>${e(stands)}</p>`:''}${next?`<p class="next"><small>${your?'Next, needs you':'Next'}</small>${e(next)}</p>`:''}
+   ${mineOnly?`<div class="foot">${j.chat?out(j.chat,'T3 Chat',''):''}${issue(j)?go(issue(j),`${j.title} on GitHub`):''}${eye(j)}</div>`:''}</article>`};
+ const shots=(p.media||[]).filter(x=>!['document','title'].includes(x.category)).slice(0,5),plan=path(p),step=plan.find(x=>!x.done);
+ const idle=`<p class="dim">${hold?'This game is on hold.':`Nobody is on a job right now.${step?` Next on the plan: ${e(stepName(step))}${/[.!?]$/.test(stepName(step))?'':'.'}`:''}`}</p>${mineOnly&&p.lead?`<p class="row">${out(p.lead,'Lead’s chat','')}</p>`:''}`;
+ h+=`<section class="pad" id="at-now"><div class="head"><h2>${hold?'On hold':'Being built now'}</h2>${b.jobs.length?picker():''}</div>
+  ${b.focus?`<p class="aim"><b>Goal right now</b> ${e(b.focus[0].toUpperCase()+b.focus.slice(1))}</p>`:''}
+  <div class="floor ${shots.length?S.stream?'air':'':'bare'}"><div>${cards.length?`<div class="crew">${cards.map(card).join('')}</div>`:idle}
+  ${parked.length?`${hold?'':'<h3 class="sub">Parked</h3>'}<ul class="list rows">${cut('hold',parked,6).map(j=>`<li class="${j.hidden||j.secret?'isoff':''}"><div><b>${e(j.title)}</b>${note(j.assignment?.next)?`<span class="dim">Next: ${e(note(j.assignment.next))}</span>`:''}${eye(j)}</div>${mineOnly&&issue(j)?go(issue(j),`${j.title} on GitHub`):''}</li>`).join('')}</ul>${more('hold',parked,6)}`:''}</div>
+  ${shots.length?`<aside class="shots"><h3>Newest pictures</h3><div>${shots.map((x,i)=>`<button data-big="${e(x.src)}" aria-label="Newest picture ${i+1}, larger"><img src="${e(x.src)}" alt="" loading="lazy"><span>${e(when(x.time))}</span></button>`).join('')}</div></aside>`:''}</div></section>`;
+
+ // 3. Built, and waiting for a test
+ if(ready.length||!hold)h+=`<section class="pad" id="at-try"><div class="head"><h2>${S.stream?'Built, waiting for a test':'Ready to try'}</h2></div>
+  <p class="dim">${!ready.length?'Nothing is waiting for a test.':S.stream?'Built, but not fully tested yet.':'Built, but not signed off. Try them in the game and tell the Lead what’s wrong.'}</p>
+  ${mineOnly&&ready.length>10?`<div class="nudge"><p><b>${ready.length} is a long list.</b> The team aims for 5 or fewer. The Lead can test these first and leave you only what needs your eyes.</p><button class="btn" data-check="${p.id}">${p.lead?'Copy the request and open the chat':'Copy the request'}</button></div>`:''}
+  ${ready.length?`<ul class="list rows two">${cut('sent',ready,8).map(j=>`<li class="${j.hidden||j.secret?'isoff':''}"><div><b>${e(j.title)}</b>${note(j.assignment?.next)?`<span class="dim">Look at: ${e(note(j.assignment.next))}</span>`:''}${eye(j)}</div>${mineOnly&&issue(j)?go(issue(j),`${j.title} on GitHub`):''}</li>`).join('')}</ul>${more('sent',ready,8)}`:''}</section>`;
+
+ if(!mineOnly)h+=you;
+
+ // 4. Finished, and what it adds up to
+ // The same day is named once.
+ let last='';const done=cut('done',p.history,8).map(([t,d])=>{const day=d!==last?short(last=d):'';return `<li><time>${e(day)}</time><b>${e(t)}</b></li>`}).join('');
+ const can=step?.can&&stepName(step)!==step.can?`<div><h2>Next you can</h2><p>${e(step.can)}</p></div>`:'',news=p.news.length?`<div><h2>New to try</h2>${pairs(p.news)}</div>`:'';
+ h+=`<section class="pad cols" id="at-done"><div><h2>Finished</h2>${done?`<ul class="list log">${done}</ul>${more('done',p.history,8)}`:'<p class="dim">Nothing is checked off yet.</p>'}</div>${can||news?`<div class="beside">${can}${news}</div>`:''}</section>`;
+ return h
 }
 // One big picture with four beside it, and the rest in pairs below. The cover is at the top of the page already, so it stays out when the others fill the wall.
 function wall(p){
@@ -430,7 +489,19 @@ document.addEventListener('click',async ev=>{
  else if(d.question){const a=asks().find(x=>x.id===d.question);if(a)await copy(b,[a.p.name,a.context?.source||[a.title,a.detail].join(' '),a.p.issue&&boardLink(a),'Explain this question, what led to it and what each choice means. Please leave it unanswered.'].filter(Boolean).join('\n\n'),'Copied')}
  else if(d.ask){const a=mine({id:d.ask})===d.a?'':d.a;open[d.ask]=false;saveAnswer(d.ask,a);draw();document.querySelector(`[data-ask="${d.ask}"][data-a="${CSS.escape(d.a)}"]`)?.focus({preventScroll:true})}
  else if(d.own){open[d.own]=b.getAttribute('aria-expanded')!=='true';draw();document.querySelector(`[data-t="${d.own}"]`)?.focus()}
- else if(d.copy){const p=by(d.copy);if(await copy(b,`My answers for ${p.name}:\n${asks(p.id).filter(mine).map(a=>`- ${a.title} ${mine(a)}`).join('\n')}\n\nPut them on the board and carry on.`,'Copied. Paste it to the Lead')&&p.lead)window.open(p.lead,'_blank','noopener,noreferrer')}
+ else if(d.copy){
+  // Only what the Lead doesn't have yet. "Copy again" gives all of them.
+  const p=by(d.copy),all=asks(p.id).filter(mine),wait=all.filter(a=>!sentAs(a)),l=wait.length?wait:all,answers=l.map(a=>({id:a.id,answer:mine(a)}));
+  if(await copy(b,`My answers for ${p.name}:\n${l.map(a=>`- ${a.title}\n  Answer: ${mine(a)}`).join('\n')}\n\nCheck off each question on the board, then carry on.`,'Copied')){
+   if(p.lead)window.open(p.lead,'_blank','noopener,noreferrer');
+   // Words typed a moment ago are saved first, so the page knows the same answer as the Lead.
+   for(const a of answers)if(drafts[a.id]!==undefined)await post('answer',a);
+   if(await post('sent',{answers})===200)poll(true)
+  }
+ }
+ else if(d.check){const p=by(d.check),n=p.board.jobs.filter(j=>j.state==='sent').length;
+  if(await copy(b,`Check it. ${n} built jobs for ${p.name} are under Waiting for test. Run the full check on them, move what passes to Done, and give me a short list of what only I can judge.`,'Copied. Paste it to the Lead')&&p.lead)window.open(p.lead,'_blank','noopener,noreferrer')}
+ else if(d.jump)document.getElementById(d.jump)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
  else if(d.pc){const p=S.pcs.list[d.pc],lead=S.projects.filter(x=>x.lead).sort((a,b)=>(b.saved||'').localeCompare(a.saved||''))[0]?.lead,go=d.say==='go',to=go?lead:p.chat||lead;
   const t=go?`The ${p.name} is free. Let it build beside this one until I say I need it back.`:`I need the ${p.name}${d.say==='now'?' now':' back'}. Save and push what's open there, wrap up, and finish that work on another PC.`;
   if(await copy(b,t,'Copied')){$('#pcsay').textContent=to?`Copied. Paste it in the chat that just opened.`:go?'Copied. Paste it to your Lead.':`Copied. Paste it to your Lead, or press “I need this PC” in T3 Code on the ${p.name}.`;if(to)window.open(to,'_blank','noopener,noreferrer')}}
@@ -490,6 +561,6 @@ addEventListener('beforeunload',ev=>{if(Object.keys(typed).some(k=>k!=='connect'
 document.addEventListener('change',ev=>{if(ev.target.id==='library-files')importFiles([...ev.target.files]);else if(ev.target.id==='e-pic')addPictures(ev.target.files);else keep(ev.target)});
 document.addEventListener('paste',ev=>{const l=[...ev.clipboardData?.files||[]];if(l.length&&$('#edit')){ev.preventDefault();addPictures(l)}});
 addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();ask=ev;$('#get').hidden=false});addEventListener('appinstalled',()=>{ask=null;$('#get').hidden=true});
-document.addEventListener('input',ev=>{keep(ev.target);const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const x=$('#send');if(x)x.outerHTML=sendBar(x.dataset.only);const total=$('#total-questions');if(total)total.textContent=left();slots()});
+document.addEventListener('input',ev=>{keep(ev.target);const id=ev.target.dataset?.t;if(!id)return;saveAnswer(id,ev.target.value,600);const a=asks().find(a=>a.id===id),x=a&&document.querySelector(`.send[data-only="${a.p.id}"]`);if(x)x.outerHTML=sendBar(a.p.id);const total=$('#total-questions');if(total)total.textContent=left();slots()});
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>{const l=document.querySelectorAll('.hero>img');if(l.length>1){shot++;l.forEach((x,i)=>x.classList.toggle('on',i===shot%l.length))}},9000);
 setInterval(()=>poll(),10000);poll(true);
