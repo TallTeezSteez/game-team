@@ -77,18 +77,18 @@ function contextOf(a){
  <div class="row">${doors(p,a.chat,a.issue,'out',a)}<button class="btn" data-question="${a.id}">Copy question</button>
  ${a.chat||p.lead?'':'<span class="small dim">No chat linked. Paste the question into T3 Code for more context.</span>'}</div></div>`
 }
-const PEN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>',ARROW='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>';
+const TICK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 5 5 9-11"/></svg>';
 function askList(only,grouped){
  const l=asks(only);if(!l.length)return `<p class="dim" style="padding:14px 0">${S.stream?'Nothing to decide right now.':'Nothing is waiting on you.'}</p>`;
  const row=(a,each)=>{
   const x=mine(a),more=!S.stream&&open.context===a.id,own=!S.stream&&(open[a.id]??(!!x&&!a.options.includes(x))),went=!S.stream&&x&&sentAs(a);
   const said=S.stream||!x?'':went?`<span class="went">Copied for the Lead ${e(low(went.at))}</span>`:'<span class="unsent">Saved here, not sent yet</span>';
+  // A question without answers to pick gets "Write answer" as its first button.
+  const bareAsk=a.options.length<2,shown=a.options.length+(bareAsk?1:0),wide=a.options.some(o=>o.length>12),typedOwn=x&&!a.options.includes(x);
+  const write=c=>`<button class="${c}" data-own="${a.id}" aria-expanded="${own}" ${c==='btn'&&!own&&typedOwn?'aria-pressed="true"':''}>${own?'Close editor':!bareAsk?'Write my own':typedOwn?TICK+'My answer':'Write answer'}</button>`;
   return `<article class="ask question ${went?'gone':''} ${a.hidden||a.secret?'isoff':''}">
-   <div class="what"><h3>${e(a.title)}</h3>${a.detail?`<p class="dim">${e(a.detail)}</p>`:''}<div class="from">${said}${each&&age(a.since)?`<span>${age(a.since)}</span>`:''}${eye(a)}</div></div>
-   <div class="choices">${a.options.map(o=>`<button class="btn" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${e(o)}</button>`).join('')}
-    ${S.stream?'':`<button class="btn write" data-own="${a.id}" aria-expanded="${own}" title="${own?'Close editor':'Write my own'}">${PEN}<span>${own?'Close editor':'Write my own'}</span></button>
-    <button class="quiet read-question" data-context="${a.id}" aria-expanded="${more}" title="${more?'Hide details':'Details &amp; links'}"><span>${more?'Hide details':'Details &amp; links'}</span>${ARROW}</button>`}
-   </div>
+   <div class="what"><h3>${e(a.title)}</h3>${a.detail?`<p class="dim">${e(a.detail)}</p>`:''}<div class="from">${said}${each&&age(a.since)?`<span>${age(a.since)}</span>`:''}${S.stream?'':`${bareAsk?'':write('quiet')}<button class="quiet" data-context="${a.id}" aria-expanded="${more}">${more?'Hide details':'Details &amp; links'}</button>`}${eye(a)}</div></div>
+   <div class="choices ${wide?'wide':''} ${shown===4?'four':''}">${bareAsk&&!S.stream?write('btn'):''}${a.options.map(o=>`<button class="btn" data-ask="${a.id}" data-a="${e(o)}" aria-pressed="${x===o}">${x===o?TICK:''}${e(o[0].toUpperCase()+o.slice(1))}</button>`).join('')}</div>
    ${own?`<textarea data-t="${a.id}" maxlength="4000" aria-label="Your answer to: ${e(a.title)}" placeholder="In your own words">${e(a.options.includes(x)?'':drafts[a.id]??S.answers[a.id]??'')}</textarea>`:''}
    ${more?contextOf(a):''}</article>`
  };
@@ -175,7 +175,7 @@ function versions(p){
  const l=[...p.releases].reverse().slice(-6);if(!l.length)return '';
  return `<div class="pad"><h2>Newest version: ${e(p.releases[0].name)}</h2><ol class="path" style="padding:0">${l.map(x=>`<li class="on">${e(x.tag||x.name)}<br><span class="dim small">${e(when(x.when))}</span></li>`).join('')}<li class="now">The next one</li></ol></div>`}
 // The first one with something in it opens first: pictures of the game go before raw material for it.
-const groups={screenshot:'Screenshots',model:'Model previews',reference:'References',title:'Title art',document:'PDFs',approved:'For stream',all:'All images'};
+const groups={showcase:'Showcase',screenshot:'Screenshots',model:'Model previews',reference:'References',title:'Title art',document:'PDFs',approved:'For stream',all:'All images'};
 const group=(items,k)=>items.filter(x=>k==='all'?x.category!=='document':k==='approved'?x.approved:k==='model'?x.model:!x.model&&x.category===k);
 // Use only the server's stream view, including when a new photo or a privacy change arrives.
 let frame=0,latest='';
@@ -208,13 +208,15 @@ function playUpdates(advance=false){
 }
 setInterval(()=>{if($('#updates').open)playUpdates(true)},12000);
 function gallery(p){
- const items=p.media||[];
- if(!items.length&&(S.stream||p.kind!=='Games'))return '';
- const match=k=>group(items,k);
- const tabs=Object.keys(groups).filter(k=>match(k).length),active=tabs.includes(open.filter)?open.filter:tabs[0];
- const list=match(active),full=!!open.gallery,shown=full?list:list.slice(0,4);
- const toggle=list.length>4?`<button class="btn" data-expand="1" aria-expanded="${full}">${full?'Collapse gallery':'View all '+list.length}</button>`:'';
- return `<div class="pad library"><div class="head"><h2>Gallery</h2><div class="row">
+ const items=p.media||[],whole=p.board&&p.kind==='Games';
+ // On a game's page this is the one place for pictures, so the project's own showcase is a part of it. It opens on the newest screenshots.
+ const show=whole?(by(p.id)||p).pics.map(src=>({src,own:true})):[];
+ if(!items.length&&!show.length&&(S.stream||p.kind!=='Games'))return '';
+ const match=k=>k==='showcase'?show:group(items,k);
+ const tabs=Object.keys(groups).filter(k=>match(k).length),active=tabs.includes(open.filter)?open.filter:tabs.find(k=>!['showcase','title'].includes(k))||tabs[0];
+ const list=match(active),full=!!open.gallery,few=whole?5:4,shown=full?list:list.slice(0,few),wall5=whole&&!full&&active!=='document';
+ const toggle=list.length>few?`<button class="btn" data-expand="1" aria-expanded="${full}">${full?'Show fewer':'View all '+list.length}</button>`:'';
+ return `<div class="pad library" id="at-pics"><div class="head"><h2>Gallery</h2><div class="row">
  ${S.stream&&match('all').length?'<button class="btn" data-play="1">Play updates</button>':''}
  ${!S.stream?'<button class="btn" data-import="1" aria-expanded="'+!!open.import+'">Add files</button>':''}
  ${toggle}</div></div>
@@ -223,11 +225,12 @@ function gallery(p){
  <p class="dim small">PNG, JPG, WebP or PDF up to 32 MB each. PDFs stay private. New title art replaces the sidebar image.</p></div>`:''}
  ${!S.stream&&setup.gallery?`<p role="status">${e(setup.gallery)}</p>`:''}
  ${tabs.length?`<div class="filters">${tabs.map(k=>`<button data-filter="${k}" aria-pressed="${k===active}">${groups[k]} <span>${match(k).length}</span></button>`).join('')}</div>`:''}
- ${!S.stream&&items.length?`<p class="dim small">${!p.stream?'This game is hidden on stream. Enable it in Settings when ready. ':''}${match('model').length?'Model previews are approved automatically. Use Undo to hide one. Other images need approval.':'Only images you approve here can appear in the stream gallery.'}</p>`:''}
- ${!items.length?'<p class="dim">Add reference art, screenshots or a PDF to start this gallery.</p>':''}
+ ${!S.stream&&items.length&&!wall5&&active!=='showcase'?`<p class="dim small">${!p.stream?'This game is hidden on stream. Enable it in Settings when ready. ':''}${match('model').length?'Model previews are approved automatically. Use Undo to hide one. Other images need approval.':'Only images you approve here can appear in the stream gallery.'}</p>`:''}
+ ${!items.length&&!show.length?'<p class="dim">Add reference art, screenshots or a PDF to start this gallery.</p>':''}
  ${active==='document'?`<div class="documents">${shown.map(x=>`<a href="${e(x.src)}" target="_blank" rel="noopener"><b>PDF</b><span>${e(x.name)}<small>${e(when(x.time))}</small></span> ↗</a>`).join('')}</div>`:
+ wall5?`<div class="pics ${shown.length<5?'few':'wall'}" style="--n:${Math.max(2,shown.length)}">${shown.map((x,i)=>`<button data-big="${e(x.src)}" aria-label="${e(groups[active])}, picture ${i+1}, larger"><img src="${e(x.src)}" alt="" loading="lazy">${x.time?`<span>${e(when(x.time))}</span>`:''}</button>`).join('')}</div>`:
  `<div class="plates">${shown.map((x,i)=>`<div><button class="plate" data-big="${e(x.src)}" aria-label="Open ${e(x.name||'image '+(i+1))}"><img alt="" loading="lazy" src="${e(x.src)}"></button>
- ${S.stream?'':`<b title="${e(x.name)}">${e(x.name)}</b><span class="small dim">${e(when(x.time))}</span>
+ ${S.stream||x.own?'':`<b title="${e(x.name)}">${e(x.name)}</b><span class="small dim">${e(when(x.time))}</span>
  ${x.canShare||x.approved?`<button class="quiet" data-approve="${x.id}" aria-pressed="${x.approved}">${x.approved?'✓ Approved · Undo':'Approve for stream'}</button>`:'<span class="tagoff">Private</span>'}`}</div>`).join('')}</div>`}
  ${full&&toggle?`<div class="fold">${toggle}</div>`:''}</div>`
 }
@@ -292,8 +295,8 @@ function project(p){
  if(!m.length)h+=versions(p);
  if(news&&about)h+=`<div class="pad">${about}<ul class="points">${points}</ul></div>`;
  h+=pulls(p.id);
- if(p.pics.length)h+=`<div class="pad"><h2>${p.board&&!game?'Latest pictures':'Pictures'}</h2>${wall(p)}</div>`;
- h+=gallery(p);
+ if(!game&&p.pics.length)h+=`<div class="pad"><h2>${p.board?'Latest pictures':'Pictures'}</h2>${wall(p)}</div>`;
+ if(!game)h+=gallery(p);
  if(!S.stream&&!game&&p.board&&!p.board.asks.length)h+=`<div class="pad"><h2>Questions for you</h2>${askList(p.id)}</div>`;
  const thin=!S.stream&&p.repo&&p.ok?lacks(p):[];
  if(thin.length)h+=`<div class="pad"><div class="more"><div><h3>This page can show more</h3><p class="dim">Still missing: ${thin.map(x=>e(x[1][0].toLowerCase()+x[1].slice(1))).join('; ')}. This project’s own AI can make that, and it shows up here by itself.</p></div><button class="btn main" data-fill="${p.id}">Copy the message for its AI</button></div></div>`;
@@ -322,13 +325,14 @@ function play(p){
  const card=j=>{const w=j.assignment,next=note(w?.next),stands=note(w?.status),your=turn(j);
   return `<article class="job ${your?'turn':''} ${j.hidden||j.secret?'isoff':''}"><h3>${e(j.title)}</h3>${stands?`<p><small>Now</small>${e(stands)}</p>`:''}${next?`<p class="next"><small>${your?'Next, needs you':'Next'}</small>${e(next)}</p>`:''}
    ${mineOnly?`<div class="foot">${j.chat?out(j.chat,'T3 Chat',''):''}${issue(j)?go(issue(j),`${j.title} on GitHub`):''}${eye(j)}</div>`:''}</article>`};
- const shots=(p.media||[]).filter(x=>!['document','title'].includes(x.category)).slice(0,5),plan=path(p),step=plan.find(x=>!x.done);
+ const plan=path(p),step=plan.find(x=>!x.done);
  const idle=`<p class="dim">${hold?'This game is on hold.':`Nobody is on a job right now.${step?` Next on the plan: ${e(stepName(step))}${/[.!?]$/.test(stepName(step))?'':'.'}`:''}`}</p>${mineOnly&&p.lead?`<p class="row">${out(p.lead,'Lead’s chat','')}</p>`:''}`;
+ if(!mineOnly)h+=gallery(p);
  h+=`<section class="pad" id="at-now"><div class="head"><h2>${hold?'On hold':'Being built now'}</h2>${b.jobs.length?picker():''}</div>
   ${b.focus?`<p class="aim"><b>Goal right now</b> ${e(b.focus[0].toUpperCase()+b.focus.slice(1))}</p>`:''}
-  <div class="floor ${shots.length?S.stream?'air':'':'bare'}"><div>${cards.length?`<div class="crew">${cards.map(card).join('')}</div>`:idle}
-  ${parked.length?`${hold?'':'<h3 class="sub">Parked</h3>'}<ul class="list rows">${cut('hold',parked,6).map(j=>`<li class="${j.hidden||j.secret?'isoff':''}"><div><b>${e(j.title)}</b>${note(j.assignment?.next)?`<span class="dim">Next: ${e(note(j.assignment.next))}</span>`:''}${eye(j)}</div>${mineOnly&&issue(j)?go(issue(j),`${j.title} on GitHub`):''}</li>`).join('')}</ul>${more('hold',parked,6)}`:''}</div>
-  ${shots.length?`<aside class="shots"><h3>Newest pictures</h3><div>${shots.map((x,i)=>`<button data-big="${e(x.src)}" aria-label="Newest picture ${i+1}, larger"><img src="${e(x.src)}" alt="" loading="lazy"><span>${e(when(x.time))}</span></button>`).join('')}</div></aside>`:''}</div></section>`;
+  <div class="floor">${cards.length?`<div class="crew">${cards.map(card).join('')}</div>`:idle}
+  ${parked.length?`${hold?'':'<h3 class="sub">Parked</h3>'}<ul class="list rows">${cut('hold',parked,6).map(j=>`<li class="${j.hidden||j.secret?'isoff':''}"><div><b>${e(j.title)}</b>${note(j.assignment?.next)?`<span class="dim">Next: ${e(note(j.assignment.next))}</span>`:''}${eye(j)}</div>${mineOnly&&issue(j)?go(issue(j),`${j.title} on GitHub`):''}</li>`).join('')}</ul>${more('hold',parked,6)}`:''}</div></section>`;
+ if(mineOnly)h+=gallery(p);
 
  // 3. Built, and waiting for a test
  if(ready.length||!hold)h+=`<section class="pad" id="at-try"><div class="head"><h2>${S.stream?'Built, waiting for a test':'Ready to try'}</h2></div>
@@ -521,7 +525,7 @@ document.addEventListener('click',async ev=>{
   const top=document.querySelector('.library .head [data-expand]');top?.focus({preventScroll:true});
   if(!open.gallery)document.querySelector('.library')?.scrollIntoView({block:'start'})
  }
- else if(d.filter){open.filter=d.filter;open.gallery=true;draw()}
+ else if(d.filter){const p=by(at);open.filter=d.filter;if(!(p?.board&&p.kind==='Games'))open.gallery=true;draw();document.querySelector('.filters [aria-pressed=true]')?.focus({preventScroll:true})}
  else if(d.import){open.import=!open.import;delete setup.gallery;draw()}
  else if(d.approve){if(await post('project',{id:at,approve:d.approve,show:b.getAttribute('aria-pressed')!=='true'})===200)poll(true);else b.textContent='Not saved. Try again.'}
  else if(d.air){if(await post('project',{id:d.air,stream:d.on==='1'})===200)poll(true)}

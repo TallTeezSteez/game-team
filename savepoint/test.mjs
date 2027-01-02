@@ -609,6 +609,12 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
   assert.match(own,/Look at: Stairs 3/);assert.match(own,/12 is a long list/);assert.match(own,/Show all 12/);assert.match(own,/Old barn\?/);assert.match(own,/Goal right now<\/b> A good barn/);
   assert.match(own,/Working on this<\/small>A walk in the park/,'a number is no name for a milestone');assert.match(own,/Later<\/small>Camp|Next<\/small>Camp/);
   assert.match(own,/Building now/);assert.doesNotMatch(page({...ash,board:{...ash.board,jobs:[]}}),/Building now|Working on this/,'saved today is not the same as being built');
+  // One gallery, below the work: the newest screenshots first, the project's own pictures as a part of it.
+  const shot=(n,category='screenshot')=>({src:'/library/ash/'+n,category,time:n,name:'shot '+n,id:'s'+n}),art={...ash,pics:['/art/a.webp'],media:[9,8,7,6,5,4].map(n=>shot(n)).concat(shot(1,'title'))},seen1=page(art);
+  assert.equal(seen1.match(/<h2>Gallery</g).length,1);assert.doesNotMatch(seen1,/<h2>(Latest p|P)ictures</);assert.match(seen1,/View all 6/);assert.equal(seen1.match(/data-big="\/library/g).length,5);assert.match(seen1,/Showcase <span>1</);assert.doesNotMatch(seen1,/data-approve/);
+  const spot=k=>seen1.indexOf('id="at-'+k+'"');assert(0<spot('now')&&spot('now')<spot('pics')&&spot('pics')<spot('try'));
+  // Without answers to pick, writing one is a button like the others.
+  const openAsk=page({...ash,board:{...ash.board,asks:[{id:'q',title:'Which hat?',options:['You pick']}]}});assert.match(openAsk,/<button class="btn" data-own="q"[^>]*>Write answer</);assert.match(own,/<button class="quiet" data-own="ash"[^>]*>Write my own</);
   const hold=page({...ash,board:{...ash.board,paused:true}});assert.doesNotMatch(hold,/Working on this|Being built/);assert.match(hold,/On hold/);
   const {told,...seen}=ash,air=vm.runInContext("S={stream:true,zone:'UTC',answers:{},projects:[onair]};project(onair)",Object.assign(ui,{onair:{...seen,board:{...ash.board,jobs:ash.board.jobs.map(({assignment,chat,issue,...x})=>x)}}}));
   assert.match(air,/>Cloth</);assert.doesNotMatch(air,/Second try|Stairs|t3\.codes|github\.com|data-check|data-copy|Old barn/);
