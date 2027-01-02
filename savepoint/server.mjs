@@ -366,7 +366,7 @@ const CODE=['server.mjs','boards.mjs','pages.mjs','library.mjs','app.js','factor
 // Changes when the page itself is a newer one, so an open page loads again by itself.
 export const build=()=>createHash('sha256').update(CODE.map(x=>fs.existsSync(path.join(root,x))?read(x):'').join('\n')).digest('hex').slice(0,12);
 // local: only this PC, no sign-in. access: signed in with Cloudflare Access, else with Tailscale. viewers: other sign-ins that get the stream page and can't change anything.
-export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,access,connect,notes='',files=library(dir)}){
+export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,access,connect,recheck,notes='',files=library(dir)}){
  const open=preview||local,signed=!open&&access&&/^[a-z0-9-]+$/.test(access.team||'')&&/^[0-9a-f]{64}$/.test(access.aud||'');
  if(!open&&(!owner||!(signed?/^https:\/\/[a-z0-9.-]+$/:/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/).test(url||'')))throw Error('Configure the private URL and owner first.');
  const mail=signed&&(typeof access.check==='function'?access.check:accessCheck(access)),version=build();
@@ -438,11 +438,13 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
     for await(const chunk of req){size+=chunk.length;if(size>MAX_FILE)return reply(413);chunks.push(chunk)}
     return reply(await files.save(id,name,Buffer.concat(chunks),category)?201:400)
    }
-   if(req.method!=='POST'||!at.startsWith('/api/')||!(Object.hasOwn(writes,action)||action==='connect'))return reply(405);
+   if(req.method!=='POST'||!at.startsWith('/api/')||!(Object.hasOwn(writes,action)||['connect','check'].includes(action)))return reply(405);
    if(req.headers.origin!==url||req.headers['content-type']!=='application/json'||req.headers['x-savepoint']!==action)return reply(403);
    let body='';req.setEncoding('utf8');
    for await(const chunk of req){body+=chunk;if(body.length>(action==='picture'?4e6:24576))return reply(413)}
    try{body=JSON.parse(body)}catch{return reply(400)}
+   // Reads GitHub now instead of at the next turn.
+   if(action==='check')return preview||!recheck?reply(403):reply(await recheck());
    if(action==='connect'){
     if(preview||!connect)return reply(403);
     if(typeof body?.token!=='string'||!/^github_pat_[A-Za-z0-9_]{30,240}$/.test(body.token))return reply(400);
@@ -472,7 +474,10 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
    generation++;db.saveFeed(data);db.addNew();return 200
   }finally{busy=false}
  }
- async function refresh(){
+ // One reading at a time, whoever asks for it.
+ let reading;const refresh=()=>reading??=readNow().finally(()=>{reading=null});
+ const recheck=async()=>{if(Date.now()-Date.parse(db.feed().checked||0)>1e4)await refresh();return 200};
+ async function readNow(){
   clearTimeout(timer);
   try{
    const mine=generation,token=fs.existsSync(file)?fs.readFileSync(file,'utf8').trim():'';
@@ -483,7 +488,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  }
  const files=library(dir),sync=()=>files.sync(db.projects(),shipped.owner||db.feed().owner);
  if(!preview){sync();setInterval(sync,15000).unref()}
- const server=createServer({requestTimeout:60000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,access:config.access,dir,preview,local,connect,notes,files}));
+ const server=createServer({requestTimeout:60000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,access:config.access,dir,preview,local,connect,recheck,notes,files}));
  server.listen(PORT,'127.0.0.1',()=>{console.log('Savepoint is listening on loopback. Open '+config.url);refresh()});
  // Newer files in this folder: stop, and whoever started this starts the new one.
  if(process.env.SAVEPOINT_RESTART){let first='',was='';const look=()=>[...CODE,'snapshot.json'].map(x=>{try{return fs.statSync(path.join(root,x)).mtimeMs}catch{return 0}}).join();first=was=look();setInterval(()=>{const now=look();if(now!==first&&now===was){console.log('Newer files, starting again');db.close();process.exit(75)}was=now},6000).unref()}

@@ -539,6 +539,8 @@ assert(boardFile);const bd=readPage(boardFile);assert.deepEqual(bd.board.frames.
 assert.equal(readPicture(boardFile,'pic').type,'image/png');assert.equal(readPicture(boardFile,'bad'),null);assert.equal(readPicture(boardFile,'__proto__'),null);
 console.log('Passed: pages and boards from the notes folder, and nothing else');
 
+// The page loads its three scripts beside each other. One name used twice stops the last one from starting.
+new vm.Script(['factory.js','app.js','present.js'].map(x=>fs.readFileSync(new URL('./'+x,import.meta.url),'utf8')).join('\n'));
 // Home uses the current view only. Filtering must keep answers and links with their own question.
 {
  const project=id=>({id,name:id,kind:'Games',pics:[],pulls:[],days:[],changes:[],history:[],repo:'team/'+id,issue:9,
@@ -606,9 +608,25 @@ console.log('Passed: pages and boards from the notes folder, and nothing else');
   const page=(x,more='')=>{ui.one=x;return vm.runInContext(more+"S={zone:'UTC',answers:{},projects:[one]};open={};drafts={};"+more+'project(one)',ui)};
   const own=page(ash);
   assert.match(own,/Second try/);assert.match(own,/Next, needs you<\/small>Owner picks a hat/);assert(own.indexOf('>Hat<')<own.indexOf('>Cloth<'),'your turn comes first');
-  assert.match(own,/Look at: Stairs 3/);assert.match(own,/12 is a long list/);assert.match(own,/Show all 12/);assert.match(own,/Old barn\?/);assert.match(own,/Goal right now<\/b> A good barn/);
+  assert.match(own,/Look at: Stairs 3/);assert.match(own,/12 is a long list/);assert.match(own,/Show all 12/);assert.match(own,/Your earlier answers/);assert.doesNotMatch(own,/Old barn/);assert.match(vm.runInContext("open['fold told ash']=true;project(one)",ui),/Old barn\?[^]*never copied/);assert.match(own,/Goal right now<\/b> A good barn/);
   assert.match(own,/Working on this<\/small>A walk in the park/,'a number is no name for a milestone');assert.match(own,/Later<\/small>Camp|Next<\/small>Camp/);
   assert.match(own,/Building now/);assert.doesNotMatch(page({...ash,board:{...ash.board,jobs:[]}}),/Building now|Working on this/,'saved today is not the same as being built');
+  // What happened since the owner was last here, with what is new to try on top. Nothing of it on stream.
+  {
+   const before={t:5,games:{ash:{jobs:[['Cloth','open'],...Array.from({length:10},(_,i)=>['Built '+i,'sent'])],asks:['ash'],done:0}}},later={...ash,history:[['Done',new Date().toISOString().slice(0,10)]],media:[{src:'/library/ash/1',category:'screenshot',time:9,name:'x',id:'x'},{src:'/library/ash/2',category:'screenshot',time:2,name:'y',id:'y'}]};
+   ui.before=before;const gone=page(later,'away=before;');
+   assert.match(gone,/1 finished · 2 ready to try · 1 started · 1 new picture</);assert(gone.indexOf('Built 10')<gone.indexOf('Built 0<'),'new ones first');assert.equal(gone.match(/class="new"/g).length,2);
+   assert.match(vm.runInContext('awayHome()',ui),/While you were away[^]*2 ready to try/);assert.equal(vm.runInContext('S.stream=true;awayHome()',ui),'');
+   assert.equal(vm.runInContext('S.stream=false;away=null;awayHome()',ui),'')
+  }
+  // Games in progress come first. What is on hold is folded, and isn't counted as waiting. After one game the page leads to the next.
+  {
+   ui.three=[{...ash,id:'pine',name:'Pine',board:{...ash.board,paused:true,asks:[{id:'p',title:'Pine?',options:['Yes']}]}},ash,{...ash,id:'fir',name:'Fir',board:{...ash.board,asks:[{id:'f',title:'Fir?',options:['Yes']}]}}];
+   const list=vm.runInContext("S={zone:'UTC',answers:{},sent:{},projects:three};open={};drafts={};askList('',true)",ui);
+   assert.match(list,/Fir\?/);assert.doesNotMatch(list,/Pine\?/);assert.match(list,/1 question for what’s on hold/);assert.match(vm.runInContext("open['fold later']=true;askList('',true)",ui),/Pine\?/);assert.equal(vm.runInContext('left()',ui),2);
+   assert.match(vm.runInContext("at='ash';S.answers={ash:'Yes'};S.sent={ash:{answer:'Yes',at:new Date().toISOString()}};sendBar('ash')",ui),/data-go="fir">Next: Fir, 1 question</);
+   vm.runInContext("at='today';open={}",ui)
+  }
   // One gallery, below the work: the newest screenshots first, the project's own pictures as a part of it.
   const shot=(n,category='screenshot')=>({src:'/library/ash/'+n,category,time:n,name:'shot '+n,id:'s'+n}),art={...ash,pics:['/art/a.webp'],media:[9,8,7,6,5,4].map(n=>shot(n)).concat(shot(1,'title'))},seen1=page(art);
   assert.equal(seen1.match(/<h2>Gallery</g).length,1);assert.doesNotMatch(seen1,/<h2>(Latest p|P)ictures</);assert.match(seen1,/View all 6/);assert.equal(seen1.match(/data-big="\/library/g).length,5);assert.match(seen1,/Showcase <span>1</);assert.doesNotMatch(seen1,/data-approve/);
@@ -695,6 +713,7 @@ try{
  // What was copied for the Lead is the owner's to know, and only for a question that is on a board.
  assert.equal(await post('sent',{answers:[{id:asks[0].id,answer:'Keep it'}]}),200);assert.equal((await state()).sent[asks[0].id].answer,'Keep it');
  assert.equal(await post('sent',{answers:[{id:'0'.repeat(16),answer:'x'}]}),409);for(const x of [{},{answers:[]},{answers:[{id:'../x',answer:'x'}]},{answers:[{id:asks[0].id,answer:''}]}])assert.equal(await post('sent',x),400);
+ assert.equal(await post('check',{}),403,'nothing to check with here');assert.equal(await post('check',{},{'X-Savepoint':'note'}),403);
  {const air=await state('?stream=1');assert(!('sent' in air)&&air.projects.every(p=>!('told' in p)))}
  s=await state();assert.equal(Object.keys(s.answers).length,2);assert.equal(s.projects.find(p=>p.id==='one').changes.length,1);assert.deepEqual(s.others,['newthing']);
  assert.equal(await post('answer',{id:asks[0].id,answer:''}),200);assert.equal(Object.keys((await state()).answers).length,1);

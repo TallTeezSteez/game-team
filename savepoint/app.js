@@ -2,7 +2,9 @@ const $=s=>document.querySelector(s),e=s=>String(s??'').replace(/[&<>"]/g,c=>({'
 const STREAM='savepoint-stream',box={get:()=>{try{return localStorage.getItem(STREAM)==='1'}catch{return false}},set:v=>{try{localStorage.setItem(STREAM,v?'1':'0')}catch{}}};
 // Remembered per browser, so the recording PC stays on stream after a reload. ?stream=1 always starts on stream.
 let air=box.get()||new URLSearchParams(location.search).get('stream')==='1',sure=false;
-let S=null,at='today',seen='',online=true,shot=0,ask=null,open={},drafts={},setup={};
+// The window remembers where you were, so Back, Forward and a reload work. Only in its own memory: nothing of it is in the address.
+const memory=globalThis.history;
+let S=null,at=memory?.state?.at||'today',seen='',drawn='',online=true,shot=0,ask=null,open={},drafts={},setup={};
 // What somebody typed and didn't save yet, for each form. It's put back every time the page draws itself again.
 const typed={},FORMS='#edit,#add,#connect,#words',formOf=f=>f.id==='edit'?'edit '+f.dataset.id:f.id;
 const sent=new Map(),HIDE='Hide on stream';
@@ -19,7 +21,7 @@ const path=p=>p.milestones.length?p.milestones:(p.board?.steps||[]);
 const asks=only=>S.projects.filter(p=>!only||p.id===only).flatMap(p=>(p.board?.asks||[]).map(a=>({...a,p})));
 const mine=a=>(drafts[a.id]??S.answers[a.id]??'').trim(),
  // An answer only lives here until it's copied for the Lead. Until then the question still counts as the owner's.
- sentAs=a=>{const x=S.sent?.[a.id];return x&&x.answer.trim()===mine(a)?x:null},yours=a=>!mine(a)||!S.stream&&!sentAs(a),left=()=>asks().filter(yours).length;
+ sentAs=a=>{const x=S.sent?.[a.id];return x&&x.answer.trim()===mine(a)?x:null},yours=a=>!mine(a)||!S.stream&&!sentAs(a),left=()=>asks().filter(a=>yours(a)&&!a.p.board.paused).length;
 // Saved lately isn't the same as being built: somebody has to be on a job.
 const fresh=t=>!!t&&Date.now()-Date.parse(t)<1.5*DAY;
 const busy=p=>!p.board?.paused&&(online&&p.agents>0||(fresh(p.saved)||fresh(p.board?.updated))&&!!(p.board||p.bench)?.jobs?.some(j=>j.state==='open'));
@@ -55,7 +57,7 @@ function slots(){
  for(const p of S.projects){if(p.kind!==k)h+=`<h2>${e(k=p.kind)}</h2>`;const m=path(p),done=m.filter(x=>x.done).length;
   // Apps and websites get one line each. A finished plan needs no bar there.
   const game=p.kind==='Games',on=online&&p.agents>0,day=p.saved?when(p.saved):'No date yet',pips=m.length&&(game||done<m.length);
-  h+=one(p.id,face(p,true),p.name,on?'Building now':game?day:day.replace('Today, ',''),pips?`<span class="pips" role="img" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'',asks(p.id).filter(yours).length,(game?'':'mini')+(on||p.saved&&ymd(p.saved)===ymd(Date.now())?' fresh':''))}
+  h+=one(p.id,face(p,true),p.name,on?'Building now':game?day:day.replace('Today, ',''),pips?`<span class="pips" role="img" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'',asks(p.id).filter(yours).length,(game?'':'mini')+(p.board?.paused?' idle':'')+(on||p.saved&&ymd(p.saved)===ymd(Date.now())?' fresh':''))}
  const n=$('#slots'),x=n.scrollLeft,y=n.scrollTop,focus=n.contains(document.activeElement)&&document.activeElement.dataset.go;
  n.innerHTML=h;n.scrollLeft=x;n.scrollTop=y;
  if(focus)Array.from(n.querySelectorAll('button')).find(b=>b.dataset.go===focus)?.focus({preventScroll:true})
@@ -93,10 +95,14 @@ function askList(only,grouped){
    ${more?contextOf(a):''}</article>`
  };
  if(only&&!grouped)return `<div class="panel mine">${l.map(a=>row(a,true)).join('')}</div>`;
- return S.projects.map(p=>[p,l.filter(a=>a.p.id===p.id)]).filter(x=>x[1].length).map(([p,own])=>{
+ const all=S.projects.map(p=>[p,l.filter(a=>a.p.id===p.id)]).filter(x=>x[1].length),block=([p,own])=>{
   const ages=new Set(own.map(a=>age(a.since))),same=ages.size===1;
-  return `<section class="asker"><div class="who"><button data-go="${e(p.id)}" aria-label="Open ${e(p.name)}">${face(p,true)}</button><h3 class="${p.titleArt?'named':''}">${e(p.name)}</h3><p class="dim">${count(own.length,S.stream?'decision':'question')}${same&&[...ages][0]?'<br>'+[...ages][0]:''}</p></div><div><div class="panel">${own.map(a=>row(a,!same)).join('')}</div>${sendBar(p.id)}</div></section>`}).join('')
+  return `<section class="asker"><div class="who"><button data-go="${e(p.id)}" aria-label="Open ${e(p.name)}">${face(p,true)}</button><h3 class="${p.titleArt?'named':''}">${e(p.name)}</h3><p class="dim">${count(own.length,S.stream?'decision':'question')}${same&&[...ages][0]?'<br>'+[...ages][0]:''}</p></div><div><div class="panel">${own.map(a=>row(a,!same)).join('')}</div>${sendBar(p.id)}</div></section>`};
+ const live=all.filter(x=>only||!x[0].board.paused),later=all.filter(x=>!live.includes(x)),n=later.reduce((n,x)=>n+x[1].length,0);
+ return (live.length?live.map(block).join(''):`<p class="dim" style="padding:14px 0">${S.stream?'Nothing to decide right now.':'Nothing is waiting on you for the games in progress.'}</p>`)+(n?`<div class="later">${fold('later',`${count(n,S.stream?'decision':'question')} for what’s on hold`,later.map(x=>x[0].name).join(', '))}${open['fold later']?later.map(block).join(''):''}</div>`:'')
 }
+// Something you open and close. It stays open when the page draws itself again.
+const fold=(key,title,more='')=>`<button class="fold-head" data-fold="${key}" aria-expanded="${!!open['fold '+key]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg><b>${e(title)}</b>${more?`<span class="dim">${e(more)}</span>`:''}</button>`;
 // Only offer a chat when we know where it goes.
 // T3 Code is always purple and GitHub always orange, each with its own sign.
 const brand=u=>/\/releases\/latest$/.test(u)?'':/^https:\/\/app\.t3\.codes\//.test(u)?'t3':/^https:\/\/github\.com\//.test(u)?'gh':'',signed=(b,t)=>b==='t3'?`<i>T3</i>${t.replace(/^T3 /,'')}`:b?'<i></i>'+t:t;
@@ -114,7 +120,12 @@ function sendBar(pid){
  const where=p.lead?'the chat that opens':`${p.name}’s chat in T3 Code`,late=at&&Date.now()-Date.parse(at)>18e5;
  const [head,say]=wait.length?[`${count(wait.length,'answer')} not sent yet`,`The Lead can’t see ${wait.length===1?'it':'them'} until you paste ${wait.length===1?'it':'them'} in ${where}.`]
   :[`Copied ${low(at||Date.now())}`,late?'Still on the board. If the Lead didn’t get your answers, copy and paste them again.':`Now paste with ${PASTE()} in ${p.lead?'the Lead’s chat':where} and press Enter. The questions leave this page once the Lead takes them off the board.`];
- return `<div class="send ${wait.length?'':'done'}" data-only="${p.id}" ${l.length?'':'hidden'}><div><b>${e(head)}</b><span>${e(say)}</span></div><button class="btn ${wait.length?'main':''}" data-copy="${p.id}">${wait.length?(p.lead?'Copy and open the Lead’s chat':'Copy my answers'):'Copy again'}</button></div>`}
+ return `<div class="send ${wait.length?'':'done'}" data-only="${p.id}" ${l.length?'':'hidden'}><div><b>${e(head)}</b><span>${e(say)}</span></div><button class="btn ${wait.length?'main':''}" data-copy="${p.id}">${wait.length?(p.lead?'Copy and open the Lead’s chat':'Copy my answers'):'Copy again'}</button>${wait.length?'':nextUp(pid)}</div>`}
+// The next game in progress with a question you didn't answer yet.
+function nextUp(pid){
+ if(at!==pid)return '';const p=S.projects.find(p=>p.id!==pid&&!p.board?.paused&&asks(p.id).some(a=>!mine(a)));
+ return p?`<button class="btn main" data-go="${e(p.id)}">Next: ${e(p.name)}, ${count(asks(p.id).filter(a=>!mine(a)).length,'question')}</button>`:''
+}
 const T3='https://app.t3.codes/new?pr=',GH='https://github.com/';
 const age=t=>{const d=Math.floor((Date.now()-Date.parse(t))/DAY);return d<1?'':d===1?'Waiting since yesterday':`Waiting ${d} days`};
 function pulls(only){
@@ -135,7 +146,7 @@ function days(){
  return `<div class="pad" style="padding-top:44px"><div class="head"><h2>${S.stream&&!S.guest?'Days with progress':people?'Days built, by person':'Days built'}</h2>${can?`<button class="btn" id="people" aria-pressed="${!!people}">${people?'Show by project':'Show by person'}</button>`:''}</div><p class="dim">A square lights up when something was saved to GitHub that day.${people&&rows.length<2?' Somebody you build with shows up here with their first save.':''}</p><div class="days"><span></span>${D.map(d=>`<em class="d">${+d.slice(8)}</em>`).join('')}${rows.map(([n,on,c,col])=>`<span title="${count(c,'day')}">${e(n)}</span>${D.map(d=>`<i class="${on(d)?'on':''}" style="--c:${e(col)}" title="${on(d)?e(short(d)+': '+on(d).join(', ')):''}"></i>`).join('')}`).join('')}</div></div>`}
 function today(){
  const recent=S.projects.filter(p=>p.saved).sort((a,b)=>b.saved.localeCompare(a.saved)).slice(0,3);
- const groups=S.projects.filter(p=>p.board?.asks?.length),only=groups.find(p=>p.id===open.group)?.id;
+ const groups=S.projects.filter(p=>p.board?.asks?.length).sort((a,b)=>!!a.board.paused-!!b.board.paused),only=groups.find(p=>p.id===open.group)?.id;
  const reviews=S.projects.reduce((sum,p)=>sum+p.pulls.length,0),section=open.section||'questions';
  const tabs=[['questions',S.stream?'Decisions':'Questions',left()],['reviews',S.stream?'In review':'Pull requests',reviews],['progress','Progress']];
  const chip=(id,name)=>`<button data-group="${e(id)}" aria-pressed="${id===(only||'')}">${e(name)}</button>`;
@@ -146,6 +157,7 @@ function today(){
  const header=`<section class="pad overview"><div class="head"><h1>Home</h1><p class="dim">${e(date(Date.now(),{weekday:'long',month:'long',day:'numeric'}))}</p></div>
  ${lead?`<div class="recent" role="group" aria-label="Recently saved"><div class="save lead ${lead.kind==='Games'?'':'app'}">${art(lead)}<div><div>${online&&lead.agents>0?`<p class="state">Building now · ${agents(lead)}</p>`:''}<h2>${e(lead.name)}</h2><p>Saved ${e(low(lead.saved))}</p>${next?`<p>Next step: ${e(stepName(next))}</p>`:''}</div><div class="go">${chat?out(chat,'Lead’s chat',''):''}<button class="btn main" data-go="${e(lead.id)}" aria-label="Continue with ${e(lead.name)}">Continue</button></div></div></div>
  ${side.length?`<div class="beside">${side.map(p=>`<button class="save ${p.kind==='Games'?'':'app'}" data-go="${e(p.id)}">${art(p)}<span>${face(p,true)}<span><b>${e(p.name)}</b><small>${e(when(p.saved))}</small></span></span></button>`).join('')}</div>`:''}</div>`:''}
+ ${awayHome()}
  ${Factory.home()}
  <nav class="sections" aria-label="Overview">${tabs.map(([id,name,n])=>`<button data-section="${id}" aria-pressed="${section===id}">${name}${n!=null?` <b id="total-${id}">${n}</b>`:''}</button>`).join('')}</nav></section>`;
  if(!S.projects.length)return header+`<p class="pad">${S.stream?'No projects to show.':'Open Settings, connect your GitHub, then add your first game or app.'}</p>`;
@@ -155,7 +167,7 @@ function today(){
  ${groups.length>1?`<div class="groups" role="group" aria-label="Filter questions by project">${chip('','All projects')}${groups.map(p=>chip(p.id,p.name)).join('')}</div>`:''}
  ${groups.length?picker():''}</div>${askList(only,true)}</div>`+foot()
 }
-function foot(){return `<footer>${S.preview?`This is a preview with real data from ${e(low(S.checked))}. It doesn’t update itself until it runs on your server.`:S.checked?`Read from GitHub ${e(low(S.checked))}. It checks again every two minutes.`:'Nothing read from GitHub yet.'}</footer>`}
+function foot(){return `<footer>${S.preview?`This is a preview with real data from ${e(low(S.checked))}. It doesn’t update itself until it runs on your server.`:S.checked?`Read from GitHub ${e(low(S.checked))}. It checks again every two minutes.${S.stream?'':' <button class="quiet" data-recheck="1">Check now</button>'}`:'Nothing read from GitHub yet.'}</footer>`}
 const pairs=(l,f=x=>x)=>`<ul class="list">${l.map(([a,b])=>`<li><b>${e(a)}</b><span class="dim">${e(f(b))}</span></li>`).join('')}</ul>`;
 // Without a board, GitHub itself fills the bench: drafts, finished pull requests, open issues, and everything merged.
 const PLAIN=[['open','Active jobs','Started, not finished yet.'],['sent','To check','Finished, and waiting for a look and a yes.'],['hold','On the list','Ideas and jobs for later, from its open issues on GitHub.'],['done','Done','Everything finished so far.']];
@@ -308,15 +320,15 @@ const note=s=>Factory.meaningful(s||'');
 const go=(u,t)=>`<a class="btn gh icon" href="${e(u)}" target="_blank" rel="noopener noreferrer" aria-label="${e(t)}" title="${e(t)}"><i></i></a>`;
 // A game with a board: what you have to do, what is being built, what you can try, and what is finished. In that order.
 function play(p){
- const b=p.board,mineOnly=!S.stream,hold=b.paused,of=k=>b.jobs.filter(j=>(hold?'hold':j.state)===k),now=of('open'),ready=of('sent'),parked=of('hold');
+ const b=p.board,mineOnly=!S.stream,hold=b.paused,of=k=>b.jobs.filter(j=>(hold?'hold':j.state)===k),now=of('open'),parked=of('hold'),news0=since(p),isNew=j=>!!news0?.built.has(j.id),ready=of('sent').sort((a,b)=>isNew(b)-isNew(a));
  const questions=b.asks.length,n=asks(p.id).filter(yours).length,issue=j=>p.repo&&j.issue?GH+encodeURI(p.repo)+'/issues/'+j.issue:'';
  const more=(k,l,some)=>l.length>some?`<button class="quiet" data-more="${p.id+k}">${open['jobs'+p.id+k]?'Show fewer':`Show all ${l.length}`}</button>`:'',cut=(k,l,some)=>open['jobs'+p.id+k]?l:l.slice(0,some);
  const tile=(k,c,x,t)=>`<button class="${c}" data-jump="at-${k}"><b>${x}</b>${t}</button>`;
- let h=`<nav class="pad glance" aria-label="On this page">${tile('ask','sent',mineOnly?n:questions,S.stream?'Being decided':n===1?'Needs you':'Need you')}${hold?tile('now','hold',parked.length,'On hold'):tile('now','open',now.length,'Being built')}${tile('try','try',ready.length,S.stream?'Waiting for a test':'Ready to try')}${tile('done','done',p.history.length,'Finished')}</nav>`;
+ let h=`<nav class="pad glance" aria-label="On this page">${tile('ask','sent',mineOnly?n:questions,S.stream?'Being decided':n===1?'Needs you':'Need you')}${hold?tile('now','hold',parked.length,'On hold'):tile('now','open',now.length,'Being built')}${tile('try','try',ready.length,S.stream?'Waiting for a test':'Ready to try')}${tile('done','done',p.history.length,'Finished')}${news0?.say?`<p class="since"><b>Since ${e(low(away.t))}</b> ${e(news0.say)}</p>`:''}</nav>`;
 
  // 1. You
- const you=!questions&&!mineOnly?'':`<section class="pad yours" id="at-ask"><h2>${S.stream?'Being decided':questions?`${count(questions,'question')} for you`:'Nothing needs you right now'}</h2>${questions?askList(p.id)+sendBar(p.id):''}
-  ${mineOnly&&p.told?.length?`<details class="told"><summary>Your earlier answers</summary><p class="dim">These questions are no longer on the board.</p><ul class="list">${p.told.map(x=>`<li><b>${e(x.question)}</b><span>${e(x.answer)}</span><span class="dim small">${e(when(x.at))}${x.copied?'':' · never copied for the Lead'}</span></li>`).join('')}</ul></details>`:''}</section>`;
+ const you=!questions&&!mineOnly?'':`<section class="pad yours" id="at-ask"><h2>${S.stream?'Being decided':questions?n||hold?`${count(questions,'question')} for you`:'All answered':'Nothing needs you right now'}</h2>${questions?askList(p.id)+sendBar(p.id):''}
+  ${mineOnly&&p.told?.length?`<div class="told">${fold('told '+p.id,'Your earlier answers')}${!open['fold told '+p.id]?'':`<p class="dim">These questions are no longer on the board.</p><ul class="list">${p.told.map(x=>`<li><b>${e(x.question)}</b><span>${e(x.answer)}</span><span class="dim small">${e(when(x.at))}${x.copied?'':' · never copied for the Lead'}</span></li>`).join('')}</ul>`}</div>`:''}</section>`;
  // Viewers came for the work and the pictures. Your questions go below that.
  if(mineOnly)h+=you;
 
@@ -338,7 +350,7 @@ function play(p){
  if(ready.length||!hold)h+=`<section class="pad" id="at-try"><div class="head"><h2>${S.stream?'Built, waiting for a test':'Ready to try'}</h2></div>
   <p class="dim">${!ready.length?'Nothing is waiting for a test.':S.stream?'Built, but not fully tested yet.':'Built, but not signed off. Try them in the game and tell the Lead what’s wrong.'}</p>
   ${mineOnly&&ready.length>10?`<div class="nudge"><p><b>${ready.length} is a long list.</b> The team aims for 5 or fewer. The Lead can test these first and leave you only what needs your eyes.</p><button class="btn" data-check="${p.id}">${p.lead?'Copy the request and open the chat':'Copy the request'}</button></div>`:''}
-  ${ready.length?`<ul class="list rows two">${cut('sent',ready,8).map(j=>`<li class="${j.hidden||j.secret?'isoff':''}"><div><b>${e(j.title)}</b>${note(j.assignment?.next)?`<span class="dim">Look at: ${e(note(j.assignment.next))}</span>`:''}${eye(j)}</div>${mineOnly&&issue(j)?go(issue(j),`${j.title} on GitHub`):''}</li>`).join('')}</ul>${more('sent',ready,8)}`:''}</section>`;
+  ${ready.length?`<ul class="list rows two">${cut('sent',ready,8).map(j=>`<li class="${j.hidden||j.secret?'isoff':''}"><div><b>${e(j.title)}${isNew(j)?' <i class="new">New</i>':''}</b>${note(j.assignment?.next)?`<span class="dim">Look at: ${e(note(j.assignment.next))}</span>`:''}${eye(j)}</div>${mineOnly&&issue(j)?go(issue(j),`${j.title} on GitHub`):''}</li>`).join('')}</ul>${more('sent',ready,8)}`:''}</section>`;
 
  if(!mineOnly)h+=you;
 
@@ -403,7 +415,7 @@ function settings(){
  <section><h2>On your other computers and your phone</h2><p class="dim">${S.local?'This copy runs on this computer only, so only this computer can open it. To have it everywhere, it moves to a server that is always on, with a sign-in in front. The steps are in its README.':'Open this same address there and sign in. Then make it an app: on a computer or Android phone press “Get the app” at the top, on an iPhone tap Share, then Add to Home Screen.'}</p></section>
  <section><h2>GitHub key</h2><p class="dim">Save Point can only read, never change anything. The key stays on your server.</p><ol class="how"><li>Open <a class="link" href="${gh}" target="_blank" rel="noopener">GitHub’s new key page</a> and name the key Save Point.</li><li>Under Repository access, pick All repositories. New projects then work by themselves.</li><li>Under Permissions, add Contents, Issues and Pull requests. Leave all three on Read-only.</li><li>Press Generate token, copy it, and paste it here.</li></ol><form class="form" id="connect"><div><label for="token">New key</label><input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" ${S.preview?'disabled':''}></div><div><button class="btn main" ${S.preview?'disabled':''}>Connect</button></div>${S.preview?'<p class="dim">Off in the preview.</p>':say('k')}</form></section></div>`+foot()
 }
-function draw(top){
+function draw(top,quiet){
  if(!S)return;
  if($('#updates').open)playUpdates();
  if($('#big').open){
@@ -414,10 +426,16 @@ function draw(top){
  $('#air').className='btn'+(S.stream?' air':'');$('#air').textContent=sure?'Sure? Show everything':S.stream?'On stream':'Go on stream';$('#air').setAttribute('aria-pressed',S.stream);
  $('#setup').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;
  notice();slots();
+ const html=at==='today'?today():at==='setup'?settings():project(by(at)),n=S.stream?0:left();
+ document.title=n?`(${n}) Save Point`:'Save Point';
+ // News that changes nothing on this page leaves it alone: open menus, the mouse and what you read stay where they are.
+ const core=x=>x.replace(/<footer>.*?<\/footer>/s,'');
+ if(quiet&&!$('#studio-scene')&&core(html)===core(drawn)){if(html!==drawn&&$('#main footer'))$('#main footer').outerHTML=html.match(/<footer>.*?<\/footer>/s)[0];drawn=html;return}
+ drawn=html;
  const y=scrollY,was=$('#main').contains(document.activeElement)&&typing()?document.activeElement:null,spot=was&&(()=>{try{return [was.selectionStart,was.selectionEnd]}catch{}})();
  const factoryFocus=document.activeElement?.closest?.('.studio-game,.studio-home')?document.activeElement.id:'';
  Factory.stop();
- $('#main').innerHTML=at==='today'?today():at==='setup'?settings():project(by(at));
+ $('#main').innerHTML=html;
  Factory.peek();
  if($('#studio-scene'))Factory.mount(at==='today'?null:by(at));
  if(factoryFocus)document.getElementById(factoryFocus)?.focus({preventScroll:true})
@@ -432,17 +450,62 @@ function notice(){
 }
 const typing=()=>document.activeElement?.matches?.('textarea,input,select');
 let turn=0;
+// Everything that belongs to the page you leave.
+const fresher=()=>{shot=0;setup={};open.edit='';open.filter='';open.gallery=open.import=false;delete typed.connect};
+const placeNow=(y=0)=>({at,factory:open.factory||'',y});
+function move(change){clearTimeout(resting);Factory.stop();memory?.replaceState(placeNow(scrollY),'');change();memory?.pushState(placeNow(),'');draw(true)}
+addEventListener('popstate',ev=>{const s=ev.state||{};if(!S)return;clearTimeout(resting);Factory.stop();at=s.at||'today';open.factory=s.factory||'';fresher();draw(true);scrollTo(0,s.y||0)});
+// A browser doesn't keep what is written while the page closes, so the place is kept a moment after you scrolled.
+let resting;addEventListener('scroll',()=>{clearTimeout(resting);resting=setTimeout(()=>{if(S)memory?.replaceState(placeNow(scrollY),'')},150)},{passive:true});
+if(memory)memory.scrollRestoration='manual';
+
+// What the team did while you were away. The browser keeps how each game stood when you last touched this page. Never on stream.
+const AWAY=45*6e4,LAST='savepoint-last';let away=null,touched=0,last=null;
+const stand=()=>Object.fromEntries(S.projects.filter(p=>p.board).map(p=>[p.id,{jobs:p.board.jobs.map(j=>[j.id,j.state]),asks:p.board.asks.map(a=>a.id),done:p.history.length}]));
+function saveLast(){try{localStorage.setItem(LAST,JSON.stringify({...last,away}))}catch{}}
+function welcome(){
+ if(S.stream)return;
+ try{last=JSON.parse(localStorage.getItem(LAST))}catch{}
+ if(last?.t){away=last.away||null;touched=last.t;if(Date.now()-last.t>AWAY)away={t:last.t,games:last.games}}
+}
+// A hand on the mouse or a key is being here. An open window on a second screen isn't.
+function here(ev){
+ if(!S||S.stream||document.hidden)return;
+ const now=Date.now(),back=touched&&now-touched>AWAY;if(!back&&now-touched<6e4)return;
+ if(back&&last?.games)away={t:last.t,games:last.games};
+ touched=now;last={t:now,games:stand()};saveLast();
+ // Never draw under a finger or a click: that would swallow it. The next look at the server does it then.
+ if(back){seen='';if(ev?.type==='pointermove')draw()}
+}
+// While a button is held down nothing is drawn again, or the click would be lost.
+let holding=false;addEventListener('pointerdown',()=>{holding=true});for(const x of ['pointerup','pointercancel','blur'])addEventListener(x,()=>{holding=false});
+for(const x of ['pointermove','pointerdown','keydown','wheel'])addEventListener(x,here,{passive:true});
+function since(p){
+ const was=!S.stream&&away?.games?.[p.id];if(!was||!p.board)return null;
+ const old=new Map(was.jobs),asked=new Set(was.asks),jobs=p.board.jobs,built=new Set(jobs.filter(j=>j.state==='sent'&&old.get(j.id)!=='sent').map(j=>j.id));
+ const say=[[p.history.length-was.done,n=>`${n} finished`],[built.size,n=>`${n} ready to try`],[jobs.filter(j=>j.state==='open'&&!old.has(j.id)).length,n=>`${n} started`],[p.board.asks.filter(a=>!asked.has(a.id)).length,n=>count(n,'new question')],[(p.media||[]).filter(x=>x.time>away.t&&x.category!=='document').length,n=>count(n,'new picture')]].filter(x=>x[0]>0).map(([n,f])=>f(n)).join(' · ');
+ return {built,say}
+}
+function awayHome(){
+ if(S.stream||!away)return '';
+ const l=S.projects.map(p=>[p,since(p)]).filter(x=>x[1]?.say);if(!l.length)return '';
+ return `<section class="away"><div class="head"><h2>While you were away</h2><span class="dim">Since ${e(low(away.t))}</span><button class="quiet" id="seen-it">Got it</button></div>${l.map(([p,x])=>`<button data-go="${e(p.id)}">${face(p,true)}<b>${e(p.name)}</b><span>${e(x.say)}</span></button>`).join('')}</section>`
+}
+// Back from the Lead's chat: look at once, and ask GitHub again when the last reading is over a minute old.
+const recheck=()=>S&&!S.stream&&!S.preview?post('check',{}):0;
+async function back(){if(document.hidden||!S)return;await poll();if(S?.checked&&Date.now()-Date.parse(S.checked)>6e4&&await recheck()===200)poll()}
+addEventListener('focus',back);
 async function poll(force){
  const n=++turn,mode=air;
  try{
   const r=await fetch('/api/state'+(mode?'?stream=1':''),{signal:AbortSignal.timeout(9000)});if(!r.ok)throw 0;const t=await r.text();
   if(n!==turn||mode!==air)return;
   const was=online;online=true;
-  if(force||t!==seen||!was){const x=JSON.parse(t);if(!typing()&&!Object.keys(typed).length&&S?.build&&x.build!==S.build)return location.reload();if(force||!typing()){seen=t;S=x;draw()}else notice()}
- }catch{if(n!==turn)return;if(mode!==(S?.stream??mode)){S=null;seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}else if(S){
+  if(force||t!==seen||!was){const x=JSON.parse(t);if(!typing()&&!Object.keys(typed).length&&S?.build&&x.build!==S.build)return location.reload();if(force||!typing()&&!holding){const first=!S;seen=t;S=x;if(first)welcome();draw(false,!force);if(first&&memory?.state?.y)scrollTo(0,memory.state.y)}else notice()}
+ }catch{if(n!==turn)return;if(mode!==(S?.stream??mode)){S=null;seen=drawn='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}else if(S){
   const liveCount=S.projects.some(p=>agents(p));online=false;
   force||liveCount?draw():notice()
- }else $('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}
+ }else drawn='',$('#main').innerHTML='<p class="pad">Can’t reach your server. Trying again.</p>'}
 }
 // Sends a form. What was typed stays until it's saved, and what was typed meanwhile stays after that too.
 async function sends(f,to,body){
@@ -470,25 +533,28 @@ document.addEventListener('click',async ev=>{
    const toggle=$('#studio-toggle');toggle.focus({preventScroll:true});
    if(!state.expanded)toggle.scrollIntoView({block:'nearest'})
   }
-  else if(d.factory==='enter'){open.factory=at;draw(true);$('#factory-back')?.focus({preventScroll:true})}
-  else if(d.factory==='back'){open.factory='';draw(true);$('.factory-enter')?.focus({preventScroll:true})}
+  else if(d.factory==='enter'){move(()=>{open.factory=at});$('#factory-back')?.focus({preventScroll:true})}
+  else if(d.factory==='back'){move(()=>{open.factory=''});$('.factory-enter')?.focus({preventScroll:true})}
   else Factory.click(d);
   return
  }
- if(d.go||b.id==='air'||b.id==='setup'){Factory.stop();open.factory=''}
+ if(b.id==='air'){Factory.stop();open.factory=''}
  if(b.id==='air'){
   if(S.stream&&!sure){sure=true;draw();setTimeout(()=>{if(sure){sure=false;draw()}},4000);return}
   air=!S.stream;sure=false;box.set(air);
   // Clear the private page first, then load the other one.
-  if(air){$('#big').close();$('#big').replaceChildren();slides=[];S={...S,stream:true,projects:[],answers:{},notes:[],words:[],others:[],pcs:null};seen='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Getting the stream page…</p>'}
-  if(!air&&new URLSearchParams(location.search).has('stream'))history.replaceState(null,'','/');
+  if(air){$('#big').close();$('#big').replaceChildren();slides=[];S={...S,stream:true,projects:[],answers:{},notes:[],words:[],others:[],pcs:null};seen=drawn='';$('#slots').innerHTML='';$('#main').innerHTML='<p class="pad">Getting the stream page…</p>'}
+  if(!air&&new URLSearchParams(location.search).has('stream'))history.replaceState(history.state,'','/');
   drafts={};open={};setup={};at=at==='setup'?'today':at;delete typed.connect;return poll(true)}
  if(d.section||d.group!==undefined){
   if(d.section)open.section=d.section;else open.group=d.group;
   open.context='';draw();
   document.querySelector(d.section?'.sections [aria-pressed=true]':'.groups [aria-pressed=true]')?.focus({preventScroll:true})
  }
- else if(d.go){if(d.go==='today'){open.section='';open.group=''}at=d.go;shot=0;setup={};open.edit='';open.filter='';open.gallery=open.import=false;delete typed.connect;draw(true)}
+ else if(d.go){if(d.go===at&&!open.factory&&!open.edit)scrollTo({top:0,behavior:'smooth'});else move(()=>{if(d.go==='today'){open.section='';open.group=''}at=d.go;open.factory='';fresher()})}
+ else if(d.fold){const k='fold '+d.fold;open[k]=!open[k];draw();document.querySelector(`[data-fold="${d.fold}"]`)?.focus({preventScroll:true})}
+ else if(b.id==='seen-it'){away=null;saveLast();draw()}
+ else if(d.recheck){b.disabled=true;b.textContent='Checking…';await recheck();poll(true)}
  else if(d.context){open.context=open.context===d.context?'':d.context;draw();document.querySelector(`[data-context="${d.context}"]`)?.focus({preventScroll:true})}
  else if(d.question){const a=asks().find(x=>x.id===d.question);if(a)await copy(b,[a.p.name,a.context?.source||[a.title,a.detail].join(' '),a.p.issue&&boardLink(a),'Explain this question, what led to it and what each choice means. Please leave it unanswered.'].filter(Boolean).join('\n\n'),'Copied')}
  else if(d.ask){const a=mine({id:d.ask})===d.a?'':d.a;open[d.ask]=false;saveAnswer(d.ask,a);draw();document.querySelector(`[data-ask="${d.ask}"][data-a="${CSS.escape(d.a)}"]`)?.focus({preventScroll:true})}
