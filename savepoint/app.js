@@ -16,6 +16,9 @@ function when(t){if(!t)return 'No date yet';const d=ymd(t);return d===ymd(Date.n
 const low=t=>when(t).replace(/^[TY]/,c=>c.toLowerCase());
 const short=x=>/^\d{4}-\d\d-\d\d$/.test(x)?date(x+'T18:00:00Z',{month:'short',day:'numeric'}):x;
 const by=id=>S.projects.find(p=>p.id===id),count=(n,one,many=one+'s')=>`${n} ${n===1?one:many}`;
+const names=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' and '+l.at(-1);
+// Who builds a shared game. Viewers only learn that it's a team.
+const together=p=>S.stream?'Built together':names(['You',...p.with]),MATES='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.8"/><path d="M2.5 19c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6zM17 13.4c2.6 0 4.5 1.9 4.5 4.6h-4.200c-.1-1.7-.8-3.2-1.9-4.3.5-.2 1-.3 1.600-.3z"/></svg>';
 const agents=p=>online&&Number.isInteger(p.agents)?count(p.agents,'active subagent'):'';
 const path=p=>p.milestones.length?p.milestones:(p.board?.steps||[]);
 const asks=only=>S.projects.filter(p=>!only||p.id===only).flatMap(p=>(p.board?.asks||[]).map(a=>({...a,p})));
@@ -51,13 +54,14 @@ const cover=p=>p.pics[0]||(p.media?.find(x=>x.category==='screenshot')||p.media?
 const eye=x=>S.stream?'':!open.hide?(x.hidden||x.secret?'<span class="tagoff">Hidden on stream</span>':''):`<button class="quiet" data-hide="${x.id}" data-off="${x.hidden?0:1}">${x.secret?'Marked private':x.hidden?'Show on stream':HIDE}</button>`;
 
 function slots(){
- const one=(id,pic,b,t,x='',n=0,c='')=>`<button class="slot ${c}" data-go="${e(id)}" aria-current="${id===at}">${pic}<div><b>${e(b)}</b><span>${e(t)}</span>${x}</div>${n?`<em aria-label="${count(n,S.stream?'decision':'open question')}">${n}</em>`:''}</button>`;
+ const one=(id,pic,b,t,x='',n=0,c='',mates=false)=>`<button class="slot ${c}" data-go="${e(id)}" aria-current="${id===at}">${pic}<div><b>${e(b)}${mates?`<i class="mates" role="img" aria-label="Built together">${MATES}</i>`:''}</b><span>${e(t)}</span>${x}</div>${n?`<em aria-label="${count(n,S.stream?'decision':'open question')}">${n}</em>`:''}</button>`;
  const home='<svg class="crest home-icon" viewBox="24 7 38 38" aria-hidden="true"><path d="M27 25 43 11 59 25M31 23V40H40V30H46V40H55V23" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>';
  let h=one('today',home,'Home',left()?'':'All caught up','',left(),'home'),k='';
+ const heard=S.stream?0:allSounds().length;if(heard)h+=one('sounds','<svg class="crest home-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>','Sounds',String(heard),'',0,'home');
  for(const p of S.projects){if(p.kind!==k)h+=`<h2>${e(k=p.kind)}</h2>`;const m=path(p),done=m.filter(x=>x.done).length;
   // Apps and websites get one line each. A finished plan needs no bar there.
   const game=p.kind==='Games',on=online&&p.agents>0,day=p.saved?when(p.saved):'No date yet',pips=m.length&&(game||done<m.length);
-  h+=one(p.id,face(p,true),p.name,on?'Building now':game?day:day.replace('Today, ',''),pips?`<span class="pips" role="img" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'',asks(p.id).filter(yours).length,(game?'':'mini')+(p.board?.paused?' idle':'')+(on||p.saved&&ymd(p.saved)===ymd(Date.now())?' fresh':''))}
+  h+=one(p.id,face(p,true),p.name,on?'Building now':game?day:day.replace('Today, ',''),pips?`<span class="pips" role="img" aria-label="${done} of ${m.length} done">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span>`:'',asks(p.id).filter(yours).length,(game?'':'mini')+(p.board?.paused?' idle':'')+(on||p.saved&&ymd(p.saved)===ymd(Date.now())?' fresh':''),p.shared)}
  const n=$('#slots'),x=n.scrollLeft,y=n.scrollTop,focus=n.contains(document.activeElement)&&document.activeElement.dataset.go;
  n.innerHTML=h;n.scrollLeft=x;n.scrollTop=y;
  if(focus)Array.from(n.querySelectorAll('button')).find(b=>b.dataset.go===focus)?.focus({preventScroll:true})
@@ -236,6 +240,7 @@ function gallery(p){
  <input type="file" id="library-files" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
  <p class="dim small">PNG, JPG, WebP or PDF up to 32 MB each. PDFs stay private. New title art replaces the sidebar image.</p></div>`:''}
  ${!S.stream&&setup.gallery?`<p role="status">${e(setup.gallery)}</p>`:''}
+ ${p.waits?'<p class="dim small">More is on GitHub. Save Point reached its limit for today, which keeps you inside GitHub’s free allowance. The rest comes by itself.</p>':''}
  ${tabs.length?`<div class="filters">${tabs.map(k=>`<button data-filter="${k}" aria-pressed="${k===active}">${groups[k]} <span>${match(k).length}</span></button>`).join('')}</div>`:''}
  ${!S.stream&&items.length&&!wall5&&active!=='showcase'?`<p class="dim small">${!p.stream?'This game is hidden on stream. Enable it in Settings when ready. ':''}${match('model').length?'Model previews are approved automatically. Use Undo to hide one. Other images need approval.':'Only images you approve here can appear in the stream gallery.'}</p>`:''}
  ${!items.length&&!show.length?'<p class="dim">Add reference art, screenshots or a PDF to start this gallery.</p>':''}
@@ -292,7 +297,7 @@ function project(p){
  if(!S.stream){const l=[...(p.lead?[['Lead’s chat',p.lead]]:[]),...(p.home?[['Open it',p.home]]:[]),...(p.releases.length&&p.repo?[['Download',`${GH}${encodeURI(p.repo)}/releases/latest`]]:[]),...(p.issue?[['GitHub board',`${GH}${encodeURI(p.repo)}/issues/${p.issue}`]]:p.ok&&p.repo?[['GitHub',GH+encodeURI(p.repo)]]:[])];
   links=`<button class="btn" data-edit="${p.id}" aria-expanded="${open.edit===p.id}">Edit this page</button>${p.links.map((x,i)=>noteLink(x,i,p)).join('')}${l.map(([n,u])=>out(u,e(n),'')).join('')}`}
  const steps=m.length?`<div class="steps"><h2>${done} of ${m.length} ${p.milestones.length?'milestones':'steps'} done</h2><ol class="path">${m.map((x,i)=>`<li class="${x.done?'on':i===now?'now':''}"><small>${x.done?'Done':i===now?(busy(p)?'Working on this':'Next'):i===now+1&&busy(p)?'Next':'Later'}</small>${e(stepName(x))}</li>`).join('')}</ol></div>`:'';
- let h=pics(!p.pics.length&&front?{...p,pics:[front]}:p,p.kind!=='Games').replace('class="hero ',`class="hero ${p.board&&p.kind==='Games'?'game ':''}`)+`<div class="title"><p class="state ${off?'off':''}">${e([state,agents(p)].filter(Boolean).join(' · '))}</p><h1>${e(p.name)}</h1><p>${e(tagline(p))}</p>${since?`<p>${e(since)}</p>`:''}</div>${links||factory?`<div class="links">${links}${factory}</div>`:''}${steps}</div></div>`;
+ let h=pics(!p.pics.length&&front?{...p,pics:[front]}:p,p.kind!=='Games').replace('class="hero ',`class="hero ${p.board&&p.kind==='Games'?'game ':''}`)+`<div class="title"><p class="state ${off?'off':''}">${e([state,agents(p)].filter(Boolean).join(' · '))}</p><h1>${e(p.name)}</h1><p>${e(tagline(p))}</p>${p.shared?`<p class="crewmates">${MATES}${e(together(p))}</p>`:''}${since?`<p>${e(since)}</p>`:''}</div>${links||factory?`<div class="links">${links}${factory}</div>`:''}${steps}</div></div>`;
  if(bad&&!S.preview)h+=`<div class="pad"><p class="tagoff">${e(why(bad))} ${p.saved?'You see the last good copy.':''} <button class="quiet" data-go="setup">Open settings</button></p></div>`;
  if(!S.stream&&open.edit===p.id)h+=`<div class="pad">${edit(p)}</div>`;
  const game=p.board&&p.kind==='Games';
@@ -308,7 +313,7 @@ function project(p){
  if(news&&about)h+=`<div class="pad">${about}<ul class="points">${points}</ul></div>`;
  h+=pulls(p.id);
  if(!game&&p.pics.length)h+=`<div class="pad"><h2>${p.board?'Latest pictures':'Pictures'}</h2>${wall(p)}</div>`;
- if(!game)h+=gallery(p);
+ if(!game)h+=gallery(p)+soundsOf(p);
  if(!S.stream&&!game&&p.board&&!p.board.asks.length)h+=`<div class="pad"><h2>Questions for you</h2>${askList(p.id)}</div>`;
  const thin=!S.stream&&p.repo&&p.ok?lacks(p):[];
  if(thin.length)h+=`<div class="pad"><div class="more"><div><h3>This page can show more</h3><p class="dim">Still missing: ${thin.map(x=>e(x[1][0].toLowerCase()+x[1].slice(1))).join('; ')}. This project’s own AI can make that, and it shows up here by itself.</p></div><button class="btn main" data-fill="${p.id}">Copy the message for its AI</button></div></div>`;
@@ -344,7 +349,7 @@ function play(p){
   ${b.focus?`<p class="aim"><b>Goal right now</b> ${e(b.focus[0].toUpperCase()+b.focus.slice(1))}</p>`:''}
   <div class="floor">${cards.length?`<div class="crew">${cards.map(card).join('')}</div>`:idle}
   ${parked.length?`${hold?'':'<h3 class="sub">Parked</h3>'}<ul class="list rows">${cut('hold',parked,6).map(j=>`<li class="${j.hidden||j.secret?'isoff':''}"><div><b>${e(j.title)}</b>${note(j.assignment?.next)?`<span class="dim">Next: ${e(note(j.assignment.next))}</span>`:''}${eye(j)}</div>${mineOnly&&issue(j)?go(issue(j),`${j.title} on GitHub`):''}</li>`).join('')}</ul>${more('hold',parked,6)}`:''}</div></section>`;
- if(mineOnly)h+=gallery(p);
+ if(mineOnly)h+=gallery(p)+soundsOf(p);
 
  // 3. Built, and waiting for a test
  if(ready.length||!hold)h+=`<section class="pad" id="at-try"><div class="head"><h2>${S.stream?'Built, waiting for a test':'Ready to try'}</h2></div>
@@ -370,6 +375,7 @@ function wall(p){
 function edit(p){
  return `<form class="form edit" id="edit" data-id="${p.id}"><div class="two"><div><label for="e-name">Name</label><input id="e-name" maxlength="60" value="${e(p.name)}" required></div><div><label for="e-kind">Kind</label><select id="e-kind">${['Games','Apps','Websites and tools'].map(k=>`<option ${k===p.kind?'selected':''}>${k}</option>`).join('')}</select></div></div>
  <div><label for="e-line">What it is, in one line</label><input id="e-line" maxlength="140" value="${e(p.ownLine)}" placeholder="${e(p.line||'Empty: the line comes from GitHub')}">${p.oldLine?`<p class="dim small">From before: “${e(p.oldLine)}”. It isn’t shown, because it may have come from GitHub. <button type="button" class="btn" id="e-old" data-line="${e(p.oldLine)}">Use this line</button></p>`:''}</div>
+ <div><label for="e-with">Who builds this with you</label><input id="e-with" maxlength="400" value="${e((p.with||[]).join(', '))}" placeholder="Names, with commas. Empty: only you" autocomplete="off"><p class="dim small">Marks it as a shared project. On stream it only says “Built together”, without the names.</p></div>
  <div><div class="head"><b>Pictures</b><button type="button" class="btn" data-find="${p.id}" data-on="${p.find?0:1}" aria-pressed="${p.find}">${p.find?'Finds them by itself':'Only the ones I pick'}</button></div><p class="dim small">It looks in the project on GitHub, then on its website. The first one is the cover.</p>
  <div class="pick">${p.gallery.map(x=>`<div class="${x.off?'gone':''}"><img src="${e(x.src)}" alt=""><button type="button" class="quiet" data-first="${e(x.name)}" ${x.src===p.pics[0]?'disabled':''}>${x.src===p.pics[0]?'Cover':'Make cover'}</button><button type="button" class="quiet" data-off="${e(x.name)}">${x.mine?'Delete':x.off?'Show':'Hide'}</button></div>`).join('')}<label class="add"><input type="file" id="e-pic" accept="image/png,image/jpeg,image/webp" multiple><span>Add pictures</span></label></div><p class="dim small">You can also paste a screenshot here with Ctrl+V.</p></div>
  <div><label for="e-lead">The Lead’s chat in T3 Code</label><input id="e-lead" value="${e(p.ownLead)}" placeholder="https://app.t3.codes/threads/…" autocomplete="off"><p class="dim small">In T3 Code, use Copy link in the thread’s menu, then paste it here.</p></div><div><label for="e-links">Links, one per line</label><textarea class="box" id="e-links" rows="4" placeholder="Storyboard | drift://open?page=…">${e(p.links.map(l=>l.name+' | '+l.url).join('\n'))}</textarea><p class="dim small">A name, a line, then the address. In Drift, right-click a page and pick Copy link. Drift links open on a computer that has Drift.</p></div><div class="row"><button class="btn main">Save</button><button type="button" class="btn" data-edit="${p.id}">Close</button></div>${say('e')}</form>`}
@@ -422,11 +428,12 @@ function draw(top,quiet){
   const p=by(at),available=new Set([...(p?.pics||[]),...(p?.media||[]).map(x=>x.src)]);
   if(slides.some(src=>!available.has(src))){$('#big').close();$('#big').replaceChildren();slides=[]}
  }
- if(!['today','setup'].includes(at)&&!by(at)||S.stream&&at==='setup')at='today';
+ if(!['today','setup','sounds'].includes(at)&&!by(at)||S.stream&&['setup','sounds'].includes(at))at='today';
+ if(S.stream||at!=='sounds'&&!by(at)?.sounds)soundLeave();
  $('#air').className='btn'+(S.stream?' air':'');$('#air').textContent=sure?'Sure? Show everything':S.stream?'On stream':'Go on stream';$('#air').setAttribute('aria-pressed',S.stream);
  $('#setup').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;
  notice();slots();
- const html=at==='today'?today():at==='setup'?settings():project(by(at)),n=S.stream?0:left();
+ const html=at==='today'?today():at==='setup'?settings():at==='sounds'?soundPage():project(by(at)),n=S.stream?0:left();
  document.title=n?`(${n}) Save Point`:'Save Point';
  // News that changes nothing on this page leaves it alone: open menus, the mouse and what you read stay where they are.
  const core=x=>x.replace(/<footer>.*?<\/footer>/s,'');
@@ -436,12 +443,12 @@ function draw(top,quiet){
  const factoryFocus=document.activeElement?.closest?.('.studio-game,.studio-home')?document.activeElement.id:'';
  Factory.stop();
  $('#main').innerHTML=html;
- Factory.peek();
+ Factory.peek();soundPaint();
  if($('#studio-scene'))Factory.mount(at==='today'?null:by(at));
  if(factoryFocus)document.getElementById(factoryFocus)?.focus({preventScroll:true})
  for(const f of document.querySelectorAll(FORMS))for(const [id,v] of Object.entries(typed[formOf(f)]||{})){const x=document.getElementById(id);if(x)x.value=v}
  // Whoever is typing goes on in the same place.
- const same=was&&!top&&(was.id?document.getElementById(was.id):was.dataset.t&&document.querySelector(`[data-t="${was.dataset.t}"]`));if(same){same.focus({preventScroll:true});try{if(spot?.[0]!=null)same.setSelectionRange(...spot)}catch{}}
+ const same=was&&!top&&(was.id?document.getElementById(was.id):was.dataset.t&&document.querySelector(`[data-t="${was.dataset.t}"]`)||was.dataset.w&&document.querySelector(`[data-w="${was.dataset.w}"]`));if(same){same.focus({preventScroll:true});try{if(spot?.[0]!=null)same.setSelectionRange(...spot)}catch{}}
  scrollTo(0,top?0:y)
 }
 function notice(){
@@ -453,7 +460,7 @@ let turn=0;
 // Everything that belongs to the page you leave.
 const fresher=()=>{shot=0;setup={};open.edit='';open.filter='';open.gallery=open.import=false;delete typed.connect};
 const placeNow=(y=0)=>({at,factory:open.factory||'',y});
-function move(change){clearTimeout(resting);Factory.stop();memory?.replaceState(placeNow(scrollY),'');change();memory?.pushState(placeNow(),'');draw(true)}
+function move(change){clearTimeout(resting);soundLeave();Factory.stop();memory?.replaceState(placeNow(scrollY),'');change();memory?.pushState(placeNow(),'');draw(true)}
 addEventListener('popstate',ev=>{const s=ev.state||{};if(!S)return;clearTimeout(resting);Factory.stop();at=s.at||'today';open.factory=s.factory||'';fresher();draw(true);scrollTo(0,s.y||0)});
 // A browser doesn't keep what is written while the page closes, so the place is kept a moment after you scrolled.
 let resting;addEventListener('scroll',()=>{clearTimeout(resting);resting=setTimeout(()=>{if(S)memory?.replaceState(placeNow(scrollY),'')},150)},{passive:true});
@@ -527,6 +534,7 @@ document.addEventListener('click',async ev=>{
  }
  if(ev.target.closest('dialog'))return;
  const b=ev.target.closest('button');if(!b||!S)return;const d=b.dataset;
+ if(await soundClick(b,d))return;
  if(d.factory){
   if(d.factory==='toggle'){
    const state=open.studios.home;state.expanded=!state.expanded;draw();
@@ -607,7 +615,7 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target;
  if(f.id==='add'){const r=await sends(f,'project',{repo:$('#a-repo').value.trim(),name:$('#a-name').value,kind:$('#a-kind').value});setup={a:r===200?['Added. Its first reading takes up to two minutes.']:r===409?['That one is on the page already.',1]:['That didn’t work. Check the project’s name.',1]};poll(true)}
  if(f.id==='edit'){const links=$('#e-links').value.split('\n').filter(x=>x.trim()).map(x=>{const i=x.lastIndexOf('|');return {name:x.slice(0,Math.max(0,i)).trim(),url:x.slice(i+1).trim()}});
-  const r=await sends(f,'project',{id:f.dataset.id,name:$('#e-name').value,kind:$('#e-kind').value,...(($('#e-line').value||!$('#e-old'))&&{line:$('#e-line').value}),lead:$('#e-lead').value.trim(),links});setup={e:r===200?saved(formOf(f)):['Not saved. The chat needs a T3 Code thread link. Each link needs a name, a | and an address that starts with https:// or drift://open.',1]};if(r===200)poll(true);else draw()}
+  const r=await sends(f,'project',{id:f.dataset.id,name:$('#e-name').value,kind:$('#e-kind').value,...(($('#e-line').value||!$('#e-old'))&&{line:$('#e-line').value}),lead:$('#e-lead').value.trim(),with:$('#e-with').value.split(',').map(x=>x.trim()).filter(Boolean),links});setup={e:r===200?saved(formOf(f)):['Not saved. Names have at most 40 letters, and 12 fit. The chat needs a T3 Code thread link. Each link needs a name, a | and an address that starts with https:// or drift://open.',1]};if(r===200)poll(true);else draw()}
  if(f.id==='connect'){const i=$('#token'),token=i.value.trim();i.value='';delete typed.connect;setup={k:['Checking the key…']};draw();const r=await post('connect',{token});setup={k:r===200?['Connected.']:r===422?['GitHub didn’t accept that key, or it can’t see your projects.',1]:r===400?['That isn’t a GitHub key. It starts with github_pat_.',1]:r===409?['It’s busy reading. Try again in a moment.',1]:['Couldn’t connect. Try again.',1]};poll(true)}
 });
 // Pictures become small ones here, before they go to the server: at most 1600 wide.

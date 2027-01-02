@@ -4,7 +4,8 @@ import path from 'node:path';
 import {createHash,randomUUID,createPublicKey,verify} from 'node:crypto';
 const io=fs.promises;
 export const MAX_FILE=32*1024*1024;
-const types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',pdf:'application/pdf'};
+const types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',pdf:'application/pdf',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',m4a:'audio/mp4',flac:'audio/flac'};
+export const SOUNDS=['mp3','wav','ogg','m4a','flac'];
 const digest=b=>createHash('sha256').update(b).digest('hex');
 function valid(b,ext){
  if(!b?.length||b.length>MAX_FILE)return false;
@@ -12,14 +13,19 @@ function valid(b,ext){
  if(ext==='pdf')return head.toString().startsWith('%PDF-');
  if(ext==='png')return head.toString('hex').startsWith('89504e470d0a1a0a');
  if(ext==='webp')return head.toString().startsWith('RIFF')&&head.toString('ascii',8)==='WEBP';
+ if(ext==='mp3')return head.toString().startsWith('ID3')||head[0]===0xff&&(head[1]&0xe0)===0xe0;
+ if(ext==='wav')return head.toString().startsWith('RIFF')&&head.toString('ascii',8)==='WAVE';
+ if(ext==='ogg')return head.toString().startsWith('OggS');
+ if(ext==='flac')return head.toString().startsWith('fLaC');
+ if(ext==='m4a')return head.toString('ascii',4,8)==='ftyp';
  return (ext==='jpg'||ext==='jpeg')&&head.toString('hex').startsWith('ffd8ff')
 }
-const pattern=/^([a-f0-9]{64})-(reference|screenshot|document|title)-(\d{1,15})-(?:([a-f0-9]{16})~(?=Model preview - ))?(.{1,80})\.(png|jpe?g|webp|pdf)$/;
+const pattern=/^([a-f0-9]{64})-(reference|screenshot|document|title|sound)-(\d{1,15})-(?:([a-f0-9]{16})~(?=Model preview - ))?(.{1,80})\.(png|jpe?g|webp|pdf|mp3|wav|ogg|m4a|flac)$/;
 export function entries(dir,files){
  const items=new Map();
  for(const f of files){
   const match=f.isFile()&&pattern.exec(f.name);if(!match)continue;
-  const [,id,category,time,modelId,name,ext]=match;if((category==='document')!==(ext==='pdf'))continue;
+  const [,id,category,time,modelId,name,ext]=match;if((category==='document')!==(ext==='pdf')||(category==='sound')!==SOUNDS.includes(ext))continue;
   items.set(id,{id,category,time:+time,modelId,name,ext,file:path.join(dir,f.name)})
  }
  return items
@@ -41,7 +47,7 @@ export function galleryItems(files){
 const returned=(old,x)=>!!x.modelId&&old.modelId===x.modelId&&Math.floor(x.time)>old.time;
 export async function saveFile(dir,name,bytes,category,time=Date.now(),modelId){
  const ext=path.extname(name).slice(1).toLowerCase();
- if(!valid(bytes,ext)||!['reference','screenshot','title','document'].includes(category)||!Number.isFinite(time))return false;
+ if(!valid(bytes,ext)||!['reference','screenshot','title','document','sound'].includes(category)||(category==='sound')!==SOUNDS.includes(ext)||!Number.isFinite(time))return false;
  if(ext==='pdf')category='document';else if(category==='document')return false;
  const title=path.parse(name).name.replace(/[\x00-\x1f<>:"/\\|?*]/g,' ').trim().slice(0,80)||'Untitled';
  const id=digest(bytes);
@@ -118,6 +124,8 @@ export function library(dir){
    if(a&&reading.repo===repo&&Math.abs(Date.now()-a.time)<45000)return a.count
   },
   save:(id,...args)=>saveFile(folder(id),...args),
+  // The same, and tells which file it became.
+  keep:async(id,name,data,...args)=>await saveFile(folder(id),name,data,...args)?digest(data):undefined,
   async get(id,hash){const item=list(id).get(hash);if(item)try{return await read(item)}catch{return}}
  }
 }

@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {readAll,works,key,chat,kindOf,nameOf as repoOf,numbering,reach,bare,word,MARK,MADE,WORDS} from './boards.mjs';
 import {locate,readPage,readPicture,frameArt} from './pages.mjs';
 import {library,MAX_FILE,galleryItems} from './library.mjs';
+import {media} from './media.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),PORT=48172,EVERY=120000;
 const own=path.resolve(process.env.SAVEPOINT_OWN||root),read=name=>fs.readFileSync(path.join(root,name));
@@ -27,6 +28,7 @@ export function openStore(file,folder=''){
  CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY, game TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, archived INTEGER NOT NULL, revision INTEGER NOT NULL, modified TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS answers(id TEXT PRIMARY KEY, project TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, modified TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sent(id TEXT PRIMARY KEY, answer TEXT NOT NULL, at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS sounds(id TEXT PRIMARY KEY, project TEXT NOT NULL, data TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, data TEXT NOT NULL)`);
  const row=(table,id,other)=>{const x=db.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);return x?JSON.parse(x.data):structuredClone(other)};
  const put=(table,id,data)=>db.prepare(`INSERT INTO ${table} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`).run(id,JSON.stringify(data));
@@ -61,6 +63,20 @@ export function openStore(file,folder=''){
    const l=x?.answers;if(!Array.isArray(l)||!l.length||l.length>100||!l.every(a=>/^[0-9a-f]{16}$/.test(a?.id)&&text(a.answer,4000)))return 400;
    const there=new Set(questions(store).map(q=>q.id));if(!l.every(a=>there.has(a.id)))return 409;
    const at=new Date().toISOString();for(const a of l)db.prepare('INSERT INTO sent VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET answer=excluded.answer,at=excluded.at').run(a.id,a.answer,at);return 200
+  },
+  // What the owner wants with a sound: another one, in their words, or only this take of it. "sent" is what was last copied for the Lead.
+  wishes:()=>Object.fromEntries(db.prepare('SELECT id,data FROM sounds').all().map(x=>[x.id,JSON.parse(x.data)])),
+  sound(x,there){
+   const s=there.find(s=>s.id===x?.id);if(!s)return 409;
+   if(typeof x.want!=='boolean'||typeof x.words!=='string'||x.words.length>1000||typeof x.pick!=='string'||x.pick&&!s.takes.some(t=>t.src===x.pick))return 400;
+   if(!x.want&&!x.pick){db.prepare('DELETE FROM sounds WHERE id=?').run(s.id);return 200}
+   const was=store.wishes()[s.id];
+   db.prepare('INSERT INTO sounds VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(s.id,s.project,JSON.stringify({want:x.want,words:x.want?x.words.trim():'',pick:x.pick,...(was?.sent&&{sent:was.sent,at:was.at})}));return 200
+  },
+  asked(x){
+   const l=x?.sounds;if(!Array.isArray(l)||!l.length||l.length>200||!l.every(s=>/^[0-9a-f]{16}$/.test(s?.id)&&text(s.sent,1400)))return 400;
+   const now=store.wishes(),at=new Date().toISOString();if(!l.every(s=>now[s.id]))return 409;
+   for(const s of l)db.prepare('UPDATE sounds SET data=? WHERE id=?').run(JSON.stringify({...now[s.id],sent:s.sent,at}),s.id);return 200
   },
   // Every answer with its question, the newest first.
   said:()=>db.prepare('SELECT id,project,question,answer,modified FROM answers ORDER BY modified DESC').all(),
@@ -135,6 +151,8 @@ export function openStore(file,folder=''){
     }
     if(x.lead!==undefined){if(x.lead!==''&&!chat(x.lead))return 400;change.lead=x.lead}
     if(x.links!==undefined){if(!Array.isArray(x.links)||x.links.length>12||!x.links.every(l=>text(l?.name,60)&&link(l.url)))return 400;change.links=x.links.map(l=>({name:l.name.trim(),url:l.url}))}
+    // Who builds this with the owner. Names never go to viewers.
+    if(x.with!==undefined){if(!Array.isArray(x.with)||x.with.length>12||!x.with.every(n=>text(n,40)))return 400;change.with=[...new Set(x.with.map(n=>n.trim()))]}
     if(!Object.keys(change).length)return 400;
     s.projects[x.id]={...s.projects[x.id],...change};if(change.removed&&known.added)delete s.projects[x.id];
    }
@@ -283,7 +301,7 @@ const questions=db=>{const f=db.feed();return db.projects().filter(p=>f.projects
 const unsaid=p=>!!(p.added&&p.line&&!p.typed);
 
 // Everything the page shows. On stream, hidden things are left out here, so they never reach the browser.
-export function view(db,stream,{preview=false,guest=false,local=false,build='',pictures=()=>true,page=()=>null,files}={}){
+export function view(db,stream,{preview=false,guest=false,local=false,build='',pictures=()=>true,page=()=>null,files,sounds,waits}={}){
  const feed=db.feed(),owner=shipped.owner||feed.owner||'',set=db.settings(),hidden=new Set(set.hidden),words=set.words.map(w=>w.toLowerCase());
  // The parts of one line are looked at together, and signs don't matter: "Mr. Black" is found where a sentence was cut after "Mr".
  const flat=words.map(word),clear=(...x)=>{if(!stream)return true;const t=x.filter(Boolean).join(' ');return !MARK.test(t)&&!words.some((w,i)=>t.toLowerCase().includes(w)||flat[i].length>2&&word(t).includes(flat[i]))};
@@ -317,7 +335,7 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
   const approved=new Set(p.shared||[]),models=files?.models?.(p.id,repoOf(p,owner)),withheld=new Set(p.withheld||[]);
   for(const id of models?.keys()||[])if(!withheld.has(id))approved.add(id);
   // Hiding the latest preview must not bring an older version back on stream.
-  const media=files?galleryItems(files.list(p.id)).filter(x=>!stream||x.ext!=='pdf'&&approved.has(x.id)&&clear(x.name))
+  const media=files?galleryItems(files.list(p.id)).filter(x=>x.category!=='sound'&&(!stream||x.ext!=='pdf'&&approved.has(x.id)&&clear(x.name)))
    .map(x=>({src:'/library/'+p.id+'/'+x.id,category:x.category,time:x.time,...(models?.has(x.id)&&{model:true}),
     ...(!stream&&{name:x.name,id:x.id,approved:approved.has(x.id),canShare:x.ext!=='pdf'&&!MARK.test(x.name)&&!words.some(w=>x.name.toLowerCase().includes(w)||word(w).length>2&&word(x.name).includes(word(w)))})})):[];
   const titleArt=media.find(x=>x.category==='title')?.src;
@@ -328,7 +346,7 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
   const asPull=x=>({id:key(p.id,'pull',String(x.number)),title:x.title,hidden:mine(p,x.number,x.refs),secret:MARK.test(x.title),...(stream?{}:{pull:x.number})}),todo=!b&&items(p,(d.todo||[]).map(({busy,...x})=>({...x,state:busy?'open':'hold',secret:MARK.test(x.title)})),true);
   const bench=!b&&(d.ok||[d.drafts,d.pulls,d.todo,d.history].some(x=>x?.length))&&{jobs:[...(d.drafts||[]).map(x=>({...asPull(x),state:'open'})),...(d.pulls||[]).map(x=>({...asPull(x),state:'sent'})),...todo].filter(x=>!stream||!x.hidden&&!x.secret&&clear(x.title))};
   return {id:p.id,name:p.name,kind:p.kind,c:p.c,media,titleArt,line:[!unsaid(p)&&p.line,free(p,d.about?.lineOf)&&d.about?.line].find(x=>x&&clear(x))||'',pics,icon,saved:d.saved,releases:(d.releases||(d.release?[d.release]:[])).filter(x=>clear(x.name)&&clear(x.tag)&&free(p,x.of)).map(({of,...x})=>x),about:d.about&&{intro:clear(d.about.intro)&&free(p,d.about.of)?d.about.intro:'',points:told(p,d.about.points)},...(bench&&{bench}),days:[...new Set(Object.values(d.people||{}).flat())].sort(),...(!stream||guest?{people:d.people||{}}:{}),
-   ...(Number.isInteger(agents)&&{agents}),
+   ...(Number.isInteger(agents)&&{agents}),...(p.with?.length&&{shared:true}),...(!stream&&{with:p.with||[],...(waits?.(p.id,d.saved)&&{waits:true})}),
    pulls:(d.pulls||[]).map(x=>({...x,id:key(p.id,'pull',String(x.number)),hidden:mine(p,x.number,x.refs)})).filter(x=>!stream||!x.hidden&&clear(x.title)).map(x=>stream?{id:x.id,title:x.title,since:x.since}:x),
    changes:pairs((d.changes||[]).filter(x=>!stream||!mine(p,x[2],x[3])&&(x[2]||!same(p,x[0]))&&(x[2]&&d.made===MADE||!lost&&!any.has(p.id)))),news:told(p,d.news),milestones:plan(p,d.milestones),
    board:b&&{focus:clear(b.focus)&&free(p,b.of)?b.focus:'',...(b.session&&{session:b.session}),paused:b.paused,steps:plan(p,b.steps),asks,jobs:items(p,b.jobs,true),updated:b.updated},history:pairs((d.history||b?.done||[]).filter(x=>!stream||!hidden.has(idOf(p,x[0]))&&!gone(p,x[2])&&(x[2]||!same(p,x[0]))&&(!x[3]||!mine(p,x[2],x[3])&&(x[2]||!lost&&!any.has(p.id))))),
@@ -340,6 +358,8 @@ export function view(db,stream,{preview=false,guest=false,local=false,build='',p
  const answers=Object.fromEntries(Object.entries(db.answers()).filter(([id,a])=>shown.has(id)&&(!stream||options.has(id+a))));
  // For the owner only: what was copied for the Lead, and the last answers whose question has left the board.
  const sent=stream?{}:db.sent(),past=stream?[]:db.said().filter(x=>!shown.has(x.id));
+ // Sounds can give a story away, and nobody can read that off a file. So they never go to viewers.
+ if(!stream&&sounds){const wishes=db.wishes();for(const p of projects){const l=sounds(p.id);if(l.length)p.sounds=l.map(({project,...s})=>({...s,...(wishes[s.id]&&{wish:wishes[s.id]})}))}}
  if(!stream)for(const p of projects)p.told=past.filter(x=>x.project===p.id).slice(0,5).map(x=>({question:x.question,answer:x.answer,at:x.modified,copied:sent[x.id]?.answer.trim()===x.answer.trim()}));
  const known=new Set(shipped.projects.map(p=>p.repo).concat(db.projects().map(p=>p.repo)).filter(Boolean).map(x=>x.toLowerCase()));
  const away=new Set(shipped.projects.filter(p=>p.repo&&!db.projects().some(x=>x.id===p.id)).map(p=>p.repo.toLowerCase()));
@@ -362,23 +382,24 @@ export function accessCheck({team,aud},request=fetch){
   }catch{}
  }
 }
-const CODE=['server.mjs','boards.mjs','pages.mjs','library.mjs','app.js','factory.js','present.js','template.html','cheat-sheet.html'];
+const CODE=['server.mjs','boards.mjs','pages.mjs','library.mjs','media.mjs','collect.mjs','app.js','sounds.js','factory.js','present.js','template.html','cheat-sheet.html'];
 // Changes when the page itself is a newer one, so an open page loads again by itself.
 export const build=()=>createHash('sha256').update(CODE.map(x=>fs.existsSync(path.join(root,x))?read(x):'').join('\n')).digest('hex').slice(0,12);
 // local: only this PC, no sign-in. access: signed in with Cloudflare Access, else with Tailscale. viewers: other sign-ins that get the stream page and can't change anything.
-export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,access,connect,recheck,notes='',files=library(dir)}){
+export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,access,connect,recheck,notes='',files=library(dir),feed=media(dir,files)}){
  const open=preview||local,signed=!open&&access&&/^[a-z0-9-]+$/.test(access.team||'')&&/^[0-9a-f]{64}$/.test(access.aud||'');
  if(!open&&(!owner||!(signed?/^https:\/\/[a-z0-9.-]+$/:/^https:\/\/[a-z0-9.-]+\.ts\.net(?::\d{1,5})?$/).test(url||'')))throw Error('Configure the private URL and owner first.');
  const mail=signed&&(typeof access.check==='function'?access.check:accessCheck(access)),version=build();
- const page=read('template.html'),app=read('app.js'),factory=read('factory.js'),show=read('present.js'),icons=Object.fromEntries(['icon-192.png','icon-512.png'].map(x=>['/'+x,read(x)]));
+ const page=read('template.html'),app=read('app.js'),factory=read('factory.js'),show=read('present.js'),hear=read('sounds.js'),icons=Object.fromEntries(['icon-192.png','icon-512.png'].map(x=>['/'+x,read(x)]));
  const fonts=Object.fromEntries(['figtree.woff2','pixelify-sans.woff2'].map(x=>'fonts/'+x).filter(x=>fs.existsSync(path.join(root,x))).map(x=>['/'+x,read(x)]));
  const manifest={name:'Save Point',short_name:'Save Point',id:'/',start_url:'/',display:'standalone',background_color:'#12111f',theme_color:'#17152a',icons:[192,512].map(n=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose:'any maskable'}))};
  // Pages that also work by a double-click, so their script is inside them.
  const whole=Object.fromEntries(['cheat-sheet'].filter(x=>fs.existsSync(path.join(root,x+'.html'))).map(x=>['/'+x,read(x+'.html')]));
  // A browser counts Windows line ends as normal ones before it checks a script.
  const hash=x=>[...x.toString().replace(/\r\n?/g,'\n').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
+ const sounds=id=>feed.sounds(id).map(({key:k,...s})=>({...s,id:key(id,'sound',k),project:id}));
  const art=new Set(fs.existsSync(path.join(own,'art'))?fs.readdirSync(path.join(own,'art')):[]),folder=path.join(dir,'pictures');
- const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project',sent:'send',picture:'picture',auto:'auto'};
+ const writes={note:'note',answer:'answer',hide:'hide',words:'words',project:'project',sent:'send',picture:'picture',auto:'auto',sound:'sound',asked:'asked'};
  return async(req,res)=>{
   function reply(status=200,data={},type='application/json; charset=utf-8',script="'self'",cache='private, no-store'){
    res.writeHead(status,{'Content-Type':type,'Cache-Control':cache,'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',
@@ -400,9 +421,10 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
     if(Object.hasOwn(fonts,at))return reply(200,fonts[at],'font/woff2',undefined,'private, max-age=604800');
     if(at==='/app.js')return reply(200,app,'text/javascript; charset=utf-8');
     if(at==='/factory.js')return reply(200,factory,'text/javascript; charset=utf-8');
+    if(at==='/sounds.js')return reply(200,hear,'text/javascript; charset=utf-8');
     if(at==='/present.js')return reply(200,show,'text/javascript; charset=utf-8');
     if(Object.hasOwn(whole,at))return reply(200,whole[at],'text/html; charset=utf-8',hash(whole[at]));
-    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,local,files,build:version,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
+    if(at==='/api/state')return reply(200,view(db,guest||req.url.endsWith('?stream=1'),{preview,guest,local,files,sounds,waits:feed.waits,build:version,pictures:x=>fs.existsSync(path.join(folder,x)),page:u=>!guest&&locate(notes,u)}));
     const asset=at.match(/^\/library\/([\w-]+)\/([a-f0-9]{64})$/);
     if(asset){
      const [,project,hash]=asset;
@@ -432,7 +454,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
    if(req.method==='POST'&&at==='/api/import'){
     if(req.headers.origin!==url||req.headers['x-savepoint']!=='import')return reply(403);
     const id=req.headers['x-project'],category=req.headers['x-category'];
-    if(!db.projects().some(p=>p.id===id))return reply(400);
+    if(!db.projects().some(p=>p.id===id)||category==='sound')return reply(400);
     let name;try{name=decodeURIComponent(req.headers['x-name']||'')}catch{return reply(400)}
     const chunks=[];let size=0;
     for await(const chunk of req){size+=chunk.length;if(size>MAX_FILE)return reply(413);chunks.push(chunk)}
@@ -450,6 +472,7 @@ export function handler({db,owner,url,dir,viewers=[],preview=false,local=false,a
     if(typeof body?.token!=='string'||!/^github_pat_[A-Za-z0-9_]{30,240}$/.test(body.token))return reply(400);
     return reply(await connect(body.token))
    }
+   if(action==='sound')return reply(db.sound(body,db.projects().flatMap(p=>sounds(p.id))));
    return reply(db[writes[action]](body))
   }catch(e){console.error('Request failed:',e.message);return res.headersSent?res.end():reply(500)}
  }
@@ -484,11 +507,13 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
    if(token&&!preview){const data=await fresh(token,db.feed());if(generation===mine){db.saveFeed(data);db.addNew()}
     console.log(data.checked,Object.entries(data.projects).map(([k,d])=>k+' '+(d.ok?Object.entries(d.problems).map(x=>x.join(':')).join(',')||'ok':d.problems.repo)).join(' | '))}
   }catch(e){console.error('Refresh failed, keeping the saved data:',e.message)}
-  timer=setTimeout(refresh,EVERY);timer.unref()
+  timer=setTimeout(refresh,EVERY);timer.unref();
+  // Pictures and sounds can take minutes. The page doesn't wait for them.
+  if(!preview&&fs.existsSync(file)){const feed=db.feed(),owner=shipped.owner||feed.owner||'';pushed.read(db.projects(),feed,fs.readFileSync(file,'utf8').trim(),p=>repoOf(p,owner)).catch(e=>console.error('Pictures and sounds will be tried again:',e.message))}
  }
- const files=library(dir),sync=()=>files.sync(db.projects(),shipped.owner||db.feed().owner);
+ const files=library(dir),pushed=media(dir,files),sync=()=>files.sync(db.projects(),shipped.owner||db.feed().owner);
  if(!preview){sync();setInterval(sync,15000).unref()}
- const server=createServer({requestTimeout:60000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,access:config.access,dir,preview,local,connect,recheck,notes,files}));
+ const server=createServer({requestTimeout:60000,headersTimeout:10000},handler({db,owner:config.owner?.trim(),url:config.url,viewers:config.viewers,access:config.access,dir,preview,local,connect,recheck,notes,files,feed:pushed}));
  server.listen(PORT,'127.0.0.1',()=>{console.log('Savepoint is listening on loopback. Open '+config.url);refresh()});
  // Newer files in this folder: stop, and whoever started this starts the new one.
  if(process.env.SAVEPOINT_RESTART){let first='',was='';const look=()=>[...CODE,'snapshot.json'].map(x=>{try{return fs.statSync(path.join(root,x)).mtimeMs}catch{return 0}}).join();first=was=look();setInterval(()=>{const now=look();if(now!==first&&now===was){console.log('Newer files, starting again');db.close();process.exit(75)}was=now},6000).unref()}

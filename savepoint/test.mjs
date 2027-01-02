@@ -539,8 +539,8 @@ assert(boardFile);const bd=readPage(boardFile);assert.deepEqual(bd.board.frames.
 assert.equal(readPicture(boardFile,'pic').type,'image/png');assert.equal(readPicture(boardFile,'bad'),null);assert.equal(readPicture(boardFile,'__proto__'),null);
 console.log('Passed: pages and boards from the notes folder, and nothing else');
 
-// The page loads its three scripts beside each other. One name used twice stops the last one from starting.
-new vm.Script(['factory.js','app.js','present.js'].map(x=>fs.readFileSync(new URL('./'+x,import.meta.url),'utf8')).join('\n'));
+// The page loads its scripts beside each other. One name used twice stops the last one from starting.
+new vm.Script(['factory.js','sounds.js','app.js','present.js'].map(x=>fs.readFileSync(new URL('./'+x,import.meta.url),'utf8')).join('\n'));
 // Home uses the current view only. Filtering must keep answers and links with their own question.
 {
  const project=id=>({id,name:id,kind:'Games',pics:[],pulls:[],days:[],changes:[],history:[],repo:'team/'+id,issue:9,
@@ -549,7 +549,7 @@ new vm.Script(['factory.js','app.js','present.js'].map(x=>fs.readFileSync(new UR
  const ui=vm.createContext({state,document:{addEventListener(){}},addEventListener(){},location:{search:''},URLSearchParams,
   matchMedia:()=>({matches:true}),setInterval(){},AbortSignal,fetch:()=>new Promise(()=>{})});
  vm.runInContext(fs.readFileSync(new URL('./factory.js',import.meta.url),'utf8'),ui);
- vm.runInContext(fs.readFileSync(new URL('./app.js',import.meta.url),'utf8'),ui);
+ for(const x of ['sounds.js','app.js'])vm.runInContext(fs.readFileSync(new URL('./'+x,import.meta.url),'utf8'),ui);
  const factory=vm.runInContext('Factory',ui);
  const dialog={open:false,showModal(){this.open=true},close(){this.open=false},replaceChildren(){},querySelector(tag){return this[tag]??={getAttribute(k){return this[k]}}}};
  ui.document.querySelector=()=>dialog;
@@ -692,7 +692,7 @@ try{
  const base='http://127.0.0.1:'+server.address().port,h={'Tailscale-User-Login':owner,Origin:url,'Content-Type':'application/json'};
  const get=(p='/api/state',headers=h)=>fetch(base+p,{headers}),post=async(to,x,more={})=>(await fetch(base+'/api/'+to,{method:'POST',headers:{...h,'X-Savepoint':to,...more},body:JSON.stringify(x)})).status,state=async(s='')=>(await get('/api/state'+s)).json();
  assert.equal((await get('/',{})).status,403);assert.equal((await get('/api/state',{'Tailscale-User-Login':'visitor@example.com'})).status,403);
- for(const p of ['/','/app.js','/factory.js','/present.js','/fonts/figtree.woff2','/fonts/pixelify-sans.woff2','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
+ for(const p of ['/','/app.js','/sounds.js','/factory.js','/present.js','/fonts/figtree.woff2','/fonts/pixelify-sans.woff2','/cheat-sheet','/art/one-1.webp','/pictures/one-aaaaaaaaaaaa.jpg'])assert.equal((await get(p)).status,200,p);
  // A browser counts Windows line ends as normal ones, so the permission for the script has to as well.
  for(const p of ['/cheat-sheet']){const r=await get(p),code=(await r.text()).replace(/\r\n?/g,'\n').match(/<script>([\s\S]*?)<\/script>/)[1];assert(r.headers.get('content-security-policy').includes(createHash('sha256').update(code).digest('base64')),p)}
  for(const p of ['/team-settings','/data/github.token','/pictures/../github.token','/pictures/%2e%2e/github.token','/art/cheat-sheet.html','/snapshot.json'])assert.equal((await get(p)).status,404,p);
