@@ -33,7 +33,7 @@ Outside a build session: count only jobs in `play` outside any batch. At five jo
 ## What GitHub is for
 Code, approved art and the board. Pushing those is free. What runs out is the big-file storage (Git LFS): 10 GB on a free account, shared by all games, and every saved version of every big file counts for good.
 - **Play builds** go over the home network. Use a GitHub release only for someone outside the home.
-- **Proof pictures and films** stay in `Saved/` on the build PC. Show them in the thread. A pull request gets three small JPGs at most, and never a film.
+- **Proof pictures and films** stay in `Saved/` on the build PC. Show them in the thread. Only the 3 to 5 best go in Git, in `Screenshots/` on the job branch (`.team/rules.md`), and never a film.
 - **Big art files** are committed once per finished step, not per try.
 
 ## What GitHub doesn't have

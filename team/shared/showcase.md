@@ -10,6 +10,7 @@ One page over every game, app and website the owner makes, like a game's load sc
 - **`docs/milestones.md`:** the table with `Milestone`, `You can` and `State`. A state that starts with "Done" counts.
 - **`Launcher/whats-new.txt`:** what's new to try, one `Name | what to do` per line.
 - **`docs/showcase/`:** up to three pictures, `1.jpg` to `3.jpg`, newest first, 1920 wide, under 500 KB. Taken in the game, or concept art the owner approved. Keep them out of Git LFS: put `docs/showcase/*.jpg -filter -diff -merge` last in `.gitattributes`. The Lead refreshes them when a checked batch changes something you can see.
+- **`Screenshots/` on pushed branches:** the 3 to 5 best pictures of each job, put there by whoever did the job (`.team/rules.md`). No shared folder or upload needed.
 - **The list of PCs** (`.team/pcs.md`): which are on, busy or paused, under Settings. Never on stream.
 - **Pull requests:** the ones that aren't drafts show as waiting for the owner. Give them a title a player would understand.
 

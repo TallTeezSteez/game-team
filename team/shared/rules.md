@@ -24,7 +24,8 @@ Put details in the pull request, not in the answer. Don't paste logs or code.
 - Search files; don't read whole ones. Numbers before pictures.
 - Long log? `.team/run.cmd ask_local.py` can shorten it for free when Unreal is closed. Otherwise search it for errors.
 - Don't run a check again if nothing it measures has changed since.
-- Proof pictures and films stay in `Saved/`. Commit three small JPGs at most, never a film. GitHub's big-file storage is small and every version counts.
+- **Took pictures in the game?** Put the 3 to 5 best in `Screenshots/` on your job branch and push them: JPG, at most 1920 wide and 500 KB, clear names like `river-camp-01.jpg`. Better ones replace old ones under the same name. Nothing broken, half loaded or giving the story away. Put `Screenshots/*.jpg -filter -diff -merge` last in `.gitattributes` if it isn't there, so they stay out of Git LFS. Save Point shows them from there.
+- Every other proof picture and all films stay in `Saved/`. GitHub's big-file storage is small and every version counts.
 - Stop after two failed tries at the same thing. Say what you tried.
 
 ## Original work

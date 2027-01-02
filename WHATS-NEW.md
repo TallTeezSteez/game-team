@@ -2,6 +2,10 @@
 
 The newest version first. Your games get it when you say "update the game team".
 
+## 1.19.1
+
+**Newest pictures by themselves:** every job that takes pictures in the game pushes its 3 to 5 best, and Save Point shows them. No shared folder needed.
+
 ## 1.19.0
 
 Describe a game idea in your own words. Codex and Claude use the game's own meanings first, then the shared word book. The brief carries the agreed meaning and checks into the job after you approve it. A game with its own skill in just one folder keeps that skill for both.
