@@ -54,6 +54,7 @@ function slots(){
  const one=(id,pic,b,t,x='',n=0,c='')=>`<button class="slot ${c}" data-go="${e(id)}" aria-current="${id===at}">${pic}<div><b>${e(b)}</b><span>${e(t)}</span>${x}</div>${n?`<em aria-label="${count(n,S.stream?'decision':'open question')}">${n}</em>`:''}</button>`;
  const home='<svg class="crest home-icon" viewBox="24 7 38 38" aria-hidden="true"><path d="M27 25 43 11 59 25M31 23V40H40V30H46V40H55V23" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>';
  let h=one('today',home,'Home',left()?'':'All caught up','',left(),'home'),k='';
+ const heard=S.stream?0:allSounds().length;if(heard)h+=one('sounds','<svg class="crest home-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>','Sounds',String(heard),'',0,'home');
  for(const p of S.projects){if(p.kind!==k)h+=`<h2>${e(k=p.kind)}</h2>`;const m=path(p),done=m.filter(x=>x.done).length;
   // Apps and websites get one line each. A finished plan needs no bar there.
   const game=p.kind==='Games',on=online&&p.agents>0,day=p.saved?when(p.saved):'No date yet',pips=m.length&&(game||done<m.length);
@@ -308,7 +309,7 @@ function project(p){
  if(news&&about)h+=`<div class="pad">${about}<ul class="points">${points}</ul></div>`;
  h+=pulls(p.id);
  if(!game&&p.pics.length)h+=`<div class="pad"><h2>${p.board?'Latest pictures':'Pictures'}</h2>${wall(p)}</div>`;
- if(!game)h+=gallery(p);
+ if(!game)h+=gallery(p)+soundsOf(p);
  if(!S.stream&&!game&&p.board&&!p.board.asks.length)h+=`<div class="pad"><h2>Questions for you</h2>${askList(p.id)}</div>`;
  const thin=!S.stream&&p.repo&&p.ok?lacks(p):[];
  if(thin.length)h+=`<div class="pad"><div class="more"><div><h3>This page can show more</h3><p class="dim">Still missing: ${thin.map(x=>e(x[1][0].toLowerCase()+x[1].slice(1))).join('; ')}. This project’s own AI can make that, and it shows up here by itself.</p></div><button class="btn main" data-fill="${p.id}">Copy the message for its AI</button></div></div>`;
@@ -344,7 +345,7 @@ function play(p){
   ${b.focus?`<p class="aim"><b>Goal right now</b> ${e(b.focus[0].toUpperCase()+b.focus.slice(1))}</p>`:''}
   <div class="floor">${cards.length?`<div class="crew">${cards.map(card).join('')}</div>`:idle}
   ${parked.length?`${hold?'':'<h3 class="sub">Parked</h3>'}<ul class="list rows">${cut('hold',parked,6).map(j=>`<li class="${j.hidden||j.secret?'isoff':''}"><div><b>${e(j.title)}</b>${note(j.assignment?.next)?`<span class="dim">Next: ${e(note(j.assignment.next))}</span>`:''}${eye(j)}</div>${mineOnly&&issue(j)?go(issue(j),`${j.title} on GitHub`):''}</li>`).join('')}</ul>${more('hold',parked,6)}`:''}</div></section>`;
- if(mineOnly)h+=gallery(p);
+ if(mineOnly)h+=gallery(p)+soundsOf(p);
 
  // 3. Built, and waiting for a test
  if(ready.length||!hold)h+=`<section class="pad" id="at-try"><div class="head"><h2>${S.stream?'Built, waiting for a test':'Ready to try'}</h2></div>
@@ -422,11 +423,12 @@ function draw(top,quiet){
   const p=by(at),available=new Set([...(p?.pics||[]),...(p?.media||[]).map(x=>x.src)]);
   if(slides.some(src=>!available.has(src))){$('#big').close();$('#big').replaceChildren();slides=[]}
  }
- if(!['today','setup'].includes(at)&&!by(at)||S.stream&&at==='setup')at='today';
+ if(!['today','setup','sounds'].includes(at)&&!by(at)||S.stream&&['setup','sounds'].includes(at))at='today';
+ if(S.stream||at!=='sounds'&&!by(at)?.sounds)soundLeave();
  $('#air').className='btn'+(S.stream?' air':'');$('#air').textContent=sure?'Sure? Show everything':S.stream?'On stream':'Go on stream';$('#air').setAttribute('aria-pressed',S.stream);
  $('#setup').hidden=S.stream;$('#get').hidden=!ask;$('#air').hidden=!!S.guest;
  notice();slots();
- const html=at==='today'?today():at==='setup'?settings():project(by(at)),n=S.stream?0:left();
+ const html=at==='today'?today():at==='setup'?settings():at==='sounds'?soundPage():project(by(at)),n=S.stream?0:left();
  document.title=n?`(${n}) Save Point`:'Save Point';
  // News that changes nothing on this page leaves it alone: open menus, the mouse and what you read stay where they are.
  const core=x=>x.replace(/<footer>.*?<\/footer>/s,'');
@@ -436,12 +438,12 @@ function draw(top,quiet){
  const factoryFocus=document.activeElement?.closest?.('.studio-game,.studio-home')?document.activeElement.id:'';
  Factory.stop();
  $('#main').innerHTML=html;
- Factory.peek();
+ Factory.peek();soundPaint();
  if($('#studio-scene'))Factory.mount(at==='today'?null:by(at));
  if(factoryFocus)document.getElementById(factoryFocus)?.focus({preventScroll:true})
  for(const f of document.querySelectorAll(FORMS))for(const [id,v] of Object.entries(typed[formOf(f)]||{})){const x=document.getElementById(id);if(x)x.value=v}
  // Whoever is typing goes on in the same place.
- const same=was&&!top&&(was.id?document.getElementById(was.id):was.dataset.t&&document.querySelector(`[data-t="${was.dataset.t}"]`));if(same){same.focus({preventScroll:true});try{if(spot?.[0]!=null)same.setSelectionRange(...spot)}catch{}}
+ const same=was&&!top&&(was.id?document.getElementById(was.id):was.dataset.t&&document.querySelector(`[data-t="${was.dataset.t}"]`)||was.dataset.w&&document.querySelector(`[data-w="${was.dataset.w}"]`));if(same){same.focus({preventScroll:true});try{if(spot?.[0]!=null)same.setSelectionRange(...spot)}catch{}}
  scrollTo(0,top?0:y)
 }
 function notice(){
@@ -453,7 +455,7 @@ let turn=0;
 // Everything that belongs to the page you leave.
 const fresher=()=>{shot=0;setup={};open.edit='';open.filter='';open.gallery=open.import=false;delete typed.connect};
 const placeNow=(y=0)=>({at,factory:open.factory||'',y});
-function move(change){clearTimeout(resting);Factory.stop();memory?.replaceState(placeNow(scrollY),'');change();memory?.pushState(placeNow(),'');draw(true)}
+function move(change){clearTimeout(resting);soundLeave();Factory.stop();memory?.replaceState(placeNow(scrollY),'');change();memory?.pushState(placeNow(),'');draw(true)}
 addEventListener('popstate',ev=>{const s=ev.state||{};if(!S)return;clearTimeout(resting);Factory.stop();at=s.at||'today';open.factory=s.factory||'';fresher();draw(true);scrollTo(0,s.y||0)});
 // A browser doesn't keep what is written while the page closes, so the place is kept a moment after you scrolled.
 let resting;addEventListener('scroll',()=>{clearTimeout(resting);resting=setTimeout(()=>{if(S)memory?.replaceState(placeNow(scrollY),'')},150)},{passive:true});
@@ -527,6 +529,7 @@ document.addEventListener('click',async ev=>{
  }
  if(ev.target.closest('dialog'))return;
  const b=ev.target.closest('button');if(!b||!S)return;const d=b.dataset;
+ if(await soundClick(b,d))return;
  if(d.factory){
   if(d.factory==='toggle'){
    const state=open.studios.home;state.expanded=!state.expanded;draw();

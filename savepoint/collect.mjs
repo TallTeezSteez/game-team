@@ -22,6 +22,13 @@ function category(name,folder){
  return folder
 }
 
+// The same rules for a path from GitHub. any: is this file somewhere that may be shown at all?
+export function placeOf(file,any=false){
+ const parts=file.split('/'),name=parts.pop();
+ if([...parts,path.parse(name).name].some(x=>skip.test(x)))return;
+ if(any)return true;
+ let at='';for(const x of parts){at+=(at?'/':'')+x.toLowerCase();const kind=kindOf(at);if(kind)return category(name,kind)}
+}
 // Never index a half-written capture. saveFile checks the header, size and extension too.
 function finished(data,name){
  if(/\.png$/i.test(name))return data.subarray(-8,-4).toString()==='IEND';
